@@ -3,12 +3,13 @@ import { Check, RefreshCw, ShieldCheck, Lock } from 'lucide-react';
 import StatusBadge from './StatusBadge';
 import serviceIcon from './serviceIcons';
 import { cn } from '@/lib/utils';
+import { describeConnectError } from '@/lib/connectorHandoff';
 
 const ACTION_LABEL = {
   connected: 'Disconnect',
   needs_reconnect: 'Reconnect',
   not_connected: 'Connect',
-  unknown: 'Recheck',
+  unknown: 'Reconnect',
 };
 
 export default function ServiceCard({ service, onConnect, onDisconnect, onRecheck }) {
@@ -26,7 +27,7 @@ export default function ServiceCard({ service, onConnect, onDisconnect, onRechec
       setError(
         service.state === 'connected'
           ? `The connection could not be removed. ${service.name} is unchanged.`
-          : `No authorization page came back for ${service.name}, so nothing was connected.`
+          : describeConnectError(err, service.name)
       );
     } finally {
       setBusy(false);

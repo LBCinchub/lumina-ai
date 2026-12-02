@@ -42,6 +42,25 @@ function permissionsBlock(name: string, permissions: string[]) {
 
 const marker = (id: string) => `\n\n${CONNECT_MARKER}${id}__`;
 
+// Written when the user comes back from the provider without a verified
+// connection. It never claims success, and it names the likely cause instead
+// of asking them to "try again".
+export function connectFailedMessage(service: any, state: string) {
+  const isGoogle = ['gmail', 'googlecalendar', 'googledrive', 'googlesheets', 'googledocs'].includes(service.id);
+  const opening =
+    state === 'needs_reconnect'
+      ? `${service.name} still needs to be reconnected: the provider rejected the saved connection.`
+      : `${service.name} was not connected. The authorization did not complete, so nothing changed on your account.`;
+
+  if (!isGoogle) {
+    return `${opening}\n\nYou can start it again whenever you're ready.${marker(service.id)}`;
+  }
+
+  return `${opening}\n\nGoogle refused the authorization itself, which is not a password problem. The usual reasons are:\n\n- The Google consent screen for this app is still in testing and your address is not on its test-user list.\n- The Gmail read and send permissions have not been approved for the app yet.\n- A Workspace admin policy blocks apps that have not completed Google verification.\n\nAn owner can check those on the OAuth client behind this workspace's ${service.name} connection in Dashboard → Integrations. Once they are set, retry here.${marker(
+    service.id
+  )}`;
+}
+
 export async function handleConnectorIntent(intent: any, { base44 }: any) {
   if (intent.kind === 'unknown') {
     return {

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { RefreshCw, ShieldCheck, ArrowUpRight } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
-import { beginConnect } from '@/lib/connectorHandoff';
+import { beginConnect, describeConnectError } from '@/lib/connectorHandoff';
 import StatusBadge from '@/components/connectors/StatusBadge';
 import serviceIcon from '@/components/connectors/serviceIcons';
 
@@ -38,8 +38,8 @@ export default function ConnectServiceCta({ serviceId, conversationId }) {
     setError(null);
     try {
       await beginConnect(service, conversationId);
-    } catch (_) {
-      setError(`No authorization page came back for ${service?.name || 'this service'}, so nothing was connected.`);
+    } catch (err) {
+      setError(describeConnectError(err, service?.name || 'this service'));
       setBusy(false);
     }
   };

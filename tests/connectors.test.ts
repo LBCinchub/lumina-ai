@@ -1,5 +1,5 @@
 import { test, expect, vi, afterEach } from 'vitest';
-import { detectConnectorIntent, handleConnectorIntent, CONNECT_MARKER } from '../base44/shared/chatConnectors.ts';
+import { detectConnectorIntent, handleConnectorIntent, connectFailedMessage, CONNECT_MARKER } from '../base44/shared/chatConnectors.ts';
 import { serviceStatus, directory } from '../base44/shared/connectorStatus.ts';
 import { matchService, SERVICES } from '../base44/shared/connectorCatalog.ts';
 
@@ -161,4 +161,27 @@ test('the directory carries permission wording and never a token', async () => {
   expect(services.every((s) => Array.isArray(s.permissions) && s.permissions.length > 0)).toBe(true);
   expect(JSON.stringify(services)).not.toContain(SECRET);
   expect(services.find((s) => s.id === 'gmail')?.state).toBe('needs_reconnect');
+});
+
+test('a denied Google authorization is reported honestly with the real causes', () => {
+  const message = connectFailedMessage(gmail, 'not_connected');
+  expect(message).toContain('was not connected');
+  expect(message).not.toMatch(/is connected as|connected successfully|you're all set/i);
+  expect(message).toContain('Google refused the authorization');
+  expect(message).toContain('test-user list');
+  expect(message).toContain(`${CONNECT_MARKER}gmail__`);
+});
+
+test('a rejected saved connection asks for a reconnect', () => {
+  const message = connectFailedMessage(gmail, 'needs_reconnect');
+  expect(message).toContain('still needs to be reconnected');
+  expect(message).toContain(`${CONNECT_MARKER}gmail__`);
+});
+
+test('a non-Google failure stays short and never blames Google', () => {
+  const github = SERVICES.find((s) => s.id === 'github')!;
+  const message = connectFailedMessage(github, 'not_connected');
+  expect(message).toContain('was not connected');
+  expect(message).not.toContain('Google');
+  expect(message).toContain(`${CONNECT_MARKER}github__`);
 });

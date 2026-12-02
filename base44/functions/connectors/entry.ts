@@ -1,6 +1,7 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 import { directory, serviceStatus, resolveService } from '../../shared/connectorStatus.ts';
 import { authorizeConversation } from '../../shared/conversationAccess.ts';
+import { connectFailedMessage } from '../../shared/chatConnectors.ts';
 
 // Connected services: the caller's own connection state for each supported
 // service. Read-only toward the providers, and it never returns a token, a
@@ -47,7 +48,14 @@ export default async function (req) {
 
     const status = await serviceStatus(base44, service);
     if (status.state !== 'connected') {
-      return Response.json({ state: status.state, content: null });
+      // The provider did not confirm the connection. Say so in the thread the
+      // user came from, with the likely cause, and never imply success.
+      const content = connectFailedMessage(service, status.state);
+      await db.entities.Message.create({ conversation_id: conversationId, role: 'assistant', content, owner_email: user.email });
+      try {
+        await db.entities.Conversation.update(conversationId, { last_message_at: new Date().toISOString() });
+      } catch (_) {}
+      return Response.json({ state: status.state, content });
     }
 
     const who = status.account ? ` as ${status.account}` : '';
