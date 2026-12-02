@@ -26,6 +26,7 @@ import ExportDialog from '@/components/chat/ExportDialog';
 import ImageStudio from '@/components/twin/ImageStudio';
 import PluginLibrary from '@/components/plugins/PluginLibrary';
 import { useTwinLearning } from '@/components/twin/useTwinLearning';
+import { takeConnectReturn } from '@/lib/connectorHandoff';
 
 const OPENERS = [
   "What are you circling right now?",
@@ -142,6 +143,21 @@ export default function Converse() {
       setMessages([]);
     }
   }, [convoIdFromUrl, loadMessages]);
+
+  // Back from a provider's consent screen: confirm the connection on the server
+  // and land in the same conversation it was started from.
+  useEffect(() => {
+    const pending = takeConnectReturn();
+    if (!pending?.conversation_id) return;
+    base44.functions
+      .invoke('connectors', { action: 'confirm', conversation_id: pending.conversation_id, service: pending.service })
+      .then(() => {
+        const convoId = pending.conversation_id;
+        if (activeIdRef.current === convoId) loadMessages(convoId);
+        else setSearchParams({ c: convoId }, { replace: true });
+      })
+      .catch(() => {});
+  }, [loadMessages, setSearchParams]);
 
   const { scrollRef, contentRef, onScroll, atBottom, hasNew, pin } = useChatScroll(messages.length, activeId);
   useChatDraft(activeId || 'new', input, setInput);

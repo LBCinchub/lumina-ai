@@ -29,6 +29,7 @@ const GitHub = lazy(() => import('@/pages/GitHub'));
 const AutopilotDashboard = lazy(() => import('@/pages/AutopilotDashboard'));
 const Twin = lazy(() => import('@/pages/Twin'));
 const CallCenter = lazy(() => import('@/pages/CallCenter'));
+const ConnectedServices = lazy(() => import('@/pages/ConnectedServices'));
 
 const Loading = () => (
   <div className="fixed inset-0 flex flex-col items-center justify-center gap-4">
@@ -93,6 +94,7 @@ const AuthenticatedApp = () => {
           <Route path="/autopilot/dashboard" element={<AutopilotDashboard />} />
           <Route path="/twin" element={<Twin />} />
           <Route path="/calls" element={<CallCenter />} />
+          <Route path="/services" element={<ConnectedServices />} />
 
           {/* Legacy route consolidation redirects */}
           <Route path="/context" element={<Navigate to="/knowledge" replace />} />

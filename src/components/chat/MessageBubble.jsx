@@ -8,6 +8,16 @@ import { cn } from '@/lib/utils';
 import ChatTaskCard from '@/components/chat/ChatTaskCard';
 import VideoJobCard from '@/components/chat/VideoJobCard';
 import MessageAttachments from '@/components/chat/MessageAttachments';
+import ConnectServiceCta from '@/components/chat/ConnectServiceCta';
+
+// Mirrors the server marker: the connect card is appended as
+// "__CONNECT__<serviceId>__" at the end of the reply.
+function parseConnectMarker(content) {
+  if (typeof content !== 'string') return null;
+  const match = content.match(/\n*__CONNECT__([a-z0-9_]+)__\s*$/i);
+  if (!match) return null;
+  return { serviceId: match[1], text: content.slice(0, match.index).trimEnd() };
+}
 
 // Mirrors the server marker format: "__AUTOPILOT__<runId>\n<text>".
 function parseTaskMarker(content) {
@@ -108,6 +118,8 @@ export default function MessageBubble({ message, isLatest }) {
   const isError = String(message.id).startsWith('error-');
   const video = parseVideoMarker(message.content);
   const task = parseTaskMarker(message.content) || video;
+  const connect = parseConnectMarker(message.content);
+  const bodyText = connect ? connect.text : task ? task.text : message.content || '';
   return (
     <div className={cn("flex gap-3 md:gap-4", message.fresh && "animate-fade-up motion-reduce:animate-none", isLatest && "mb-2")}>
       <div className="shrink-0 mt-0.5">
@@ -122,7 +134,7 @@ export default function MessageBubble({ message, isLatest }) {
             ? <GeneratedImage url={imageUrl} caption={imageCaption} />
             : <TypewriterMarkdown
                 id={message.id}
-                text={task ? task.text : (message.content || '')}
+                text={bodyText}
                 animate={!!message.fresh && !isError}
                 components={markdownComponents}
               />
@@ -130,7 +142,8 @@ export default function MessageBubble({ message, isLatest }) {
         </div>
         {task && !video && <ChatTaskCard runId={task.runId} />}
         {video && <VideoJobCard jobId={video.jobId} />}
-        {!isImageMessage && !isError && message.content && <CopyResponse text={task ? task.text : message.content} />}
+        {connect && <ConnectServiceCta serviceId={connect.serviceId} conversationId={message.conversation_id} />}
+        {!isImageMessage && !isError && message.content && <CopyResponse text={bodyText} />}
       </div>
     </div>
   );

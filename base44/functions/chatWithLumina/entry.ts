@@ -15,6 +15,7 @@ import { detectGmailRead, handleGmailRead } from '../../shared/gmailChatRead.ts'
 import { detectDigestIntent, handleDigestIntent } from '../../shared/dailyDigest.ts';
 import { detectPluginCommand, handlePluginCommand } from '../../shared/pluginChat.ts';
 import { detectVideoIntent, createVideoJob, videoReply, VIDEO_MARKER } from '../../shared/videoJobs.ts';
+import { detectConnectorIntent, handleConnectorIntent, CONNECT_MARKER } from '../../shared/chatConnectors.ts';
 import { assembleContinuity, loadRecentThread } from '../../shared/chatContinuity.ts';
 import { authorizeConversation, authorizeSelectedThreads } from '../../shared/conversationAccess.ts';
 import { repairGroundingMarkers } from '../../shared/citations.ts';
@@ -192,6 +193,18 @@ export default async function(req) {
       return Response.json({ content, plugin: pluginCmd.kind });
     }
 
+    // --- Connected services: "connect Gmail", "reconnect GitHub" and the like
+    // are recognised here, before delegation, so a connect request explains the
+    // access and hands off to the real OAuth flow behind a button. Nothing is
+    // connected from chat, and no token is ever produced.
+    const connectorIntent = detectConnectorIntent(msgStr);
+    if (connectorIntent) {
+      const { content } = await handleConnectorIntent(connectorIntent, { base44, user });
+      await db.entities.Message.create({ conversation_id, role: 'assistant', content, owner_email: user.email });
+      (async () => { try { await db.entities.Conversation.update(conversation_id, { last_message_at: new Date().toISOString() }); } catch (_) {} })();
+      return Response.json({ content, connector: connectorIntent.service?.id || null, connector_intent: connectorIntent.kind });
+    }
+
     // --- Daily digest on request: "read my digest" shows it here; "send my
     // digest" emails it from the user's own Gmail to that same mailbox. Runs
     // before the email and Gmail routes, which would otherwise claim it.
@@ -302,6 +315,10 @@ export default async function(req) {
     const historyText = (m) => {
       if (m.role === 'assistant' && typeof m.content === 'string' && m.content.startsWith(AUTOPILOT_MARKER)) {
         return stripDelegationMarker(m.content);
+      }
+      if (m.role === 'assistant' && typeof m.content === 'string' && m.content.includes(CONNECT_MARKER)) {
+        // The connect card is UI, not conversation text.
+        return m.content.split(CONNECT_MARKER)[0].trim();
       }
       if (m.role === 'assistant' && typeof m.content === 'string' && m.content.startsWith(VIDEO_MARKER)) {
         return `[Assistant Started A Video Job: ${m.content.split('\n').slice(1).join(' ').slice(0, 300)}]`;

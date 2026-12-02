@@ -3,13 +3,15 @@
 // States: missing | connected | needs_reconnect | unknown. Never starts OAuth.
 import { GITHUB_CONNECTOR_ID } from './security.ts';
 import { GMAIL_CONNECTOR_ID } from './autopilotActions.ts';
+import { CALENDAR_CONNECTOR_ID } from './meetingContext.ts';
 
 const PROBES: any = {
   github: { id: () => GITHUB_CONNECTOR_ID, url: 'https://api.github.com/user', accept: 'application/vnd.github+json', identity: (j: any) => j?.login },
   gmail: { id: () => GMAIL_CONNECTOR_ID, url: 'https://gmail.googleapis.com/gmail/v1/users/me/profile', accept: 'application/json', identity: (j: any) => j?.emailAddress },
+  googlecalendar: { id: () => CALENDAR_CONNECTOR_ID, url: 'https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=1', accept: 'application/json', identity: (j: any) => j?.items?.[0]?.id },
 };
 
-export async function probeConnection(base44: any, provider: 'github' | 'gmail', timeoutMs = 8000) {
+export async function probeConnection(base44: any, provider: 'github' | 'gmail' | 'googlecalendar', timeoutMs = 8000) {
   const p = PROBES[provider];
   let token = null;
   try {
