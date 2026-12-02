@@ -78,7 +78,8 @@ export default function LiveCallOverlay({ speaking, listening, isSending, micErr
         </div>
 
         {/* Name */}
-        <p className="font-serif text-2xl tracking-tight text-foreground mb-2">LBC AI</p>
+        <p className="font-serif text-2xl tracking-tight text-foreground mb-1">LBC AI</p>
+        <p className="text-[11px] uppercase tracking-[0.14em] text-muted-foreground/70 mb-2">In-App Voice Chat · Not A Phone Call</p>
 
         {/* Status */}
         <div className="flex items-center gap-2 mb-6">

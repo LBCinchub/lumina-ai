@@ -14,6 +14,7 @@ import { detectTaskIntent, handleTaskIntent } from '../../shared/chatProjectTask
 import { detectGmailRead, handleGmailRead } from '../../shared/gmailChatRead.ts';
 import { detectDigestIntent, handleDigestIntent } from '../../shared/dailyDigest.ts';
 import { detectPluginCommand, handlePluginCommand } from '../../shared/pluginChat.ts';
+import { detectVideoIntent, createVideoJob, videoReply, VIDEO_MARKER } from '../../shared/videoJobs.ts';
 import { assembleContinuity, loadRecentThread } from '../../shared/chatContinuity.ts';
 import { authorizeConversation, authorizeSelectedThreads } from '../../shared/conversationAccess.ts';
 import { repairGroundingMarkers } from '../../shared/citations.ts';
@@ -197,6 +198,18 @@ export default async function(req) {
       return Response.json({ content, digest: digestIntent.kind });
     }
 
+    // --- Text-to-video: "make me a video of X" starts one owner-scoped,
+    // quota/moderation-gated job from the user's own words only. The thread
+    // shows its live status; a video appears only after verified success.
+    const videoIntent = detectVideoIntent(msgStr);
+    if (videoIntent && !(file_urls && file_urls.length)) {
+      const outcome = await createVideoJob({ base44, db, user, conversationId: conversation_id, prompt: videoIntent.prompt, aspect_ratio: videoIntent.aspect_ratio });
+      const content = videoReply(outcome, videoIntent.prompt);
+      await db.entities.Message.create({ conversation_id, role: 'assistant', content, owner_email: user.email });
+      (async () => { try { await db.entities.Conversation.update(conversation_id, { last_message_at: new Date().toISOString() }); } catch (_) {} })();
+      return Response.json({ content, video_job_id: outcome.job?.id || null });
+    }
+
     // --- External-action intent: post/listing requests route to the typed
     // Autopilot pipeline — the model never claims it already acted.
     const actionIntent = detectActionIntent(message);
@@ -284,6 +297,9 @@ export default async function(req) {
     const historyText = (m) => {
       if (m.role === 'assistant' && typeof m.content === 'string' && m.content.startsWith(AUTOPILOT_MARKER)) {
         return stripDelegationMarker(m.content);
+      }
+      if (m.role === 'assistant' && typeof m.content === 'string' && m.content.startsWith(VIDEO_MARKER)) {
+        return `[Assistant Started A Video Job: ${m.content.split('\n').slice(1).join(' ').slice(0, 300)}]`;
       }
       if (m.role === 'assistant' && typeof m.content === 'string' && m.content.startsWith('__IMAGE__')) {
         const caption = (m.content.split('__CAPTION__')[1] || '').trim();

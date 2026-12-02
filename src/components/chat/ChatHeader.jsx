@@ -1,5 +1,5 @@
 import React from 'react';
-import { History, Plus, SlidersHorizontal, Search, FileText, ImageIcon, Download, Phone, ListChecks, Puzzle } from 'lucide-react';
+import { History, Plus, SlidersHorizontal, Search, FileText, ImageIcon, Download, AudioLines, ListChecks, Puzzle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import ChatHeaderMore from './ChatHeaderMore';
 
@@ -40,11 +40,11 @@ export default function ChatHeader({ title, hasThread, voiceMode, onHistory, onN
         <div className="flex-1 min-w-0 px-2 text-sm font-medium text-foreground/85 truncate">{title}</div>
         <div className="hidden md:flex items-center gap-0.5">
           {tools.slice(0, -1).map(t => <Btn key={t.label} {...t} />)}
-          <Btn icon={Phone} label={voiceMode ? 'End Voice' : 'Voice'} onClick={onVoice} active={voiceMode} />
+          <Btn icon={AudioLines} label={voiceMode ? 'End Voice Chat' : 'Voice Chat'} onClick={onVoice} active={voiceMode} />
           <Btn {...tools[tools.length - 1]} />
         </div>
         <div className="flex md:hidden items-center shrink-0">
-          <Btn icon={Phone} label={voiceMode ? 'End Voice' : 'Voice'} onClick={onVoice} active={voiceMode} />
+          <Btn icon={AudioLines} label={voiceMode ? 'End Voice Chat' : 'Voice Chat'} onClick={onVoice} active={voiceMode} />
           <ChatHeaderMore actions={tools} />
         </div>
       </div>

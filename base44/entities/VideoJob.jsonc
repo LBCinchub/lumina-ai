@@ -1,0 +1,99 @@
+{
+  "name": "VideoJob",
+  "type": "object",
+  "properties": {
+    "owner_user_id": {
+      "type": "string",
+      "description": "Server-derived owner id. Never client-set."
+    },
+    "owner_email": {
+      "type": "string",
+      "description": "Server-derived owner email. Never client-set."
+    },
+    "conversation_id": {
+      "type": "string",
+      "description": "Owned conversation the request came from"
+    },
+    "prompt": {
+      "type": "string",
+      "description": "The user's own words only, never private context"
+    },
+    "aspect_ratio": {
+      "type": "string",
+      "enum": [
+        "16:9",
+        "9:16"
+      ],
+      "default": "16:9"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "queued",
+        "running",
+        "ready",
+        "failed"
+      ],
+      "enumColors": [
+        "gray",
+        "yellow",
+        "green",
+        "red"
+      ],
+      "default": "queued"
+    },
+    "idempotency_key": {
+      "type": "string",
+      "description": "SHA-256 of owner + conversation + prompt; blocks duplicate jobs"
+    },
+    "attempts": {
+      "type": "number",
+      "default": 0
+    },
+    "lease_token": {
+      "type": "string",
+      "description": "Current worker claim; prevents double generation"
+    },
+    "lease_until": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "file_uri": {
+      "type": "string",
+      "description": "Private storage URI of the verified video. Shown only through short-lived signed links."
+    },
+    "error": {
+      "type": "string",
+      "description": "Sanitized failure reason"
+    },
+    "finished_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "owner_user_id",
+    "prompt",
+    "status"
+  ],
+  "rls": {
+    "read": {
+      "data.owner_user_id": "{{user.id}}"
+    },
+    "create": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    }
+  }
+}

@@ -11,6 +11,7 @@ import Composer from '@/components/chat/Composer';
 import BrandLogo from '@/components/brand/BrandLogo';
 import JumpToLatest from '@/components/chat/JumpToLatest';
 import { useChatScroll } from '@/hooks/useChatScroll';
+import { useChatDraft } from '@/hooks/useChatDraft';
 import ContextSelector from '@/components/converse/ContextSelector';
 import DeepSearchDialog from '@/components/research/DeepSearchDialog';
 import DocumentDialog from '@/components/documents/DocumentDialog';
@@ -129,6 +130,24 @@ export default function Converse() {
   }, [convoIdFromUrl, loadMessages]);
 
   const { scrollRef, contentRef, onScroll, atBottom, hasNew, pin } = useChatScroll(messages.length, activeId);
+  useChatDraft(activeId || 'new', input, setInput);
+
+  // Each send has its own token; Stop clears it so a late reply or error from
+  // that send is ignored here (the server copy shows when the thread reloads).
+  const sendTokenRef = useRef(null);
+  const stopWaiting = () => {
+    const convoId = sendingConvoId;
+    sendTokenRef.current = null;
+    isSendingRef.current = false;
+    setIsSending(false);
+    setSendingConvoId(null);
+    if (activeIdRef.current === convoId) {
+      setMessages(prev => [...prev, {
+        id: 'note-' + Date.now(), role: 'assistant', conversation_id: convoId,
+        content: 'Stopped waiting for this reply. If LBC AI finishes it, it will be in this thread the next time you open it.',
+      }]);
+    }
+  };
 
 
   // Keep ref in sync so callbacks don't close over stale voiceMode
@@ -202,6 +221,9 @@ export default function Converse() {
     // Optimistic user message
     const optimistic = { id: 'tmp-' + Date.now(), role: 'user', content: displayText, conversation_id: convoId, file_urls: fileUrls, fresh: true };
     setMessages(prev => [...prev, optimistic]);
+    const sendToken = Date.now() + Math.random();
+    sendTokenRef.current = sendToken;
+    const stopped = () => sendTokenRef.current !== sendToken;
     isSendingRef.current = true;
     setIsSending(true);
     setSendingConvoId(convoId);
@@ -229,6 +251,7 @@ export default function Converse() {
 
       // Insert the full reply once, only into the thread it belongs to. If the
       // user switched threads, the server copy appears when they return.
+      if (stopped()) { loadConversations(); return; }
       if (activeIdRef.current === convoId) {
         const now = Date.now();
         const extra = (result.data.images || []).map((img, i) => ({ id: `assistant-img-${now}-${i}`, role: 'assistant', content: img, conversation_id: convoId, fresh: true }));
@@ -248,6 +271,7 @@ export default function Converse() {
       // Reload conversations list only (not messages — backend saves async, don't overwrite optimistic)
       loadConversations();
     } catch (err) {
+      if (stopped()) return;
       setMessages(prev => prev.filter(m => m.id !== optimistic.id));
       // If session expired, redirect to login
       if (err?.message?.includes('401') || err?.message?.toLowerCase().includes('auth') || err?.message?.toLowerCase().includes('unauthorized')) {
@@ -266,9 +290,12 @@ export default function Converse() {
         }]);
       }
     } finally {
-      isSendingRef.current = false;
-      setIsSending(false);
-      setSendingConvoId(null);
+      if (!stopped()) {
+        sendTokenRef.current = null;
+        isSendingRef.current = false;
+        setIsSending(false);
+        setSendingConvoId(null);
+      }
     }
   };
 
@@ -450,7 +477,7 @@ export default function Converse() {
                   return <MessageBubble key={m.id} message={m} isLatest={i === msgs.length - 1} />;
                 })
               )}
-              {isSending && sendingConvoId === activeId && <ThinkingIndicator />}
+              {isSending && sendingConvoId === activeId && <ThinkingIndicator onStop={voiceMode ? undefined : stopWaiting} />}
             </div>
           )}
         </div>

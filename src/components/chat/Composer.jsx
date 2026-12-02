@@ -166,7 +166,7 @@ const Composer = forwardRef(function Composer(
                 onKeyDown={handleKeyDown}
                 placeholder={uploading ? "Uploading…" : listening ? "Listening…" : luminaSpeaking ? "Assistant is speaking…" : placeholder}
                 rows={1}
-                disabled={disabled}
+                aria-label="Message LBC AI"
                 className={cn(
                   "flex-1 bg-transparent resize-none outline-none",
                   "text-[15px] leading-relaxed placeholder:text-muted-foreground/60",

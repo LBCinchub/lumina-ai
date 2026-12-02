@@ -229,6 +229,6 @@ test('Accessible Library UI And Honest Unavailable States', () => {
   const ud = renderToStaticMarkup(React.createElement(PluginDetail, { plugin: un, consent: null, onBack() {} }));
   expect(ud).toContain('Unavailable'); expect(ud).not.toContain('>Install');
   const header = fs.readFileSync('src/components/chat/ChatHeader.jsx', 'utf8');
-  expect(header).toContain('label="Plugins"');
+  expect(header).toContain("label: 'Plugins'");
   expect(fs.readFileSync('src/components/plugins/PluginLibrary.jsx', 'utf8')).toMatch(/w-full sm:max-w-md/);
 });
