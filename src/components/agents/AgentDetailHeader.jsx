@@ -34,13 +34,13 @@ export default function AgentDetailHeader({ agent, onBack, activeTab, onTabChang
           </div>
         </div>
       </div>
-      <div className="px-4 md:px-6 flex items-center gap-1 pb-2">
+      <div className="px-4 md:px-6 flex items-center gap-1 pb-2 overflow-x-auto scrollbar-minimal">
         {TABS.map(t => (
           <button
             key={t.id}
             onClick={() => onTabChange(t.id)}
             className={cn(
-              "px-3 py-1.5 rounded-md text-[12px] transition-colors",
+              "shrink-0 whitespace-nowrap px-3 py-1.5 rounded-md text-[12px] transition-colors",
               activeTab === t.id
                 ? "bg-accent text-foreground font-medium"
                 : "text-muted-foreground/70 hover:text-foreground hover:bg-accent/50"

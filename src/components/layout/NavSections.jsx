@@ -39,7 +39,7 @@ function Group({ label, items, onNavigate }) {
 export default function NavSections({ isAdmin, onNavigate }) {
   const utility = isAdmin ? [...UTILITY_NAV, ADMIN_NAV] : UTILITY_NAV;
   return (
-    <nav aria-label="Main" className="flex-1 flex flex-col gap-6 px-3 overflow-y-auto scrollbar-minimal">
+    <nav aria-label="Main" className="flex-1 min-h-0 flex flex-col gap-6 px-3 pb-3 overflow-y-auto scrollbar-minimal">
       {NAV_GROUPS.map(g => <Group key={g.label} label={g.label} items={g.items} onNavigate={onNavigate} />)}
       <div className="mt-auto pt-2">
         <Group label="Account" items={utility} onNavigate={onNavigate} />

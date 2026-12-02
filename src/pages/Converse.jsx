@@ -406,7 +406,7 @@ export default function Converse() {
       onContextChange={handleContextChange}
       onRecommendation={(r) => logInteraction(r.vertical, r.action_type, { recommendation: r.id })}
     />
-    <div className="flex h-[calc(100dvh-7.5rem-env(safe-area-inset-bottom))] md:h-[100dvh] overflow-hidden">
+    <div className="flex flex-1 min-h-0 overflow-hidden">
       {/* Main chat */}
       <div className="flex-1 flex flex-col min-w-0 relative">
         <ChatHeader

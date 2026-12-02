@@ -124,7 +124,7 @@ export default function GmailSection() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center justify-between text-lg">
+        <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-lg">
           <span className="flex items-center gap-2">
             <Mail className="h-4 w-4 text-primary" /> Gmail
           </span>

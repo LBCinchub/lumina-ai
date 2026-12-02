@@ -35,7 +35,7 @@ export default function AppShell({ children }) {
   const isAdmin = user?.role === 'admin';
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex">
+    <div className="h-[100dvh] overflow-hidden bg-background text-foreground flex">
       <DeviceVerification />
 
       <aside className="hidden md:flex w-64 shrink-0 border-r border-sidebar-border bg-sidebar flex-col h-[100dvh] sticky top-0">
@@ -69,7 +69,7 @@ export default function AppShell({ children }) {
         </SheetContent>
       </Sheet>
 
-      <main className="flex-1 flex flex-col min-w-0 pt-14 md:pt-0 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
+      <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-x-hidden overflow-y-auto pt-[calc(3.5rem+env(safe-area-inset-top))] md:pt-0 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
         {children ?? <Outlet />}
       </main>
 
