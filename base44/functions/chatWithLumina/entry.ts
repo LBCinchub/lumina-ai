@@ -12,6 +12,7 @@ import { projectHistoryEvidence } from '../../shared/projectHistoryRecall.ts';
 import { meetingEvidence } from '../../shared/meetingContext.ts';
 import { detectTaskIntent, handleTaskIntent } from '../../shared/chatProjectTasks.ts';
 import { detectGmailRead, handleGmailRead } from '../../shared/gmailChatRead.ts';
+import { handleChatEmail } from '../../shared/emailAgent.ts';
 import { detectDigestIntent, handleDigestIntent } from '../../shared/dailyDigest.ts';
 import { detectPluginCommand, handlePluginCommand } from '../../shared/pluginChat.ts';
 import { detectVideoIntent, createVideoJob, videoReply, VIDEO_MARKER } from '../../shared/videoJobs.ts';
@@ -228,9 +229,19 @@ export default async function(req) {
       return Response.json({ content, video_job_id: outcome.job?.id || null });
     }
 
+    // --- Email drafting/sending: the whole flow stays on this page. The reply
+    // creates an owner-scoped DRAFT in the chat's email workspace; the owner
+    // reviews and confirms there, and the existing approval action sends it.
+    const actionIntent = detectActionIntent(message);
+    if (actionIntent === 'email_send') {
+      const outcome = await handleChatEmail({ base44, db, user, conversationId: conversation_id, message, history });
+      await db.entities.Message.create({ conversation_id, role: 'assistant', content: outcome.content, owner_email: user.email });
+      (async () => { try { await db.entities.Conversation.update(conversation_id, { last_message_at: new Date().toISOString() }); } catch (_) {} })();
+      return Response.json({ content: outcome.content, email_run_id: outcome.run_id || null });
+    }
+
     // --- External-action intent: post/listing requests route to the typed
     // Autopilot pipeline — the model never claims it already acted.
-    const actionIntent = detectActionIntent(message);
     if (actionIntent) {
       const reply = actionIntentReply(actionIntent);
       await db.entities.Message.create({ conversation_id, role: 'assistant', content: reply, owner_email: user.email });

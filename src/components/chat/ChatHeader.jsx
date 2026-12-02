@@ -1,5 +1,5 @@
 import React from 'react';
-import { History, Plus, SlidersHorizontal, Search, FileText, ImageIcon, Download, AudioLines, ListChecks, Puzzle } from 'lucide-react';
+import { History, Plus, SlidersHorizontal, Search, FileText, ImageIcon, Download, AudioLines, ListChecks, Puzzle, Mail } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import ChatHeaderMore from './ChatHeaderMore';
 
@@ -21,7 +21,7 @@ function Btn({ icon: Icon, label, onClick, showLabel = true, active }) {
   );
 }
 
-export default function ChatHeader({ title, hasThread, voiceMode, onHistory, onNew, onContext, onDeepSearch, onDraft, onImage, onExport, onVoice, onToTasks, onPlugins }) {
+export default function ChatHeader({ title, hasThread, voiceMode, onHistory, onNew, onContext, onDeepSearch, onDraft, onImage, onExport, onVoice, onToTasks, onPlugins, onEmail }) {
   const tools = [
     { icon: Search, label: 'Deep Search', onClick: onDeepSearch },
     hasThread && { icon: ListChecks, label: 'To Tasks', onClick: onToTasks },
@@ -29,6 +29,7 @@ export default function ChatHeader({ title, hasThread, voiceMode, onHistory, onN
     { icon: ImageIcon, label: 'Image', onClick: onImage },
     hasThread && { icon: Download, label: 'Export', onClick: onExport },
     onPlugins && { icon: Puzzle, label: 'Plugins', onClick: onPlugins },
+    { icon: Mail, label: 'Email', onClick: onEmail },
     { icon: SlidersHorizontal, label: 'Context', onClick: onContext },
   ].filter(Boolean);
   return (

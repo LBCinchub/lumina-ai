@@ -25,6 +25,7 @@ import LiveCallOverlay from '@/components/chat/LiveCallOverlay';
 import ExportDialog from '@/components/chat/ExportDialog';
 import ImageStudio from '@/components/twin/ImageStudio';
 import PluginLibrary from '@/components/plugins/PluginLibrary';
+import EmailWorkspace from '@/components/email/EmailWorkspace';
 import { useTwinLearning } from '@/components/twin/useTwinLearning';
 import { takeConnectReturn } from '@/lib/connectorHandoff';
 import { shouldLaugh } from '@/lib/avatarMood';
@@ -50,6 +51,8 @@ export default function Converse() {
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [pluginsOpen, setPluginsOpen] = useState(false);
+  const [emailOpen, setEmailOpen] = useState(false);
+  const [emailFocus, setEmailFocus] = useState(null);
   const [contextOpen, setContextOpen] = useState(false);
   const [hasContext, setHasContext] = useState(null);
   const [opener] = useState(() => OPENERS[Math.floor(Math.random() * OPENERS.length)]);
@@ -522,8 +525,10 @@ export default function Converse() {
           onVoice={toggleVoiceMode}
           onToTasks={() => !isSending && handleSubmit('Turn this conversation into tasks')}
           onPlugins={() => setPluginsOpen(true)}
+          onEmail={() => { setEmailFocus(null); setEmailOpen(true); }}
         />
         <PluginLibrary open={pluginsOpen} onOpenChange={setPluginsOpen} />
+        <EmailWorkspace open={emailOpen} onOpenChange={setEmailOpen} focusRunId={emailFocus} />
 
         {/* Messages */}
         <div className="flex-1 min-h-0 relative">
@@ -548,7 +553,14 @@ export default function Converse() {
               ) : (
                 (currentContext === 'yours' ? messages : sisterMessages).map((m, i) => {
                   const msgs = currentContext === 'yours' ? messages : sisterMessages;
-                  return <MessageBubble key={m.id} message={m} isLatest={i === msgs.length - 1} />;
+                  return (
+                    <MessageBubble
+                      key={m.id}
+                      message={m}
+                      isLatest={i === msgs.length - 1}
+                      onOpenEmail={(runId) => { setEmailFocus(runId); setEmailOpen(true); }}
+                    />
+                  );
                 })
               )}
               {isSending && sendingConvoId === activeId && <ReplyProgress onStop={voiceMode ? undefined : stopWaiting} />}

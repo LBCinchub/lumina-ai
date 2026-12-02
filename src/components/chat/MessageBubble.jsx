@@ -9,6 +9,8 @@ import ChatTaskCard from '@/components/chat/ChatTaskCard';
 import VideoJobCard from '@/components/chat/VideoJobCard';
 import MessageAttachments from '@/components/chat/MessageAttachments';
 import ConnectServiceCta from '@/components/chat/ConnectServiceCta';
+import EmailDraftCard from '@/components/chat/EmailDraftCard';
+import { parseEmailMarker } from '@/lib/emailWorkspace';
 
 // Mirrors the server marker: the connect card is appended as
 // "__CONNECT__<serviceId>__" at the end of the reply.
@@ -77,7 +79,7 @@ function GeneratedImage({ url, caption }) {
   );
 }
 
-export default function MessageBubble({ message, isLatest }) {
+export default function MessageBubble({ message, isLatest, onOpenEmail }) {
   const isUser = message.role === 'user';
   // Only the turn on screen animates; older replies keep a still avatar so a
   // long thread costs nothing to scroll.
@@ -127,7 +129,8 @@ export default function MessageBubble({ message, isLatest }) {
   const video = parseVideoMarker(message.content);
   const task = parseTaskMarker(message.content) || video;
   const connect = parseConnectMarker(message.content);
-  const bodyText = connect ? connect.text : task ? task.text : message.content || '';
+  const email = parseEmailMarker(message.content);
+  const bodyText = connect ? connect.text : email ? email.text : task ? task.text : message.content || '';
   return (
     <div className={cn("flex gap-3 md:gap-4", message.fresh && "animate-fade-up motion-reduce:animate-none", isLatest && "mb-2")}>
       <div className="shrink-0 mt-0.5">
@@ -152,6 +155,7 @@ export default function MessageBubble({ message, isLatest }) {
         {task && !video && <ChatTaskCard runId={task.runId} />}
         {video && <VideoJobCard jobId={video.jobId} />}
         {connect && <ConnectServiceCta serviceId={connect.serviceId} conversationId={message.conversation_id} />}
+        {email && <EmailDraftCard runId={email.runId} onOpen={onOpenEmail} />}
         {!isImageMessage && !isError && message.content && <CopyResponse text={bodyText} />}
       </div>
     </div>
