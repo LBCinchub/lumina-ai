@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import LandingNavbar from '@/components/landing/LandingNavbar';
 import LandingHero from '@/components/landing/LandingHero';
+import OpenEnrollmentBanner from '@/components/landing/OpenEnrollmentBanner';
 import LandingFeatures from '@/components/landing/LandingFeatures';
 import LandingHowItWorks from '@/components/landing/LandingHowItWorks';
 import LandingPricing from '@/components/landing/LandingPricing';
@@ -19,6 +20,7 @@ export default function Landing() {
       <LandingNavbar />
       <main>
         <LandingHero />
+        <OpenEnrollmentBanner />
         <LandingFeatures />
         <LandingHowItWorks />
         <LandingPricing onChoosePlan={setEarlyAccessPlan} />
