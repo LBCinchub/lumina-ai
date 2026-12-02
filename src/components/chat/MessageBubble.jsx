@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import TypewriterMarkdown from '@/components/chat/TypewriterMarkdown';
-import BrandLogo from '@/components/brand/BrandLogo';
+import LbcAvatar from '@/components/brand/LbcAvatar';
 import CopyResponse from '@/components/chat/CopyResponse';
 import markdownComponents from '@/components/chat/markdownComponents';
 import { Download, RefreshCw } from 'lucide-react';
@@ -79,6 +79,14 @@ function GeneratedImage({ url, caption }) {
 
 export default function MessageBubble({ message, isLatest }) {
   const isUser = message.role === 'user';
+  // Only the turn on screen animates; older replies keep a still avatar so a
+  // long thread costs nothing to scroll.
+  const [typing, setTyping] = useState(false);
+  const avatarState = !isLatest
+    ? 'static'
+    : typing
+      ? (message.humor ? 'laughing' : 'speaking')
+      : 'idle';
   const isImageMessage = !isUser && message.content?.startsWith('__IMAGE__');
   let imageUrl = null, imageCaption = null;
   if (isImageMessage) {
@@ -123,7 +131,7 @@ export default function MessageBubble({ message, isLatest }) {
   return (
     <div className={cn("flex gap-3 md:gap-4", message.fresh && "animate-fade-up motion-reduce:animate-none", isLatest && "mb-2")}>
       <div className="shrink-0 mt-0.5">
-        <BrandLogo size={26} alt="LBC AI" />
+        <LbcAvatar state={avatarState} size={28} label="LBC AI" />
       </div>
       <div className="flex-1 min-w-0">
         <div className={cn(
@@ -137,6 +145,7 @@ export default function MessageBubble({ message, isLatest }) {
                 text={bodyText}
                 animate={!!message.fresh && !isError}
                 components={markdownComponents}
+                onTypingChange={setTyping}
               />
           }
         </div>

@@ -27,6 +27,7 @@ import ImageStudio from '@/components/twin/ImageStudio';
 import PluginLibrary from '@/components/plugins/PluginLibrary';
 import { useTwinLearning } from '@/components/twin/useTwinLearning';
 import { takeConnectReturn } from '@/lib/connectorHandoff';
+import { shouldLaugh } from '@/lib/avatarMood';
 
 const OPENERS = [
   "What are you circling right now?",
@@ -294,7 +295,7 @@ export default function Converse() {
       if (activeIdRef.current === convoId) {
         const now = Date.now();
         const extra = (result.data.images || []).map((img, i) => ({ id: `assistant-img-${now}-${i}`, role: 'assistant', content: img, conversation_id: convoId, fresh: true }));
-        const assistantMsg = { id: 'assistant-' + now, role: 'assistant', content, conversation_id: convoId, fresh: true };
+        const assistantMsg = { id: 'assistant-' + now, role: 'assistant', content, conversation_id: convoId, fresh: true, humor: shouldLaugh(content) };
         setMessages(prev => [...prev, ...extra, assistantMsg]);
       }
 

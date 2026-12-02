@@ -31,8 +31,12 @@ export default async function(req) {
     const body = await req.json().catch(() => ({}));
     const action = body.action;
 
+    // Explicit owner predicate on top of RLS: a row belonging to another
+    // account is never read or written here, even if a rule were misconfigured.
+    const ownRows = (rows) => (Array.isArray(rows) ? rows : []).filter((r) => r?.created_by_id === user.id);
+
     async function getProfile() {
-      const rows = await base44.entities.UserTwinProfile.list();
+      const rows = ownRows(await base44.entities.UserTwinProfile.list());
       let p = rows[0];
       if (!p) {
         p = await base44.entities.UserTwinProfile.create({
@@ -47,13 +51,13 @@ export default async function(req) {
 
     if (action === 'get_profile') {
       const profile = await getProfile();
-      const settingsRows = await base44.entities.TwinAuthorizationSettings.list();
+      const settingsRows = ownRows(await base44.entities.TwinAuthorizationSettings.list());
       return Response.json({ profile, settings: settingsRows[0] || null });
     }
 
     if (action === 'update_settings') {
       const { ride_booking, marketplace_listing, travel_booking, max_auto_spend_usd, communication_style } = body;
-      const settingsRows = await base44.entities.TwinAuthorizationSettings.list();
+      const settingsRows = ownRows(await base44.entities.TwinAuthorizationSettings.list());
       let s = settingsRows[0];
       const settingsData = {
         ride_booking: pickMode(ride_booking, s?.ride_booking),

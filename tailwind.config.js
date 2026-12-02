@@ -95,13 +95,71 @@ module.exports = {
         'pulse-soft': {
           '0%, 100%': { opacity: '0.4' },
           '50%': { opacity: '1' }
+        },
+        // LBC AI avatar — pure transform/opacity motion, cheap on mobile.
+        'lbc-breathe': {
+          '0%, 100%': { transform: 'scale(1)' },
+          '50%': { transform: 'scale(1.03)' }
+        },
+        'lbc-blink': {
+          '0%, 92%, 100%': { transform: 'scaleY(1)' },
+          '95%': { transform: 'scaleY(0.08)' },
+          '97.5%': { transform: 'scaleY(1)' }
+        },
+        'lbc-listen': {
+          '0%, 100%': { transform: 'scaleY(1)' },
+          '50%': { transform: 'scaleY(1.12)' }
+        },
+        'lbc-glance': {
+          '0%, 100%': { transform: 'translateX(0)' },
+          '18%, 34%': { transform: 'translateX(-2.4px)' },
+          '54%, 72%': { transform: 'translateX(2.4px)' }
+        },
+        'lbc-tilt': {
+          '0%, 100%': { transform: 'rotate(-1.8deg)' },
+          '50%': { transform: 'rotate(1.8deg)' }
+        },
+        'lbc-nod': {
+          '0%, 100%': { transform: 'translateY(0)' },
+          '50%': { transform: 'translateY(1.3px)' }
+        },
+        'lbc-talk': {
+          '0%, 100%': { transform: 'scaleY(0.42)' },
+          '50%': { transform: 'scaleY(1.16)' }
+        },
+        'lbc-smile': {
+          '0%, 100%': { transform: 'scaleY(1)' },
+          '50%': { transform: 'scaleY(1.14)' }
+        },
+        'lbc-laugh': {
+          '0%, 100%': { transform: 'scale(1)' },
+          '45%': { transform: 'scale(1.14)' }
+        },
+        'lbc-glow': {
+          '0%, 100%': { opacity: '0.16', transform: 'scale(0.95)' },
+          '50%': { opacity: '0.42', transform: 'scale(1.05)' }
+        },
+        'lbc-nodes': {
+          '0%, 100%': { opacity: '0.32' },
+          '50%': { opacity: '0.72' }
         }
       },
       animation: {
         'accordion-down': 'accordion-down 0.2s ease-out',
         'accordion-up': 'accordion-up 0.2s ease-out',
         'fade-up': 'fade-up 0.5s cubic-bezier(0.16, 1, 0.3, 1)',
-        'pulse-soft': 'pulse-soft 1.4s ease-in-out infinite'
+        'pulse-soft': 'pulse-soft 1.4s ease-in-out infinite',
+        'lbc-breathe': 'lbc-breathe 4.8s ease-in-out infinite',
+        'lbc-blink': 'lbc-blink 6s ease-in-out infinite',
+        'lbc-listen': 'lbc-listen 2.4s ease-in-out infinite',
+        'lbc-glance': 'lbc-glance 4.4s ease-in-out infinite',
+        'lbc-tilt': 'lbc-tilt 5.6s ease-in-out infinite',
+        'lbc-nod': 'lbc-nod 2.6s ease-in-out infinite',
+        'lbc-talk': 'lbc-talk 0.34s ease-in-out infinite',
+        'lbc-smile': 'lbc-smile 4.8s ease-in-out infinite',
+        'lbc-laugh': 'lbc-laugh 0.52s ease-in-out infinite',
+        'lbc-glow': 'lbc-glow 2.8s ease-in-out infinite',
+        'lbc-nodes': 'lbc-nodes 3.8s ease-in-out infinite'
       }
     }
   },

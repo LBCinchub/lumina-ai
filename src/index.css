@@ -144,6 +144,20 @@
 }
 
 @layer utilities {
+  /* SVG parts animate around their own box, so blinks and mouth motion stay
+     centred inside the avatar at any rendered size. */
+  .avatar-part {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  /* Safety net: no avatar motion when the visitor asks for less of it. */
+  @media (prefers-reduced-motion: reduce) {
+    .avatar-part {
+      animation: none !important;
+    }
+  }
+
   .scrollbar-minimal::-webkit-scrollbar {
     width: 6px;
   }

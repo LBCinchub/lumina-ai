@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { PhoneOff } from 'lucide-react';
-import BrandLogo from '@/components/brand/BrandLogo';
+import LbcAvatar from '@/components/brand/LbcAvatar';
 import CallCaption from '@/components/chat/CallCaption';
 import CallTypeBox from '@/components/chat/CallTypeBox';
 import { useWakeLock } from '@/hooks/useWakeLock';
@@ -37,6 +37,8 @@ export default function LiveCallOverlay({ speaking, listening, isSending, micErr
           : 'On call';
   // The orb stays live through the whole turn, thinking pause included.
   const live = speaking || listening || isSending;
+  // Her face carries the same state the call is in.
+  const avatarState = speaking ? 'speaking' : isSending ? 'thinking' : listening ? 'listening' : 'idle';
 
   // The screen scrolls when its content is taller than the viewport (small
   // phones, or the keyboard open while typing), so nothing gets cut off.
@@ -73,7 +75,7 @@ export default function LiveCallOverlay({ speaking, listening, isSending, micErr
             speaking && "scale-110",
             listening && "scale-105"
           )}>
-            <BrandLogo size={64} alt="LBC AI" rounded />
+            <LbcAvatar state={avatarState} size={88} label="LBC AI" />
           </div>
         </div>
 

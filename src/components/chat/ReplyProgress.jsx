@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Square } from 'lucide-react';
-import BrandLogo from '@/components/brand/BrandLogo';
+import LbcAvatar from '@/components/brand/LbcAvatar';
 
 const STAGES = [
   'Reading your context',
@@ -20,10 +20,7 @@ export default function ReplyProgress({ onStop }) {
 
   return (
     <div className="flex items-center gap-3" role="status" aria-live="polite">
-      <span className="relative shrink-0">
-        <span className="absolute -inset-1.5 rounded-2xl bg-primary/15 animate-pulse-soft motion-reduce:animate-none" aria-hidden="true" />
-        <BrandLogo size={26} alt="" className="relative" />
-      </span>
+      <LbcAvatar state="thinking" size={34} decorative className="shrink-0" />
       <div className="min-w-0">
         <p className="text-[13px] text-foreground/85">{STAGES[stage]}…</p>
         <div className="flex items-center gap-1 mt-1.5" aria-hidden="true">

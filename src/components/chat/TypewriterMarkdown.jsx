@@ -1,12 +1,18 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { useTypewriter } from '@/hooks/useTypewriter';
 
 // Renders a reply as safe Markdown (no raw HTML). A newly arrived reply is
 // revealed grapheme by grapheme once; history renders in full. Screen readers
 // get the full text once plus a single completion announcement.
-export default function TypewriterMarkdown({ id, text, animate, components }) {
+// onTypingChange lets the assistant avatar speak only while text is arriving.
+export default function TypewriterMarkdown({ id, text, animate, components, onTypingChange }) {
   const { shown, done, skip } = useTypewriter(id, text, animate);
+
+  useEffect(() => {
+    if (onTypingChange) onTypingChange(!done);
+  }, [done, onTypingChange]);
+
   return (
     <>
       <div aria-hidden={!done || undefined}>
