@@ -47,20 +47,9 @@ export async function beginConnect(service, conversationId) {
 }
 
 // Turns a failed connectAppUser call into a specific, honest message. Nothing
-// was connected in any of these cases.
-export function describeConnectError(err, name = 'this service') {
-  const status = err?.response?.status || err?.status || null;
-  const detail = String(err?.response?.data?.error || err?.response?.data?.message || err?.message || '');
-  if (detail === 'unavailable') return `${name} cannot be connected from this workspace yet, so nothing was connected.`;
-  if (detail === 'no_url') return `No authorization page came back for ${name}, so nothing was connected.`;
-  if (status === 401) return `Your session expired before ${name} could be connected. Sign in again and retry.`;
-  if (status === 403) {
-    return `The workspace refused to start the ${name} authorization (HTTP 403), so nothing was connected. An owner can check the app's OAuth client and permissions in Dashboard → Integrations.`;
-  }
-  if (status === 429) return `Too many connection attempts just now. Wait a moment and try ${name} again; nothing was connected.`;
-  if (status && status >= 500) return `The connection service failed (HTTP ${status}), so nothing was connected. Try again shortly.`;
-  return `The ${name} authorization could not be started${status ? ` (HTTP ${status})` : ''}, so nothing was connected.`;
-}
+// was connected in any of these cases. The wording lives with the shared
+// handoff so every surface explains a failure the same way.
+export { describeConnectError } from '@/lib/appUserConnect';
 
 export async function disconnectService(service) {
   if (!service?.connector_id) throw new Error('unavailable');

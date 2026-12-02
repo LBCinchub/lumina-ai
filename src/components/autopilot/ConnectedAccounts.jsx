@@ -1,5 +1,6 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { base44 } from '@/api/base44Client';
+import { startConnect, waitForConnectWindow, connectErrorMessage } from '@/lib/appUserConnect';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { invokeAutopilot } from '@/hooks/useAutopilot';
@@ -26,7 +27,6 @@ export default function ConnectedAccounts() {
   const [accounts, setAccounts] = useState(null);
   const [error, setError] = useState('');
   const [connecting, setConnecting] = useState(false);
-  const pollRef = useRef(null);
 
   const load = useCallback(async () => {
     try {
@@ -39,42 +39,24 @@ export default function ConnectedAccounts() {
 
   useEffect(() => {
     load();
-    return () => { if (pollRef.current) clearInterval(pollRef.current); };
   }, [load]);
 
-  // connectAppUser resolves to the provider URL string (SDK >= 0.8.53).
+  // Same provider consent handoff the Connection Service uses.
   const connectGmail = async () => {
-    setError(''); setConnecting(true);
-    let url = '';
+    setError('');
+    setConnecting(true);
     try {
-      url = await base44.connectors.connectAppUser(GMAIL_CONNECTOR_ID);
-    } catch (_) {
+      const popup = await startConnect({
+        connectorId: GMAIL_CONNECTOR_ID,
+        connectAppUser: (id) => base44.connectors.connectAppUser(id),
+      });
+      await waitForConnectWindow(popup);
+      await load();
+    } catch (err) {
+      setError(connectErrorMessage(err, 'Gmail'));
+    } finally {
       setConnecting(false);
-      setError('Could Not Start The Gmail Connection — Please Try Again.');
-      return;
     }
-    if (typeof url !== 'string' || !/^https:\/\//i.test(url)) {
-      setConnecting(false);
-      setError('The Connection Link Was Not Valid — Please Try Again.');
-      return;
-    }
-    const popup = window.open(url, '_blank');
-    if (!popup) {
-      setConnecting(false);
-      setError('Your Browser Blocked The Pop-Up — Allow Pop-Ups For This Site And Try Again.');
-      return;
-    }
-    let ticks = 0;
-    if (pollRef.current) clearInterval(pollRef.current);
-    pollRef.current = setInterval(() => {
-      ticks++;
-      if (popup.closed || ticks > 480) {
-        clearInterval(pollRef.current);
-        pollRef.current = null;
-        setConnecting(false);
-        load();
-      }
-    }, 500);
   };
 
   const disconnectGmail = async () => {

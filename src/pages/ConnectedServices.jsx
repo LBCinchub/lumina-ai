@@ -49,7 +49,7 @@ export default function ConnectedServices() {
     });
   }, [services, filter, query]);
 
-  const handleConnect = (service) => connect(service, null);
+  const handleConnect = (service) => connect(service);
   const handleDisconnect = (service) => disconnect(service);
 
   return (

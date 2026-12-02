@@ -141,12 +141,21 @@ test('scheduled workers refuse to execute without a verified admin session', () 
 });
 
 test('Gmail connect treats connectAppUser as a URL string and handles popup blocking', () => {
-  for (const f of ['src/components/settings/GmailSection.jsx', 'src/components/autopilot/ConnectedAccounts.jsx']) {
+  // One shared handoff, so Connection Service, Settings and Autopilot cannot
+  // drift into incompatible Google authorization flows.
+  const shared = readFileSync('src/lib/appUserConnect.js', 'utf8');
+  assert.doesNotMatch(shared, /\{\s*url\s*\}\s*=\s*await /);
+  assert.match(shared, /connectAppUser\(connectorId\)/);
+  assert.match(shared, /Blocked The Pop-Up/);
+  assert.match(shared, /\/\^https:/);
+  for (const f of [
+    'src/components/settings/GmailSection.jsx',
+    'src/components/autopilot/ConnectedAccounts.jsx',
+    'src/hooks/useConnectorDirectory.js',
+  ]) {
     const src = readFileSync(f, 'utf8');
+    assert.match(src, /@\/lib\/appUserConnect/, f);
     assert.doesNotMatch(src, /\{\s*url\s*\}\s*=\s*await base44\.connectors\.connectAppUser/, f);
-    assert.match(src, /await base44\.connectors\.connectAppUser/, f);
-    assert.match(src, /Blocked The Pop-Up/, f);
-    assert.match(src, /\/\^https:/, f);
   }
 });
 

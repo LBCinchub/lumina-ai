@@ -4,6 +4,7 @@ import StatusBadge from './StatusBadge';
 import serviceIcon from './serviceIcons';
 import { cn } from '@/lib/utils';
 import { describeConnectError } from '@/lib/connectorHandoff';
+import { notConnectedMessage } from '@/lib/appUserConnect';
 
 const ACTION_LABEL = {
   connected: 'Disconnect',
@@ -33,6 +34,14 @@ export default function ServiceCard({ service, onConnect, onDisconnect, onRechec
       setBusy(false);
     }
   };
+
+  // The consent window closes without telling us the outcome, so the fresh
+  // server state decides: connected, or a plain explanation that nothing changed.
+  const handleConnect = () =>
+    run(async () => {
+      const fresh = await onConnect(service);
+      if (fresh && fresh.state !== 'connected') setError(notConnectedMessage(service.name));
+    });
 
   return (
     <article className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-5">
@@ -88,11 +97,11 @@ export default function ServiceCard({ service, onConnect, onDisconnect, onRechec
           <button
             type="button"
             disabled={busy}
-            onClick={() => onConnect(service)}
+            onClick={handleConnect}
             className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-primary px-4 text-[12.5px] font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {busy && <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
-            {ACTION_LABEL[service.state] || 'Connect'}
+            {busy ? 'Connecting…' : (ACTION_LABEL[service.state] || 'Connect')}
           </button>
         )}
         {connectable && service.state === 'connected' && (

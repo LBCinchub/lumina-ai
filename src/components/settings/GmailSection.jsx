@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { base44 } from '@/api/base44Client';
+import { startConnect, waitForConnectWindow, connectErrorMessage } from '@/lib/appUserConnect';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,7 +19,6 @@ export default function GmailSection() {
   const [form, setForm] = useState({ to: '', subject: '', body: '' });
   const [sendState, setSendState] = useState(''); // idle | sending | sent | error
   const [sendError, setSendError] = useState('');
-  const pollRef = useRef(null);
 
   // Connection status doubles as the inbox loader.
   const loadInbox = async () => {
@@ -40,48 +40,24 @@ export default function GmailSection() {
 
   useEffect(() => {
     loadInbox();
-    // Stop polling when the component unmounts — no orphaned intervals.
-    return () => { if (pollRef.current) clearInterval(pollRef.current); };
   }, []);
 
+  // Same provider consent handoff the Connection Service and Autopilot use.
   const handleConnect = async () => {
     setError('');
     setStatus('connecting');
-    // connectAppUser resolves to the provider URL string (SDK >= 0.8.53) —
-    // not an object.
-    let url = '';
     try {
-      url = await base44.connectors.connectAppUser(GMAIL_CONNECTOR_ID);
-    } catch (_) {
+      const popup = await startConnect({
+        connectorId: GMAIL_CONNECTOR_ID,
+        connectAppUser: (id) => base44.connectors.connectAppUser(id),
+      });
+      await waitForConnectWindow(popup);
+      setStatus('loading');
+      await loadInbox();
+    } catch (err) {
       setStatus('disconnected');
-      setError('Could Not Start The Gmail Connection — Please Try Again.');
-      return;
+      setError(connectErrorMessage(err, 'Gmail'));
     }
-    // Only open verified HTTPS provider URLs.
-    if (typeof url !== 'string' || !/^https:\/\//i.test(url)) {
-      setStatus('disconnected');
-      setError('The Connection Link Was Not Valid — Please Try Again.');
-      return;
-    }
-    const popup = window.open(url, '_blank');
-    if (!popup) {
-      setStatus('disconnected');
-      setError('Your Browser Blocked The Pop-Up — Allow Pop-Ups For This Site And Try Again.');
-      return;
-    }
-    // Poll while the OAuth tab is open; stop cleanly when it closes or after
-    // 4 minutes (no endless polling). Cancelling the tab just refreshes state.
-    let ticks = 0;
-    if (pollRef.current) clearInterval(pollRef.current);
-    pollRef.current = setInterval(() => {
-      ticks++;
-      if (popup.closed || ticks > 480) {
-        clearInterval(pollRef.current);
-        pollRef.current = null;
-        setStatus('loading');
-        loadInbox();
-      }
-    }, 500);
   };
 
   const handleDisconnect = async () => {
