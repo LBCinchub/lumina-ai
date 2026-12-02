@@ -7,6 +7,7 @@ import { Download, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import ChatTaskCard from '@/components/chat/ChatTaskCard';
 import VideoJobCard from '@/components/chat/VideoJobCard';
+import MessageAttachments from '@/components/chat/MessageAttachments';
 
 // Mirrors the server marker format: "__AUTOPILOT__<runId>\n<text>".
 function parseTaskMarker(content) {
@@ -82,6 +83,7 @@ export default function MessageBubble({ message, isLatest }) {
     return (
       <div className={cn("flex justify-end", message.fresh && "animate-fade-up motion-reduce:animate-none")}>
         <div className="max-w-[85%] md:max-w-[75%] space-y-2">
+          <MessageAttachments attachments={message.attachments || []} />
           {fileUrls.map((url, i) => {
             const isImage = /\.(png|jpe?g|gif|webp|svg)(\?|$)/i.test(url);
             const isVideo = /\.(mp4|webm|mov|avi)(\?|$)/i.test(url);

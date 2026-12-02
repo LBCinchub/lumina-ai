@@ -91,7 +91,7 @@ const Composer = forwardRef(function Composer(
       const { file_url } = await base44.integrations.Core.UploadFile({ file });
       const mime = file.type;
       const type = mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : 'file';
-      return { url: file_url, name: file.name, type };
+      return { url: file_url, name: file.name, type, mime, size: file.size };
     }));
     setAttachments(prev => [...prev, ...uploaded]);
     setUploading(false);

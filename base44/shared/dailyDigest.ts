@@ -13,9 +13,11 @@ import { probeConnection } from './connectionProbe.ts';
 import { EMAIL_RE, gmailDispatch } from './gmailMime.ts';
 import { validTimezone } from './gmailChatRead.ts';
 import { isOwnedConversation, quarantineSet, eligibleMessages } from './conversationAccess.ts';
+import { TRUSTED_ORIGIN } from './trustedLinks.ts';
 
 const DAY_MS = 864e5;
-const APP_URL = 'https://lbchub.site';
+// Links the digest sends always come from the server-side trusted origin.
+const APP_URL = TRUSTED_ORIGIN;
 const MAX_REQUESTS = 10;
 const MAX_THREADS = 6;
 const VERTICAL: any = { ride_booking: 'Ride Booking', marketplace_listing: 'Marketplace Listing', travel_booking: 'Travel Booking' };

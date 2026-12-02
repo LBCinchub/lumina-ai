@@ -1,0 +1,99 @@
+{
+  "name": "VoiceCall",
+  "type": "object",
+  "properties": {
+    "owner_email": {
+      "type": "string",
+      "description": "Server-derived owner email from the authenticated session. Never client-set."
+    },
+    "direction": {
+      "type": "string",
+      "enum": [
+        "incoming",
+        "outgoing"
+      ],
+      "enumColors": [
+        "blue",
+        "purple"
+      ],
+      "description": "Whether the call would come in or go out"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "permission_required",
+        "dialing",
+        "ringing",
+        "connecting",
+        "active",
+        "ended",
+        "declined",
+        "failed"
+      ],
+      "enumColors": [
+        "yellow",
+        "blue",
+        "blue",
+        "purple",
+        "green",
+        "gray",
+        "red",
+        "red"
+      ],
+      "default": "permission_required",
+      "description": "Lifecycle state of the call"
+    },
+    "provider": {
+      "type": "string",
+      "default": "none",
+      "description": "Telephony provider handling the call. 'none' means no provider is connected."
+    },
+    "conversation_id": {
+      "type": "string",
+      "description": "Owned conversation the call was started from, when there is one"
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "ended_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "duration_seconds": {
+      "type": "number",
+      "default": 0
+    },
+    "error_code": {
+      "type": "string",
+      "description": "Sanitized failure code, e.g. telephony_not_configured"
+    },
+    "error_message": {
+      "type": "string",
+      "description": "Short, user-facing explanation of what did not happen"
+    }
+  },
+  "required": [
+    "owner_email",
+    "direction",
+    "status"
+  ],
+  "rls": {
+    "read": {
+      "data.owner_email": "{{user.email}}"
+    },
+    "create": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    },
+    "delete": {
+      "data.owner_email": "{{user.email}}"
+    }
+  }
+}

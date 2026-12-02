@@ -6,8 +6,10 @@ import ChatContextDrawer from '@/components/chat/ChatContextDrawer';
 import ChatHeader from '@/components/chat/ChatHeader';
 import ChatEmptyState from '@/components/chat/ChatEmptyState';
 import MessageBubble from '@/components/chat/MessageBubble';
-import ThinkingIndicator from '@/components/chat/ThinkingIndicator';
+import ReplyProgress from '@/components/chat/ReplyProgress';
 import Composer from '@/components/chat/Composer';
+import ChatSidebar from '@/components/chat/ChatSidebar';
+import AssistantModePicker from '@/components/chat/AssistantModePicker';
 import BrandLogo from '@/components/brand/BrandLogo';
 import JumpToLatest from '@/components/chat/JumpToLatest';
 import { useChatScroll } from '@/hooks/useChatScroll';
@@ -98,9 +100,21 @@ export default function Converse() {
     }
     setIsLoadingMessages(true);
     const data = await base44.entities.Message.filter({ conversation_id: convoId }, 'created_date', 200);
+    // Attachment metadata is display-only: a failure here must not block the thread.
+    const attachmentRows = await base44.entities.MessageAttachment
+      .filter({ conversation_id: convoId }, 'created_date', 200)
+      .catch(() => []);
+    const byMessage = new Map();
+    for (const row of attachmentRows) {
+      if (!row?.message_id) continue;
+      const list = byMessage.get(row.message_id) || [];
+      list.push(row);
+      byMessage.set(row.message_id, list);
+    }
+    const withAttachments = data.map(m => (byMessage.has(m.id) ? { ...m, attachments: byMessage.get(m.id) } : m));
     // Ignore a late load for a thread the user already left.
     if (activeIdRef.current !== convoId) return;
-    setMessages(data);
+    setMessages(withAttachments);
     setIsLoadingMessages(false);
   }, []);
 
@@ -199,6 +213,14 @@ export default function Converse() {
     const isNew = !convoId;
 
     const fileUrls = attachments.map(a => a.url);
+    const attachmentMeta = attachments.map(a => ({
+      url: a.url,
+      name: a.name,
+      mime: a.mime || '',
+      size: a.size || 0,
+      kind: a.type === 'image' ? 'image' : a.type === 'video' ? 'video' : 'document',
+      size_bytes: a.size || 0,
+    }));
     const displayText = text || (attachments.length ? `[${attachments.map(a => a.name).join(', ')}]` : '');
 
     logInteraction('general', 'chat', { text: displayText.slice(0, 120) });
@@ -219,7 +241,7 @@ export default function Converse() {
     }
 
     // Optimistic user message
-    const optimistic = { id: 'tmp-' + Date.now(), role: 'user', content: displayText, conversation_id: convoId, file_urls: fileUrls, fresh: true };
+    const optimistic = { id: 'tmp-' + Date.now(), role: 'user', content: displayText, conversation_id: convoId, file_urls: fileUrls, attachments: attachmentMeta, fresh: true };
     setMessages(prev => [...prev, optimistic]);
     const sendToken = Date.now() + Math.random();
     sendTokenRef.current = sendToken;
@@ -236,6 +258,7 @@ export default function Converse() {
             conversation_id: convoId, 
             message: displayText, 
             file_urls: fileUrls,
+            attachments: attachmentMeta,
             timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
             explicit_context: {
               document_ids: selectedContext.documents.map(d => d.id),
@@ -434,6 +457,13 @@ export default function Converse() {
       onRecommendation={(r) => logInteraction(r.vertical, r.action_type, { recommendation: r.id })}
     />
     <div className="flex flex-1 min-h-0 overflow-hidden">
+      <ChatSidebar
+        conversations={conversations}
+        activeId={activeId}
+        onSelect={handleSelect}
+        onNew={handleNew}
+        isLoading={isLoadingConvos}
+      />
       {/* Main chat */}
       <div className="flex-1 flex flex-col min-w-0 relative">
         <ChatHeader
@@ -466,9 +496,10 @@ export default function Converse() {
               hasContext={hasContext}
               onDeepSearch={() => setDeepSearchOpen(true)}
               onImage={() => setImageOpen(true)}
+              onPrompt={(text) => !isSending && handleSubmit(text)}
             />
           ) : (
-            <div ref={contentRef} className="max-w-2xl mx-auto px-5 md:px-6 py-8 space-y-7">
+            <div ref={contentRef} className="max-w-3xl mx-auto px-5 md:px-8 py-9 space-y-8">
               {isLoadingMessages ? (
                 <div className="text-center text-sm text-muted-foreground">Loading…</div>
               ) : (
@@ -477,7 +508,7 @@ export default function Converse() {
                   return <MessageBubble key={m.id} message={m} isLatest={i === msgs.length - 1} />;
                 })
               )}
-              {isSending && sendingConvoId === activeId && <ThinkingIndicator onStop={voiceMode ? undefined : stopWaiting} />}
+              {isSending && sendingConvoId === activeId && <ReplyProgress onStop={voiceMode ? undefined : stopWaiting} />}
             </div>
           )}
         </div>
@@ -486,9 +517,12 @@ export default function Converse() {
 
         {/* Composer */}
         <div className="shrink-0 border-t border-border/60 bg-background md:pb-[env(safe-area-inset-bottom)]">
-          <div className="max-w-2xl mx-auto px-3 md:px-6 py-3">
-            <div className="flex items-center justify-between mb-2">
-              <ContextSelector onContextChange={setSelectedContext} />
+          <div className="max-w-3xl mx-auto px-3 md:px-8 py-3">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <AssistantModePicker />
+                <ContextSelector onContextChange={setSelectedContext} />
+              </div>
               {selectedContext.documents.length > 0 || selectedContext.conversations.length > 0 ? (
                 <span className="text-[10px] text-muted-foreground">
                   {selectedContext.documents.length + selectedContext.conversations.length} context item(s) selected

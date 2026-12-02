@@ -1,4 +1,4 @@
-import { Bot, MessageSquare, Code2, Database, FolderKanban, Terminal as TerminalIcon, Settings, SlidersHorizontal, Zap, LayoutDashboard, LayoutTemplate, Sparkles } from 'lucide-react';
+import { Bot, MessageSquare, Code2, Database, FolderKanban, Terminal as TerminalIcon, Settings, SlidersHorizontal, Zap, LayoutDashboard, LayoutTemplate, Sparkles, PhoneCall } from 'lucide-react';
 
 // Presentation-only grouping of the existing routes. No routes are added or
 // removed here. Operations is appended by the shell only for role === 'admin';
@@ -20,6 +20,7 @@ export const NAV_GROUPS = [
   {
     label: 'Tools',
     items: [
+      { to: '/calls', label: 'Calls', icon: PhoneCall },
       { to: '/terminal', label: 'Terminal', icon: TerminalIcon },
       { to: '/templates', label: 'Templates', icon: LayoutTemplate },
     ],

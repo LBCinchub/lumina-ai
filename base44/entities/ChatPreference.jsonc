@@ -1,0 +1,81 @@
+{
+  "name": "ChatPreference",
+  "type": "object",
+  "properties": {
+    "owner_email": {
+      "type": "string",
+      "description": "Server-derived owner email from the authenticated session. Never client-set."
+    },
+    "mode_id": {
+      "type": "string",
+      "enum": [
+        "companion",
+        "strategist",
+        "builder",
+        "researcher",
+        "coach"
+      ],
+      "enumColors": [
+        "blue",
+        "purple",
+        "green",
+        "yellow",
+        "pink"
+      ],
+      "default": "companion",
+      "description": "Assistant mode that shapes how replies are written"
+    },
+    "response_length": {
+      "type": "string",
+      "enum": [
+        "concise",
+        "balanced",
+        "detailed"
+      ],
+      "enumColors": [
+        "green",
+        "blue",
+        "purple"
+      ],
+      "default": "balanced",
+      "description": "Preferred reply length"
+    },
+    "suggestions_enabled": {
+      "type": "boolean",
+      "default": true,
+      "description": "Show suggested prompts on an empty chat"
+    },
+    "voice_replies_enabled": {
+      "type": "boolean",
+      "default": false,
+      "description": "Read replies aloud in voice chat"
+    },
+    "changed_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "owner_email"
+  ],
+  "rls": {
+    "read": {
+      "data.owner_email": "{{user.email}}"
+    },
+    "create": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    }
+  }
+}

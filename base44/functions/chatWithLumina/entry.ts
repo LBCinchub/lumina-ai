@@ -18,6 +18,8 @@ import { detectVideoIntent, createVideoJob, videoReply, VIDEO_MARKER } from '../
 import { assembleContinuity, loadRecentThread } from '../../shared/chatContinuity.ts';
 import { authorizeConversation, authorizeSelectedThreads } from '../../shared/conversationAccess.ts';
 import { repairGroundingMarkers } from '../../shared/citations.ts';
+import { loadPreferences, preferencesPrompt } from '../../shared/chatPreferences.ts';
+import { normalizeAttachments, saveMessageAttachments } from '../../shared/attachmentMetadata.ts';
 import {
   MAIN_CHAT_MODEL, detectEditIntent, detectResearchIntent, resolveImageReference,
   verifyReadableImage, researchQuestion, researchHasResults, sourcesFooter, synthesisPrompt,
@@ -133,7 +135,7 @@ export default async function(req) {
       return Response.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { conversation_id, message, file_urls, explicit_context, timezone } = await req.json();
+    const { conversation_id, message, file_urls, explicit_context, timezone, attachments } = await req.json();
 
     if (!conversation_id || (!message && (!file_urls || !file_urls.length))) {
       return Response.json({ error: 'Missing conversation_id or message' }, { status: 400 });
@@ -155,7 +157,7 @@ export default async function(req) {
     // consent-aware continuity, knowledge sources, and the owned thread
     // (eligible children only; throws → 500 before any write).
     const msgStr = typeof message === 'string' ? message : '';
-    const [contexts, docs, continuity, knowledgeSources, thread] = await Promise.all([
+    const [contexts, docs, continuity, knowledgeSources, thread, chatPrefs] = await Promise.all([
       db.entities.UserContext.filter({ created_by: user.email }),
       explicit_context?.document_ids?.length > 0
         ? db.entities.Document.filter({ id: { $in: explicit_context.document_ids }, created_by: user.email, status: 'ready' })
@@ -163,6 +165,7 @@ export default async function(req) {
       assembleContinuity({ userClient: base44, db, user, conversationId: conversation_id, message: msgStr, timezone, nowMs: Date.now() }),
       db.entities.KnowledgeSource.filter({ created_by: user.email, status: 'ready', is_active: true }, '-created_date', 20),
       loadRecentThread(db, user, conversation_id, 200),
+      loadPreferences(db, user),
     ]);
     const userContext = contexts[0] || null;
     const memSection = continuity.memorySection;
@@ -172,12 +175,14 @@ export default async function(req) {
     // Save the user's message (service role; conversation_id already validated as owned).
     // owner_email derived from the authenticated owner so RLS (data.owner_email == user.email)
     // surfaces this message in the user-scoped frontend read, regardless of created_by.
-    await db.entities.Message.create({
+    const userMessage = await db.entities.Message.create({
       conversation_id,
       role: 'user',
       content: message,
       owner_email: user.email
     });
+    // Attachment metadata is display-only: the reply never depends on it.
+    await saveMessageAttachments(db, user, conversation_id, userMessage.id, normalizeAttachments(attachments, file_urls));
 
     // --- Plugin commands (typed, server-resolved): show/install/enable/use.
     const pluginCmd = detectPluginCommand(msgStr);
@@ -367,6 +372,8 @@ export default async function(req) {
       projectHistoryEvidence(db, user, msgStr),
       meetingEvidence(base44, msgStr).catch(() => ''),
     ]);
+    // The owner's saved assistant mode and reply length shape this answer.
+    const modeSection = preferencesPrompt(chatPrefs);
 
     const fullPrompt = `${LBC_SYSTEM_PROMPT}
 ${roleNote}
@@ -375,6 +382,8 @@ PERSONAL CONTEXT ABOUT THIS USER:
 ${contextBlock}
 ---
 ${knowledgeSection}${docsSection}${convosSection}${pagesSection}${memSection || ''}${recallSection || ''}${historySection || ''}${meetingSection || ''}${noLiveWebNote}
+${modeSection}
+
 CONVERSATION SO FAR:
 ${historyBlock}
 

@@ -1,0 +1,79 @@
+{
+  "name": "MessageAttachment",
+  "type": "object",
+  "properties": {
+    "conversation_id": {
+      "type": "string",
+      "description": "Owned conversation the attachment belongs to"
+    },
+    "message_id": {
+      "type": "string",
+      "description": "Message the attachment was sent with"
+    },
+    "owner_email": {
+      "type": "string",
+      "description": "Server-derived owner email from the authenticated session. The browser can never set or override this."
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "image",
+        "video",
+        "audio",
+        "document",
+        "other"
+      ],
+      "enumColors": [
+        "blue",
+        "purple",
+        "pink",
+        "yellow",
+        "gray"
+      ],
+      "default": "other",
+      "description": "Coarse attachment type for display"
+    },
+    "name": {
+      "type": "string",
+      "description": "Original file name, as supplied by the uploader"
+    },
+    "mime": {
+      "type": "string",
+      "description": "Declared content type"
+    },
+    "size_bytes": {
+      "type": "number",
+      "description": "Declared file size in bytes"
+    },
+    "file_uri": {
+      "type": "string",
+      "description": "Storage URL of the uploaded file"
+    }
+  },
+  "required": [
+    "owner_email",
+    "kind",
+    "name",
+    "file_uri"
+  ],
+  "rls": {
+    "read": {
+      "data.owner_email": "{{user.email}}"
+    },
+    "create": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "__server_only__"
+      }
+    }
+  }
+}
