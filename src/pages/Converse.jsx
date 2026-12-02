@@ -62,6 +62,8 @@ export default function Converse() {
   const [isAuthenticated, setIsAuthenticated] = useState(null); // null = checking
   const [voiceMode, setVoiceMode] = useState(false);
   const [listening, setListening] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const mutedRef = useRef(false);
   const [micError, setMicError] = useState(null);
   const [callReply, setCallReply] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
@@ -84,7 +86,10 @@ export default function Converse() {
   // caller can keep talking, and while she speaks, so they can cut in.
   const restartMicRef = useRef(null);
   useEffect(() => {
-    restartMicRef.current = () => composerRef.current?.restart();
+    // A muted call never reopens the mic, whatever the turn logic asks for.
+    restartMicRef.current = () => {
+      if (!mutedRef.current) composerRef.current?.restart();
+    };
   }, []);
 
   const loadConversations = useCallback(async () => {
@@ -372,6 +377,8 @@ export default function Converse() {
       composerRef.current?.stop();
       callTurns.reset();
       voiceModeRef.current = false;
+      mutedRef.current = false;
+      setMuted(false);
       setVoiceMode(false);
       setListening(false);
     } else {
@@ -379,12 +386,28 @@ export default function Converse() {
       // Only replies that arrive during the call are spoken.
       lastSpokenIdRef.current = [...messages].reverse().find(m => m.role === 'assistant')?.id ?? null;
       setCallReply('');
+      mutedRef.current = false;
+      setMuted(false);
       voiceModeRef.current = true;
       setVoiceMode(true);
       // Start mic immediately — it will stay on for the whole call
       setTimeout(() => {
         if (startMicRef.current) startMicRef.current();
       }, 100);
+    }
+  };
+
+  // Mute closes the microphone and keeps it closed; unmute opens it again.
+  const toggleMute = () => {
+    if (!voiceMode) return;
+    if (mutedRef.current) {
+      mutedRef.current = false;
+      setMuted(false);
+      startMicRef.current?.();
+    } else {
+      mutedRef.current = true;
+      setMuted(true);
+      composerRef.current?.stop();
     }
   };
 
@@ -444,6 +467,8 @@ export default function Converse() {
         listening={listening}
         isSending={isSending}
         micError={micError}
+        muted={muted}
+        onToggleMute={toggleMute}
         onRetryMic={() => composerRef.current?.start()}
         transcript={listening ? input : ''}
         reply={isSending ? '' : callReply}
@@ -514,6 +539,7 @@ export default function Converse() {
               onDeepSearch={() => setDeepSearchOpen(true)}
               onImage={() => setImageOpen(true)}
               onPrompt={(text) => !isSending && handleSubmit(text)}
+              onHandsFree={toggleVoiceMode}
             />
           ) : (
             <div ref={contentRef} className="max-w-3xl mx-auto px-5 md:px-8 py-9 space-y-8">

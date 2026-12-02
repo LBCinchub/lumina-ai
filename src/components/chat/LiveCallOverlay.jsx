@@ -1,12 +1,12 @@
 import React, { useEffect, useRef } from 'react';
-import { PhoneOff } from 'lucide-react';
+import { Mic, MicOff, PhoneOff } from 'lucide-react';
 import LbcAvatar from '@/components/brand/LbcAvatar';
 import CallCaption from '@/components/chat/CallCaption';
 import CallTypeBox from '@/components/chat/CallTypeBox';
 import { useWakeLock } from '@/hooks/useWakeLock';
 import { cn } from '@/lib/utils';
 
-export default function LiveCallOverlay({ speaking, listening, isSending, micError, onRetryMic, transcript, reply, typed, onTypedChange, onSendTyped, onEnd }) {
+export default function LiveCallOverlay({ speaking, listening, isSending, micError, muted, onToggleMute, onRetryMic, transcript, reply, typed, onTypedChange, onSendTyped, onEnd }) {
   const endRef = useRef(null);
   const onEndRef = useRef(onEnd);
   onEndRef.current = onEnd;
@@ -26,19 +26,21 @@ export default function LiveCallOverlay({ speaking, listening, isSending, micErr
   useWakeLock();
   // Typed turns (mic unavailable) still show Thinking and Speaking. While she
   // thinks the mic keeps listening, so the caller can add to what they said.
-  const status = speaking
-    ? 'Speaking…'
-    : isSending
-      ? (micError ? 'Thinking…' : 'Thinking… Still Listening')
-      : listening
-        ? 'Listening…'
-        : micError
-          ? 'Microphone Unavailable'
-          : 'On call';
+  const status = muted
+    ? (speaking ? 'Speaking… · Microphone Muted' : 'Microphone Muted')
+    : speaking
+      ? 'Speaking…'
+      : isSending
+        ? (micError ? 'Thinking…' : 'Thinking… Still Listening')
+        : listening
+          ? 'Listening…'
+          : micError
+            ? 'Microphone Unavailable'
+            : 'On call';
   // The orb stays live through the whole turn, thinking pause included.
   const live = speaking || listening || isSending;
   // Her face carries the same state the call is in.
-  const avatarState = speaking ? 'speaking' : isSending ? 'thinking' : listening ? 'listening' : 'idle';
+  const avatarState = speaking ? 'speaking' : isSending ? 'thinking' : (listening && !muted) ? 'listening' : 'idle';
 
   // The screen scrolls when its content is taller than the viewport (small
   // phones, or the keyboard open while typing), so nothing gets cut off.
@@ -107,21 +109,43 @@ export default function LiveCallOverlay({ speaking, listening, isSending, micErr
           )}
         </div>
 
-        {/* End call button */}
-        <button
-          ref={endRef}
-          onClick={onEnd}
-          className={cn(
-            "w-16 h-16 rounded-full flex items-center justify-center",
-            "bg-destructive text-destructive-foreground",
-            "hover:bg-destructive/80 active:scale-95 transition-all duration-150",
-            "shadow-lg"
-          )}
-          aria-label="End call"
-        >
-          <PhoneOff className="w-6 h-6" strokeWidth={1.75} />
-        </button>
-        <p className="mt-3 text-xs text-muted-foreground/60 uppercase tracking-[0.14em]">End call</p>
+        {/* Call controls: mute the mic, or end the call */}
+        <div className="flex items-start gap-8">
+          <div className="flex flex-col items-center">
+            <button
+              type="button"
+              onClick={onToggleMute}
+              aria-pressed={!!muted}
+              className={cn(
+                "w-14 h-14 rounded-full flex items-center justify-center border transition-all duration-150 active:scale-95",
+                muted
+                  ? "bg-foreground text-background border-foreground"
+                  : "bg-card text-foreground border-border hover:bg-accent"
+              )}
+              aria-label={muted ? 'Unmute microphone' : 'Mute microphone'}
+            >
+              {muted ? <MicOff className="w-5 h-5" strokeWidth={1.75} /> : <Mic className="w-5 h-5" strokeWidth={1.75} />}
+            </button>
+            <p className="mt-2 text-[10.5px] text-muted-foreground/60 uppercase tracking-[0.14em]">{muted ? 'Muted' : 'Mute'}</p>
+          </div>
+
+          <div className="flex flex-col items-center">
+            <button
+              ref={endRef}
+              onClick={onEnd}
+              className={cn(
+                "w-14 h-14 rounded-full flex items-center justify-center",
+                "bg-destructive text-destructive-foreground",
+                "hover:bg-destructive/80 active:scale-95 transition-all duration-150",
+                "shadow-lg"
+              )}
+              aria-label="End call"
+            >
+              <PhoneOff className="w-5 h-5" strokeWidth={1.75} />
+            </button>
+            <p className="mt-2 text-[10.5px] text-muted-foreground/60 uppercase tracking-[0.14em]">End call</p>
+          </div>
+        </div>
       </div>
     </div>
   );

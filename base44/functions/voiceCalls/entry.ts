@@ -1,5 +1,14 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
 import { PROVIDER_STATE, listCalls, startOutgoingCall, deleteCall } from '../../shared/voiceCalls.ts';
+import { loadCallPreferences, updateCallPreferences } from '../../shared/callPreferences.ts';
+
+// Only the consent flag and an optional number leave the server; the stored
+// record itself (ids, owner email) stays here.
+const publicSettings = (s: any) => ({
+  consent_to_ai_disclosure: s?.consent_to_ai_disclosure === true,
+  callback_number: s?.callback_number || '',
+  changed_at: s?.changed_at || null,
+});
 
 // Voice call scaffold: owner-scoped call history plus an honest attempt path.
 // No telephony provider is configured, so an attempt is recorded as a failed
@@ -16,13 +25,38 @@ export default async function (req: Request): Promise<Response> {
 
     if (action === 'list') {
       const calls = await listCalls(db, user);
-      return Response.json({ calls, provider: PROVIDER_STATE });
+      const settings = await loadCallPreferences(db, user);
+      return Response.json({ calls, provider: PROVIDER_STATE, settings: publicSettings(settings) });
+    }
+
+    if (action === 'get_settings') {
+      const settings = await loadCallPreferences(db, user);
+      return Response.json({ settings: publicSettings(settings), provider: PROVIDER_STATE });
+    }
+
+    if (action === 'update_settings') {
+      const result = await updateCallPreferences(db, user, body?.settings || {});
+      if (result?.error) return Response.json({ error: result.error }, { status: 400 });
+      return Response.json({ settings: publicSettings(result.settings) });
     }
 
     if (action === 'start') {
       if (body?.direction && body.direction !== 'outgoing') {
         return Response.json({ error: 'Incoming calls can only be created by a connected provider' }, { status: 400 });
       }
+      // Consent is required before anything is dialled: every call begins with
+      // a spoken AI disclosure, and the owner has to allow that first.
+      const settings = await loadCallPreferences(db, user);
+      if (settings.consent_to_ai_disclosure !== true) {
+        return Response.json({
+          ok: false,
+          code: 'consent_required',
+          message: 'Turn on call consent first. Every call has to start with an AI disclosure.',
+          provider: PROVIDER_STATE,
+          call: null,
+        });
+      }
+
       const result = await startOutgoingCall({
         db,
         user,

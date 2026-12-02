@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
+import { voicePlan } from '@/lib/voicePreferences';
 
 export function stripMarkdown(text) {
   return text
@@ -10,33 +11,6 @@ export function stripMarkdown(text) {
     .replace(/\n+/g, ' ')
     .trim();
 }
-
-function getBestVoice() {
-  const voices = window.speechSynthesis.getVoices();
-  // Priority: Canadian accent first, then most expressive neural voices
-  return (
-    voices.find(v => v.name.includes('Samantha') && v.lang === 'en-CA') ||
-    voices.find(v => v.lang === 'en-CA') ||              // any Canadian English voice
-    voices.find(v => v.name === 'Serena') ||             // macOS enhanced — most expressive
-    voices.find(v => v.name === 'Samantha') ||           // macOS/iOS — warm, natural
-    voices.find(v => v.name.includes('Microsoft Aria')) ||   // Windows neural — very expressive
-    voices.find(v => v.name.includes('Microsoft Jenny')) ||  // Windows neural female
-    voices.find(v => v.name.includes('Microsoft Emma')) ||   // Windows neural female
-    voices.find(v => v.name === 'Karen') ||              // macOS Australian
-    voices.find(v => v.name === 'Moira') ||              // macOS Irish — emotional cadence
-    voices.find(v => v.name === 'Tessa') ||              // macOS South African
-    voices.find(v => v.name === 'Fiona') ||              // macOS Scottish
-    voices.find(v => v.name.includes('Google UK English Female')) ||
-    voices.find(v => v.name.includes('Google US English Female')) ||
-    voices.find(v => v.name.includes('Microsoft Zira')) ||
-    voices.find(v => v.lang === 'en-US' && /female|woman/i.test(v.name)) ||
-    voices.find(v => v.lang === 'en-GB' && /female|woman/i.test(v.name)) ||
-    voices.find(v => v.lang === 'en-CA') ||
-    voices.find(v => v.lang === 'en-US') ||
-    voices.find(v => v.lang.startsWith('en'))
-  );
-}
-
 
 export function useSpeechOutput() {
   const [speaking, setSpeaking] = useState(false);
@@ -81,13 +55,14 @@ export function useSpeechOutput() {
 
     const doSpeak = () => {
       if (!current()) return;
+      // The owner's saved voice and speed, with a warm fallback when that
+      // voice is not installed on this device.
+      const plan = voicePlan(synth.getVoices());
       const utter = new SpeechSynthesisUtterance(clean);
-      utter.rate = 0.95;
+      utter.rate = plan.rate;
       utter.pitch = 1.0;
       utter.volume = 1;
-
-      const voice = getBestVoice();
-      if (voice) utter.voice = voice;
+      if (plan.voice) utter.voice = plan.voice;
 
       utter.onstart = () => {
         if (!current()) return;

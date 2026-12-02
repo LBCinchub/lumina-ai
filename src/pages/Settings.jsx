@@ -6,6 +6,7 @@ import GmailSection from '@/components/settings/GmailSection';
 import MemorySection from '@/components/settings/MemorySection';
 import CalendarSection from '@/components/settings/CalendarSection';
 import AiModeSection from '@/components/settings/AiModeSection';
+import VoiceSection from '@/components/settings/VoiceSection';
 
 // Settings — account management for the signed-in LBC AI experience.
 // Currently holds the Devices section.
@@ -20,6 +21,7 @@ export default function Settings() {
           </p>
         </div>
         <AiModeSection />
+        <VoiceSection />
         <FaceIdSection />
         <DevicesSection />
         <GmailSection />

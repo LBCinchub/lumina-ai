@@ -10,6 +10,9 @@ export function useVoiceCalls() {
   const [error, setError] = useState(null);
   const [starting, setStarting] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
+  const [settings, setSettings] = useState({ consent_to_ai_disclosure: false, callback_number: '' });
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [settingsError, setSettingsError] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -18,6 +21,7 @@ export function useVoiceCalls() {
       const res = await base44.functions.invoke('voiceCalls', { action: 'list' });
       setCalls(Array.isArray(res?.data?.calls) ? res.data.calls : []);
       setProvider(res?.data?.provider || null);
+      if (res?.data?.settings) setSettings(res.data.settings);
     } catch {
       setError('Call history could not be loaded. Try again in a moment.');
     } finally {
@@ -56,5 +60,26 @@ export function useVoiceCalls() {
     }
   }, []);
 
-  return { calls, provider, loading, error, starting, deletingId, start, remove, reload: load };
+  const saveSettings = useCallback(async (patch) => {
+    setSavingSettings(true);
+    setSettingsError(null);
+    try {
+      const res = await base44.functions.invoke('voiceCalls', { action: 'update_settings', settings: patch });
+      const next = res?.data?.settings;
+      if (!next) throw new Error('no settings');
+      setSettings(next);
+      return next;
+    } catch (e) {
+      const message = e?.response?.data?.error || 'Your call settings could not be saved. Try again.';
+      setSettingsError(message);
+      return null;
+    } finally {
+      setSavingSettings(false);
+    }
+  }, []);
+
+  return {
+    calls, provider, loading, error, starting, deletingId, start, remove, reload: load,
+    settings, savingSettings, settingsError, saveSettings,
+  };
 }

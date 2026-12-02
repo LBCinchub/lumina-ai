@@ -4,12 +4,16 @@ import { PhoneCall, PhoneIncoming, Mic, ShieldAlert, ArrowRight, Download } from
 import { downloadCsv } from '@/lib/csv';
 import CallStage from '@/components/call/CallStage';
 import CallHistoryList from '@/components/call/CallHistoryList';
+import CallSettingsCard from '@/components/call/CallSettingsCard';
 import { useVoiceCalls } from '@/hooks/useVoiceCalls';
 
 // Voice calling. In-app voice chat works today; real telephone calls need a
 // provider, so every call control here is honest about what it can do.
 export default function CallCenter() {
-  const { calls, provider, loading, error, starting, deletingId, start, remove } = useVoiceCalls();
+  const {
+    calls, provider, loading, error, starting, deletingId, start, remove,
+    settings, savingSettings, settingsError, saveSettings,
+  } = useVoiceCalls();
   const [activeCall, setActiveCall] = useState(null);
   const [notice, setNotice] = useState(null);
 
@@ -57,6 +61,13 @@ export default function CallCenter() {
         <p role="status" className="text-[12.5px] text-muted-foreground">{notice}</p>
       )}
 
+      <CallSettingsCard
+        settings={settings}
+        saving={savingSettings}
+        error={settingsError}
+        onSave={saveSettings}
+      />
+
       <CallStage
         call={activeCall}
         provider={provider}
@@ -90,10 +101,15 @@ export default function CallCenter() {
           <p className="text-[12.5px] text-muted-foreground leading-relaxed mb-3">
             Tries to place a call. With no provider connected it is recorded honestly as not placed.
           </p>
+          {!settings?.consent_to_ai_disclosure && (
+            <p className="text-[11.5px] text-muted-foreground/85 leading-relaxed mb-3">
+              Turn on call consent above to enable calling.
+            </p>
+          )}
           <button
             type="button"
             onClick={handleStart}
-            disabled={starting}
+            disabled={starting || !settings?.consent_to_ai_disclosure}
             className="inline-flex items-center gap-2 min-h-[40px] px-4 rounded-full bg-primary text-primary-foreground text-[13px] font-medium disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <PhoneCall className="w-4 h-4" aria-hidden="true" />
