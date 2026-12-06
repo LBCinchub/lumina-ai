@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import JSZip from 'jszip';
+import ProjectHostingDownload from '@/components/build/ProjectHostingDownload';
 import ProjectSidePanels from '@/components/build/ProjectSidePanels';
 import PreviewPane from '@/components/build/PreviewPane';
 import GitHubSyncDialog from '@/components/build/GitHubSyncDialog';
@@ -7,7 +7,7 @@ import { base44 } from '@/api/base44Client';
 import {
   Code2, ArrowUp, Copy, Check, ChevronDown, ChevronUp,
   Monitor, Eye, Plus, Trash2, FolderOpen, Github,
-  RefreshCw, ExternalLink, Download, Zap
+  RefreshCw, ExternalLink, Zap
 } from 'lucide-react';
 import LuminaMark from '@/components/layout/LuminaMark';
 import { useCollaborativeSession } from '@/hooks/useCollaborativeSession';
@@ -133,13 +133,15 @@ export default function Build() {
   const [user, setUser] = useState(null);
   const [deviceMode, setDeviceMode] = useState('desktop');
   const [showCode, setShowCode] = useState(false);
+  const [mobilePreview, setMobilePreview] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
   const [previewKey, setPreviewKey] = useState(0);
 
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
-  const { syncSession } = useCollaborativeSession(activeProjectId, IGNORE_COLLABORATORS);
+  const buildInFlight = useRef(false);
+  useCollaborativeSession(activeProjectId, IGNORE_COLLABORATORS);
 
   const loadProjects = useCallback(async () => {
     setLoadingProjects(true);
@@ -173,24 +175,29 @@ export default function Build() {
   }, [input]);
 
   const selectProject = (project) => {
+    if (buildInFlight.current) return;
     setActiveProjectId(project.id);
     setMessages(project.messages || []);
     setLatestHTML(project.html || null);
     setLatestImageUrl(project.image_url || null);
     setShowCode(false);
+    setMobilePreview(false);
   };
 
   const newProject = () => {
+    if (buildInFlight.current) return;
     setActiveProjectId(null);
     setMessages([]);
     setLatestHTML(null);
     setLatestImageUrl(null);
     setInput('');
     setShowCode(false);
+    setMobilePreview(false);
   };
 
   const deleteProject = async (e, id) => {
     e.stopPropagation();
+    if (buildInFlight.current) return;
     await base44.entities.BuildProject.delete(id);
     if (activeProjectId === id) newProject();
     setProjects(prev => prev.filter(p => p.id !== id));
@@ -198,8 +205,9 @@ export default function Build() {
 
   const send = async (text) => {
     const trimmed = (text ?? input).trim();
-    if (!trimmed || sending) return;
+    if (!trimmed || buildInFlight.current) return;
 
+    buildInFlight.current = true;
     setSending(true);
     setPreviewLoading(true);
 
@@ -240,20 +248,12 @@ export default function Build() {
           imageUrl ? `Here's the design:\n\n![Design](${imageUrl})` : '',
           buildData.content || '',
           html
-            ? 'The live page is in the preview. Open Code to see or edit its HTML.'
+            ? 'Changes were saved and applied to this project’s sandbox preview. Nothing was published.'
             : 'The live page could not be built this time, so the preview was not changed. Send your request again to retry.'
         ].filter(Boolean).join('\n\n'),
         id: Date.now() + 1
       };
       const finalMessages = [...withUser, assistantMsg];
-      setMessages(finalMessages);
-      if (imageUrl) setLatestImageUrl(imageUrl);
-      if (html) setLatestHTML(html);
-      setPreviewLoading(false);
-
-      if (activeProjectId) {
-        await syncSession(nextHTML, null, null);
-      }
 
       let title = null;
       if (messages.length === 0) {
@@ -275,19 +275,15 @@ export default function Build() {
         ...(title ? { title } : {})
       };
 
-      let projectId = activeProjectId;
-      if (activeProjectId) {
-        await base44.entities.BuildProject.update(activeProjectId, projectData);
-      } else {
-        const created = await base44.entities.BuildProject.create({
-          title: title || 'Untitled project',
-          ...projectData
-        });
-        projectId = created.id;
-        setActiveProjectId(projectId);
-      }
-
-      loadProjects();
+      const saved = activeProjectId
+        ? await base44.entities.BuildProject.update(activeProjectId, projectData)
+        : await base44.entities.BuildProject.create({ title: title || 'Untitled project', ...projectData });
+      const projectId = activeProjectId || saved.id;
+      setActiveProjectId(projectId);
+      setProjects(prev => [saved, ...prev.filter(project => project.id !== projectId)].slice(0, 50));
+      setMessages(finalMessages);
+      setLatestHTML(nextHTML);
+      if (imageUrl) setLatestImageUrl(imageUrl);
 
       if (projectId && (nextHTML || imageUrl || latestImageUrl)) {
         base44.entities.ProjectHistory.create({
@@ -299,35 +295,13 @@ export default function Build() {
         }).catch(() => {});
       }
     } catch (err) {
-      setMessages(prev => [...prev, { role: 'assistant', content: "Something went wrong. Try again.", id: Date.now() + 1 }]);
+      setInput(prev => prev || trimmed);
+      setMessages(prev => [...prev, { role: 'assistant', content: 'Could not finish saving this build. The sandbox preview was not changed. Try again.', id: Date.now() + 1 }]);
     } finally {
+      buildInFlight.current = false;
       setSending(false);
       setPreviewLoading(false);
     }
-  };
-
-  const downloadHTML = () => {
-    if (!latestHTML) return;
-    const link = document.createElement('a');
-    link.href = 'data:text/html;charset=utf-8,' + encodeURIComponent(latestHTML);
-    link.download = `${activeProject?.title || 'app'}.html`;
-    link.click();
-  };
-
-  const downloadZip = async () => {
-    if (!latestHTML && !latestImageUrl) return;
-    const zip = new JSZip();
-    const projectName = activeProject?.title || 'project';
-    if (latestHTML) zip.file('index.html', latestHTML);
-    if (messages.length > 0) zip.file('chat-history.json', JSON.stringify(messages, null, 2));
-    const readme = `# ${projectName}\n\nBuilt with LBC AI.\nExported: ${new Date().toLocaleString()}\n`;
-    zip.file('README.md', readme);
-    const blob = await zip.generateAsync({ type: 'blob' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `${projectName.replace(/\s+/g, '-')}.zip`;
-    link.click();
-    URL.revokeObjectURL(link.href);
   };
 
   const isEmpty = messages.length === 0;
@@ -342,6 +316,7 @@ export default function Build() {
             <span className="text-[11px] uppercase tracking-widest text-muted-foreground/70 font-medium">Projects</span>
             <button
               onClick={newProject}
+              disabled={sending}
               className="p-1 -mr-1 rounded hover:bg-accent/60 text-muted-foreground hover:text-foreground transition-colors"
               title="New project"
             >
@@ -360,6 +335,7 @@ export default function Build() {
               <button
                 key={p.id}
                 onClick={() => selectProject(p)}
+                disabled={sending}
                 className={cn(
                   "w-full flex items-center gap-2 px-3 py-2.5 text-left rounded transition-all group",
                   activeProjectId === p.id
@@ -383,7 +359,21 @@ export default function Build() {
       </aside>
 
       {/* CENTER PANEL — Chat + Code Editor (~55%) */}
-      <div className="flex flex-col flex-1 min-w-0 md:w-1/2 border-r border-border/40">
+      <div className={cn('flex-col flex-1 min-w-0 md:w-1/2 border-r border-border/40', mobilePreview ? 'hidden md:flex' : 'flex')}>
+        <div className="flex items-center gap-2 px-4 py-2 border-b border-border/40 lg:hidden">
+          <select aria-label="Project" value={activeProjectId || ''} disabled={sending || loadingProjects}
+            onChange={(event) => {
+              const project = projects.find(item => item.id === event.target.value);
+              if (project) selectProject(project);
+              else newProject();
+            }} className="min-w-0 flex-1 rounded-md border bg-background px-2 py-1.5 text-sm">
+            <option value="">New project</option>
+            {projects.map(project => <option key={project.id} value={project.id}>{project.title}</option>)}
+          </select>
+          <button type="button" onClick={newProject} disabled={sending} aria-label="New project" className="rounded-md border p-2">
+            <Plus className="h-4 w-4" />
+          </button>
+        </div>
         <div className="shrink-0 px-4 py-3 border-b border-border/40 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Zap className="w-4 h-4 text-primary/70" strokeWidth={2} />
@@ -414,6 +404,10 @@ export default function Build() {
               <Eye className="w-3.5 h-3.5" strokeWidth={1.75} />
               Chat
             </button>
+            <button type="button" onClick={() => setMobilePreview(true)} disabled={!latestHTML && !latestImageUrl}
+              className="md:hidden rounded-md px-2 py-1.5 text-xs text-muted-foreground hover:bg-accent disabled:opacity-40">
+              Preview
+            </button>
           </div>
         </div>
 
@@ -421,6 +415,7 @@ export default function Build() {
           <div className="flex-1 overflow-hidden">
             <textarea
               value={latestHTML}
+              readOnly={sending}
               spellCheck={false}
               onChange={(e) => {
                 const newCode = e.target.value;
@@ -515,9 +510,10 @@ export default function Build() {
       </div>
 
       {/* RIGHT PANEL — Live Preview (~45%) */}
-      <div className="hidden md:flex flex-col flex-1 min-w-0">
+      <div className={cn('flex-col flex-1 min-w-0', mobilePreview ? 'flex' : 'hidden md:flex')}>
         <div className="shrink-0 px-4 py-3 border-b border-border/40 flex items-center justify-between">
-          <div className="flex items-center gap-1">
+          <button type="button" onClick={() => setMobilePreview(false)} className="md:hidden rounded-md px-2 py-1.5 text-xs hover:bg-accent">Back to build</button>
+          <div className="hidden md:flex items-center gap-1">
             <button
               onClick={() => setDeviceMode('desktop')}
               className={cn(
@@ -559,14 +555,7 @@ export default function Build() {
             >
               <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.75} />
             </button>
-            <button
-              onClick={downloadZip}
-              disabled={!latestHTML && !latestImageUrl}
-              className="p-1.5 rounded-md hover:bg-accent/40 text-muted-foreground/70 hover:text-foreground transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-              title="Download ZIP archive"
-            >
-              <Download className="w-3.5 h-3.5" strokeWidth={1.75} />
-            </button>
+            <ProjectHostingDownload html={latestHTML} title={activeProject?.title} disabled={sending} />
             <button
               onClick={() => latestHTML && window.open('data:text/html,' + encodeURIComponent(latestHTML), '_blank')}
               disabled={!latestHTML}

@@ -11,11 +11,11 @@ import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 
 const HTML_RULES = `You are a senior front-end engineer. Turn the request into ONE complete, self-contained, production-quality HTML document.
 - Output only the document: start with <!DOCTYPE html> and end with </html>. No explanations and no markdown fences.
-- Style with the Tailwind CSS CDN: <script src="https://cdn.tailwindcss.com"></script>. Extra CSS goes in one <style> tag. Set an explicit background colour on <body>.
+- Use plain CSS in one inline <style> tag, with an explicit body background. Use no CDN, libraries, external assets, analytics, or network requests. When revising existing HTML, replace any external styling dependencies with equivalent inline CSS.
 - Responsive: it must look right at 390px (phone), 768px (tablet) and desktop widths.
 - Real, specific copy for this subject, never lorem ipsum.
-- Visuals: CSS gradients, emoji or inline SVG only. No external images, no libraries, no trackers, no network requests and no forms that submit anywhere. Google Fonts are allowed.
-- Vanilla JavaScript in one <script> tag only where interaction needs it.
+- Visuals: CSS gradients, emoji or inline SVG only. Forms must not submit anywhere.
+- Use inline vanilla JavaScript only where interaction needs it. Build features that can work without a server or account; never present simulated backend actions as real.
 - Keep it under about 350 lines.`;
 
 // The model's reply is untrusted text: keep only one complete HTML document.
