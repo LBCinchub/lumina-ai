@@ -21,7 +21,7 @@ import { assembleContinuity, loadRecentThread } from '../../shared/chatContinuit
 import { authorizeConversation, authorizeSelectedThreads } from '../../shared/conversationAccess.ts';
 import { repairGroundingMarkers } from '../../shared/citations.ts';
 import { loadPreferences, preferencesPrompt } from '../../shared/chatPreferences.ts';
-import { ecosystemPrompt } from '../../shared/lbcDirectory.ts';
+import { ecosystemPrompt, ecosystemReply, isSupportFollowup } from '../../shared/lbcDirectory.ts';
 import { normalizeAttachments, saveMessageAttachments } from '../../shared/attachmentMetadata.ts';
 import {
   MAIN_CHAT_MODEL, detectEditIntent, detectResearchIntent, resolveImageReference,
@@ -155,12 +155,24 @@ export default async function(req) {
       return Response.json({ error: 'Not found' }, { status: 404 });
     }
 
+    const msgStr = typeof message === 'string' ? message : '';
+    const textOnly = !(file_urls?.length || attachments?.length);
+    const publicThread = textOnly && isSupportFollowup(msgStr)
+      ? await loadRecentThread(db, user, conversation_id, 4).catch(() => null)
+      : null;
+    const publicReply = textOnly ? ecosystemReply(msgStr, publicThread?.messages) : null;
+    if (publicReply) {
+      await db.entities.Message.create({ conversation_id, role: 'user', content: msgStr, owner_email: user.email });
+      await db.entities.Message.create({ conversation_id, role: 'assistant', content: publicReply, owner_email: user.email });
+      await base44.entities.Conversation.update(conversation_id, { last_message_at: new Date().toISOString() }).catch(() => {});
+      return Response.json({ content: publicReply });
+    }
+
     // --- User context (scoped to authenticated owner).
     // --- Independent owner-scoped lookups run in parallel for speed:
     // user context, documents (explicit selection must also be owned),
     // consent-aware continuity, knowledge sources, and the owned thread
     // (eligible children only; throws → 500 before any write).
-    const msgStr = typeof message === 'string' ? message : '';
     const [contexts, docs, continuity, knowledgeSources, thread, chatPrefs] = await Promise.all([
       db.entities.UserContext.filter({ created_by: user.email }),
       explicit_context?.document_ids?.length > 0
@@ -299,7 +311,8 @@ export default async function(req) {
     // --- Tier gate: live web search + page reading are LBC AI Superagent
     // capabilities. Free plan = basic chat only. Honest, server-side, never faked.
     const plan = await getUserPlan(base44, user);
-    const webEnabled = plan !== 'free';
+    const ecosystemSection = ecosystemPrompt(msgStr);
+    const webEnabled = plan !== 'free' && !ecosystemSection;
     // Model Tier, the user's own choice in Settings: 'highest' answers with the
     // main model, which cannot search, so per-message live web search is off.
     // Attachments and live web search are never combined in one call.
@@ -404,12 +417,10 @@ export default async function(req) {
     ]);
     // The owner's saved assistant mode and reply length shape this answer.
     const modeSection = preferencesPrompt(chatPrefs);
-    // LBC's own sites: a short identity brief on every turn, the full canonical
-    // directory when this message (or the thread it continues) is about LBC.
-    const ecosystemSection = ecosystemPrompt(msgStr, history.slice(-6).map(m => m.content || '').join('\n'));
 
-    const fullPrompt = `${LBC_SYSTEM_PROMPT}
-${ecosystemSection}
+    const fullPrompt = ecosystemSection
+      ? `${LBC_SYSTEM_PROMPT}\n${ecosystemSection}\n${noLiveWebNote}\nUser: ${msgStr}\n\nRespond directly without prefixing your role name.`
+      : `${LBC_SYSTEM_PROMPT}
 ${roleNote}
 ---
 PERSONAL CONTEXT ABOUT THIS USER:
@@ -469,7 +480,7 @@ Respond directly without prefixing your role name.`;
         const report = res?.data;
         if (researchHasResults(report)) {
           const synth = await base44.integrations.Core.InvokeLLM({
-            prompt: synthesisPrompt(LBC_SYSTEM_PROMPT, msgText, report),
+            prompt: synthesisPrompt(`${LBC_SYSTEM_PROMPT}\n${ecosystemSection}`, msgText, report),
             model: MAIN_CHAT_MODEL,
           });
           const body = typeof synth === 'string' ? synth : String(synth?.content || '');

@@ -15,7 +15,7 @@
 //    from this list, so the answer and the directory can never drift apart.
 
 export type Verification = 'confirmed' | 'unconfirmed' | 'placeholder';
-export type Affiliation = 'owned' | 'partner' | 'client';
+export type Affiliation = 'owned' | 'partner' | 'client' | 'unverified';
 
 export interface DirectoryEntry {
   id: string;
@@ -31,7 +31,8 @@ export interface DirectoryEntry {
   source: string;
 }
 
-// Confirmed public identity (owner-verified ecosystem check, Dec 2026).
+// Public identities and roadmap status supplied by the app owner in the
+// chat brief. These are not independent checks of site uptime or legal title.
 export const LBC_DIRECTORY: DirectoryEntry[] = [
   {
     id: 'network',
@@ -43,7 +44,7 @@ export const LBC_DIRECTORY: DirectoryEntry[] = [
     affiliation: 'Company site for the LBC Network',
     kind: 'owned',
     verification: 'confirmed',
-    source: 'owner-verified ecosystem check (Dec 2026)',
+    source: 'App owner’s confirmed public ecosystem directory',
   },
   {
     id: 'protocol',
@@ -55,7 +56,7 @@ export const LBC_DIRECTORY: DirectoryEntry[] = [
     affiliation: 'LBC Network protocol site',
     kind: 'owned',
     verification: 'confirmed',
-    source: 'owner-verified ecosystem check (Dec 2026)',
+    source: 'App owner’s confirmed public ecosystem directory',
   },
   {
     id: 'community',
@@ -67,7 +68,7 @@ export const LBC_DIRECTORY: DirectoryEntry[] = [
     affiliation: 'LBC Network community and marketplace gateway',
     kind: 'owned',
     verification: 'confirmed',
-    source: 'owner-verified ecosystem check (Dec 2026)',
+    source: 'App owner’s confirmed public ecosystem directory',
   },
   {
     id: 'ai',
@@ -79,7 +80,7 @@ export const LBC_DIRECTORY: DirectoryEntry[] = [
     affiliation: 'LBC Network AI workspace; the home of LBC AI',
     kind: 'owned',
     verification: 'confirmed',
-    source: 'owner-verified ecosystem check (Dec 2026)',
+    source: 'App owner’s confirmed public ecosystem directory',
   },
   {
     id: 'auto',
@@ -91,7 +92,7 @@ export const LBC_DIRECTORY: DirectoryEntry[] = [
     affiliation: 'LBC Network product for auto repair shops',
     kind: 'owned',
     verification: 'confirmed',
-    source: 'owner-verified ecosystem check (Dec 2026)',
+    source: 'App owner’s confirmed public ecosystem directory',
   },
   {
     id: 'live',
@@ -103,7 +104,7 @@ export const LBC_DIRECTORY: DirectoryEntry[] = [
     affiliation: 'LBC Network livestreaming site for creators',
     kind: 'owned',
     verification: 'confirmed',
-    source: 'owner-verified ecosystem check (Dec 2026)',
+    source: 'App owner’s confirmed public ecosystem directory',
   },
   {
     id: 'give',
@@ -115,7 +116,7 @@ export const LBC_DIRECTORY: DirectoryEntry[] = [
     affiliation: 'LBC Network giving directory',
     kind: 'owned',
     verification: 'confirmed',
-    source: 'owner-verified ecosystem check (Dec 2026)',
+    source: 'App owner’s confirmed public ecosystem directory',
   },
   {
     id: 'browser',
@@ -127,7 +128,7 @@ export const LBC_DIRECTORY: DirectoryEntry[] = [
     affiliation: 'LBC Network browser workspace',
     kind: 'owned',
     verification: 'confirmed',
-    source: 'owner-verified ecosystem check (Dec 2026)',
+    source: 'App owner’s confirmed public ecosystem directory',
   },
   {
     id: 'help',
@@ -139,7 +140,7 @@ export const LBC_DIRECTORY: DirectoryEntry[] = [
     affiliation: 'LBC Network help site',
     kind: 'owned',
     verification: 'confirmed',
-    source: 'owner-verified ecosystem check (Dec 2026)',
+    source: 'App owner’s confirmed public ecosystem directory',
   },
 ];
 
@@ -154,9 +155,9 @@ export const LBC_ROADMAP: DirectoryEntry[] = [
     purpose: 'Roadmap name. Public identity could not be confirmed, so its purpose is unverified.',
     aliases: ['lbchub app'],
     affiliation: 'Planned LBC Network name (unconfirmed)',
-    kind: 'owned',
+    kind: 'unverified',
     verification: 'unconfirmed',
-    source: 'public check could not confirm (Dec 2026)',
+    source: 'App owner’s roadmap and reported public check; purpose not established',
   },
   {
     id: 'shop',
@@ -166,9 +167,9 @@ export const LBC_ROADMAP: DirectoryEntry[] = [
     purpose: 'Roadmap name. Public identity could not be confirmed, so its purpose is unverified.',
     aliases: ['lbchub shop'],
     affiliation: 'Planned LBC Network name (unconfirmed)',
-    kind: 'owned',
+    kind: 'unverified',
     verification: 'unconfirmed',
-    source: 'public check could not confirm (Dec 2026)',
+    source: 'App owner’s roadmap and reported public check; purpose not established',
   },
   {
     id: 'art',
@@ -178,9 +179,9 @@ export const LBC_ROADMAP: DirectoryEntry[] = [
     purpose: 'Roadmap name. Public identity could not be confirmed, so its purpose is unverified.',
     aliases: ['lbchub art'],
     affiliation: 'Planned LBC Network name (unconfirmed)',
-    kind: 'owned',
+    kind: 'unverified',
     verification: 'unconfirmed',
-    source: 'public check could not confirm (Dec 2026)',
+    source: 'App owner’s roadmap and reported public check; purpose not established',
   },
   {
     id: 'ca',
@@ -190,9 +191,9 @@ export const LBC_ROADMAP: DirectoryEntry[] = [
     purpose: 'Roadmap name. Public identity could not be confirmed, so its purpose is unverified.',
     aliases: ['lbchub ca'],
     affiliation: 'Planned LBC Network name (unconfirmed)',
-    kind: 'owned',
+    kind: 'unverified',
     verification: 'unconfirmed',
-    source: 'public check could not confirm (Dec 2026)',
+    source: 'App owner’s roadmap and reported public check; purpose not established',
   },
   {
     id: 'lbc-com',
@@ -202,9 +203,9 @@ export const LBC_ROADMAP: DirectoryEntry[] = [
     purpose: 'Roadmap name. Currently returns a hosting placeholder, so it is not a live LBC site.',
     aliases: ['lbc com'],
     affiliation: 'Not an active LBC Network site',
-    kind: 'owned',
+    kind: 'unverified',
     verification: 'placeholder',
-    source: 'returns a hosting placeholder (Dec 2026)',
+    source: "app owner's roadmap and reported hosting placeholder", 
   },
 ];
 
@@ -212,96 +213,73 @@ export const LBC_ROADMAP: DirectoryEntry[] = [
 // partnership from a name, a customer record or a domain that looks similar.
 export const LBC_PARTNERS: DirectoryEntry[] = [];
 
-const ALL_ENTRIES = () => [...LBC_DIRECTORY, ...LBC_ROADMAP, ...LBC_PARTNERS];
+const entries = [...LBC_DIRECTORY, ...LBC_ROADMAP, ...LBC_PARTNERS];
+const hosts = (text: string) => [...new Set((text.match(/\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}\b/g) || []).map(host => host.replace(/^www\./, '')))];
+const link = (entry: DirectoryEntry) => entry.verification === 'confirmed' && entry.url ? `[${entry.name}](${entry.url})` : `**${entry.name}**`;
+const detail = (entry: DirectoryEntry) => `${link(entry)}: ${entry.purpose}`;
+const identity = 'I’m LBC AI, part of LBC Network.';
+const overview = () => detail(LBC_DIRECTORY[0]);
+const affiliation = /\b(own(?:ed|ership|s)?|belong(?:s)?|affiliat\w*|partner\w*|client\w*|part of|operat\w*)\b/;
+const explicitLbc = /\b(lbc network|lbc ai|lbc ecosystem|lbc sites?|lbc products?|lbc auto|lbc protocol|lbc browser|lbchub)\b/;
+const lookupQuestion = /^(what|which|who|where|how|is|are|does|do|tell me about|explain|and|what about|can you (?:tell|show))\b/;
+const followup = /^(?:and\s+|what about\s+|how about\s+)(?:account\s+)?(?:support|help)(?:\s+though)?[?.!]*$/;
 
-// Canonical lookup by domain or alias. Returns only confirmed live entries, so
-// callers can never surface an unverified site as a destination.
-export function findConfirmedEntry(query: string): DirectoryEntry | null {
-  const q = String(query || '').toLowerCase().trim();
-  if (!q) return null;
-  return (
-    LBC_DIRECTORY.find(e => q === e.domain || q.includes(e.domain) || e.aliases.includes(q)) || null
-  );
+export function isSupportFollowup(message: string) {
+  return followup.test(message.trim().toLowerCase());
 }
 
-// True when the message (or the recent thread it continues) is about LBC's own
-// sites. Domain names and ecosystem words match on their own; capability words
-// ("repairs", "support") only count alongside an ecosystem cue, so ordinary
-// chat is never turned into a directory answer.
-const ECOSYSTEM_CUE = /\b(lbc|lbc[- ]?hub|lbchub|ecosystem|your (site|sites|platform|product|products|apps?|network)|this site|which site|what sites?|all (your|the) sites|who are you|what are you|who (made|built|owns?) (you|lbc)|part of lbc)\b/i;
+export function ecosystemReply(message: string, recent: Array<{ role: string; content?: string }> = []): string | null {
+  const text = message.toLowerCase().trim().replace(/^(?:hey|hi|okay)[, ]+/, '');
+  if (text.length > 450) return null;
+  const domains = hosts(text);
+  const matches = entries.filter(entry => domains.includes(entry.domain));
+  const relevant = explicitLbc.test(text) || matches.length > 0 || domains.some(domain => /^(?:lbchub|lbc-hub|lbc)\./.test(domain)) || (affiliation.test(text) && /\blbc\b/.test(text));
 
-const DOMAIN_HINT = /\b(lbc\.network|lbchub\.(io|site|tech|live|org|support|app|shop|art|ca)|lbc[-.]hub\.com|lbc\.ink|lbc\.com)\b/i;
-
-const TOPIC_HINT = /\b(repairs?|repair shop|auto shop|shop management|garage|mechanic|livestream|live stream|streaming|creators?|donate|donation|donors?|charity|browser|protocol|marketplace|community|help center|account help|direct support)\b/i;
-
-export function isEcosystemQuestion(message: string, historyText = ''): boolean {
-  const msg = String(message || '');
-  if (DOMAIN_HINT.test(msg) || ECOSYSTEM_CUE.test(msg)) return true;
-  if (TOPIC_HINT.test(msg)) return true;
-  // A follow-up ("what about support?") inherits the topic of the thread.
-  const recent = String(historyText || '').slice(-2000);
-  return DOMAIN_HINT.test(recent) || ECOSYSTEM_CUE.test(recent);
+  if (/^(?:who are you|what are you|who (?:made|built|created) you|introduce yourself|are you (?:part of|affiliated with|from) (?:the )?lbc(?: network)?|who are you and who are you part of)[?.!]*$/.test(text)) {
+    const home = LBC_DIRECTORY.find(entry => entry.id === 'ai')!;
+    return `${identity} This chat and build workspace is my home: ${link(home)}.`;
+  }
+  if (/^(?:what (?:is|does) lbc(?: stand for)?|who is lbc|lbc)[?.!]*$/.test(text)) {
+    return `Here, LBC refers to LBC Network. ${overview()} Did you mean a different LBC?`;
+  }
+  if (/^(?:please\s+)?(?:list|show|give|name|what|which|full|all|complete|lbc\b|ecosystem\b)/.test(text) &&
+      /\b(directory|all|every|full list|complete list)\b/.test(text) &&
+      /\b(ecosystem|lbc|lbchub|(?:your|the) (?:sites|domains|products))\b/.test(text) &&
+      !/\b(send|email|export|publish|draft|write|document)\b/.test(text)) {
+    return `Here are the confirmed LBC sites:\n\n${LBC_DIRECTORY.map(entry => `- ${detail(entry)}`).join('\n')}\n\n**Roadmap only (not verified destinations):**\n\n${LBC_ROADMAP.map(entry => `- ${detail(entry)}`).join('\n')}${LBC_PARTNERS.length ? `\n\n**Separate partners and clients:**\n\n${LBC_PARTNERS.map(entry => `- ${detail(entry)}`).join('\n')}` : ''}`;
+  }
+  const domainLookup = /^(?:what (?:is|are|does)|who (?:is|runs|owns)|is|are|tell me about|explain|what about|and)\b/.test(text);
+  const domainOnly = domains.length === 1 && text.replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[/?.!]+$/, '') === domains[0];
+  if (relevant && (domainOnly || domainLookup || (affiliation.test(text) && lookupQuestion.test(text)))) {
+    const unknown = domains.filter(host => !entries.some(entry => entry.domain === host));
+    if (unknown.length) return 'I don’t have verified information that the site you asked about is owned by, partnered with, or a client of LBC Network.';
+    if (matches.length) return matches.map(entry => `${detail(entry)}${affiliation.test(text) && entry.verification === 'confirmed' ? ` ${entry.affiliation}.` : ''}`).join('\n\n');
+  }
+  if (isSupportFollowup(text) && recent.slice(-4).some(turn => turn.role === 'assistant' && LBC_DIRECTORY.some(entry => !!entry.url && turn.content?.includes(`](${entry.url})`)))) {
+    return detail(LBC_DIRECTORY.find(entry => entry.id === 'help')!);
+  }
+  if (!lookupQuestion.test(text) && !relevant) return null;
+  const topic = (explicitLbc.test(text) && lookupQuestion.test(text)) || /\b(?:which|what) (?:lbc )?(?:site|website|platform)\b/.test(text);
+  if (!topic) return null;
+  const subjects: Record<string, RegExp> = {
+    auto: /\b(?:repairs?|repair shops?|auto shops?|lbc auto|shop management|mechanics?|garages?)\b/,
+    help: /\b(?:support|account help|help cent(?:er|re))\b/,
+  };
+  const candidates = LBC_DIRECTORY.filter(entry => subjects[entry.id]?.test(text) || entry.aliases.some(alias => alias.startsWith('lbc ') && text.includes(alias)));
+  if (candidates.length === 1) return detail(candidates[0]);
+  if (!candidates.length && /^(?:what is|who is|tell me about|explain) (?:the )?lbc (?:network|ecosystem)[?.!]*$/.test(text)) return overview();
+  if (!domains.length && relevant && affiliation.test(text) && lookupQuestion.test(text)) {
+    return 'LBC Network sites and independent partner or client shops are separate. I don’t have a verified partner or client listing to share.';
+  }
+  return null;
 }
 
-const siteLine = (e: DirectoryEntry) =>
-  `- ${e.name} — ${e.url} — ${e.purpose}`;
-
-const roadmapLine = (e: DirectoryEntry) =>
-  `- ${e.name} — no link — ${e.purpose}`;
-
-const detailLine = (e: DirectoryEntry) =>
-  `- ${e.name} | ${e.url ? e.url : 'no verified link'} | ${e.purpose} | affiliation: ${e.affiliation} | also called: ${e.aliases.join(', ')} | verification: ${e.verification} (${e.source})`;
-
-// Always-on brief: identity, the verified sites with their purposes and links,
-// and the answering rules. Small enough to sit in every turn so identity and
-// "which site does X?" are right even without keyword detection.
-export function ecosystemBrief(): string {
-  return `LBC ECOSYSTEM (canonical, maintained server-side — the only verified source about LBC's own sites):
-You are LBC AI, part of the LBC Network. If asked who you are or whether you are connected to LBC, say so plainly: "I'm LBC AI, part of the LBC Network." You are not an unaffiliated generic assistant.
-${LBC_DIRECTORY.map(siteLine).join('\n')}
-
-HOW TO ANSWER ABOUT LBC
-- Answer the specific question first: name the one site that fits and give its link in the first sentence, then one line on why. Do not list the directory unless the user asks for the full list or all the sites.
-- For clear questions about our ecosystem, answer from this list. Do not web-search the "LBC" acronym and do not bring in other organizations that share those letters.
-- Only these domains are verified as LBC's. For any other domain, say you have no verified information that it belongs to LBC.
-- Planned names (LBCHUB.APP, LBCHUB.SHOP, LBCHUB.ART, LBCHUB.CA, LBC.COM) are not live: say they are planned and unconfirmed, never offer them as a link or a place to go.
-- Partner and client businesses are separate companies, never LBC-owned. No partner or client affiliation is confirmed.
-- Never include the user's private context, memories, account data or connections in an answer about LBC.`;
+// Ordinary conversation gets identity only. If a less literal LBC question
+// reaches the model, supply the same directory, not any private knowledge.
+export function ecosystemPrompt(message: string) {
+  const text = message.toLowerCase();
+  const mentionsLbc = explicitLbc.test(text) || hosts(text).some(host => entries.some(entry => host === entry.domain));
+  if (!mentionsLbc || !lookupQuestion.test(text.trim()) || /\b(my|account settings|connect|draft|send|generate|create|build me)\b/.test(text)) return '';
+  return `APPROVED PUBLIC LBC DIRECTORY:\n${entries.map(entry => `${entry.name} | ${entry.purpose} | ${entry.affiliation} | ${entry.verification} | ${entry.url || 'no verified destination'} | aliases: ${entry.aliases.join(', ')}`).join('\n')}
+Answer the question first with the relevant verified domain. Use only these links for LBC destinations; never infer ownership or partnership, link to a roadmap site, bring in unrelated meanings of LBC, or give the full directory unless requested. For LBC product facts use only this public directory, never private context.`;
 }
-
-// Full directory, used when the question is about the ecosystem or asks for the
-// full list: adds aliases, affiliation and the verification trail per entry.
-export function ecosystemDirectory(): string {
-  return `LBC ECOSYSTEM DIRECTORY (canonical, maintained server-side — the only verified source about LBC's own sites):
-You are LBC AI, part of the LBC Network. If asked who you are or whether you are connected to LBC, say so plainly: "I'm LBC AI, part of the LBC Network." You are not an unaffiliated generic assistant.
-
-CONFIRMED AND LIVE
-${LBC_DIRECTORY.map(detailLine).join('\n')}
-
-PLANNED / NOT CONFIRMED (never a destination, never a link)
-${LBC_ROADMAP.map(detailLine).join('\n')}
-
-PARTNERS AND CLIENT BUSINESSES
-None confirmed. Treat every outside business as a separate company, not an LBC site.
-
-HOW TO ANSWER ABOUT LBC
-- Answer the specific question first: name the one site that fits and give its link in the first sentence, then one line on why it fits. Only when the user asks for the full list or all the sites do you give the directory one entry per line, confirmed sites first, then planned names clearly marked as planned.
-- For clear questions about our ecosystem, answer from this directory. Do not web-search the "LBC" acronym and do not bring in other organizations that share those letters.
-- If the initials are genuinely ambiguous (for example a bare "what is LBC?"), answer what LBC is in our ecosystem and offer one short line asking if they meant something else.
-- Only the domains above are verified as LBC's. For any other domain, say you have no verified information that it belongs to LBC.
-- Planned names are not live. Say they are planned and not publicly confirmed; never offer them as a link or a place to go.
-- Partner and client businesses are separate companies, never LBC-owned.
-- Never include the user's private context, memories, account data or connections in an answer about LBC.`;
-}
-
-// The block injected into the main chat prompt.
-export function ecosystemPrompt(message: string, historyText = ''): string {
-  return isEcosystemQuestion(message, historyText) ? ecosystemDirectory() : ecosystemBrief();
-}
-
-// Plain-text directory for a deterministic full-list request (no model call).
-export function directoryPlainText(): string {
-  return LBC_DIRECTORY.map(siteLine).join('\n');
-}
-
-export const ALL_DIRECTORY_ENTRIES = ALL_ENTRIES;
