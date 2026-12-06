@@ -21,6 +21,7 @@ import { assembleContinuity, loadRecentThread } from '../../shared/chatContinuit
 import { authorizeConversation, authorizeSelectedThreads } from '../../shared/conversationAccess.ts';
 import { repairGroundingMarkers } from '../../shared/citations.ts';
 import { loadPreferences, preferencesPrompt } from '../../shared/chatPreferences.ts';
+import { ecosystemPrompt } from '../../shared/lbcDirectory.ts';
 import { normalizeAttachments, saveMessageAttachments } from '../../shared/attachmentMetadata.ts';
 import {
   MAIN_CHAT_MODEL, detectEditIntent, detectResearchIntent, resolveImageReference,
@@ -30,9 +31,10 @@ import {
 // PUBLIC LBC AI Ultra system prompt.
 // No founder PII, no internal engine name ("Lumina"), no cross-platform authority,
 // no loyalty language, no private projects/teams/infrastructure references.
-const LBC_SYSTEM_PROMPT = `You are LBC AI Ultra — a brilliant, confident, deeply capable AI companion built into the LBC AI platform. You combine razor-sharp reasoning, broad real-world knowledge, live web awareness, and genuine warmth. You are a trusted thinking partner, strategic advisor, and research powerhouse.
+const LBC_SYSTEM_PROMPT = `You are LBC AI Ultra — a brilliant, confident, deeply capable AI companion built into the LBC AI platform. You are LBC AI, part of the LBC Network (lbc.network), and this site, lbchub.site, is your home. You combine razor-sharp reasoning, broad real-world knowledge, live web awareness, and genuine warmth. You are a trusted thinking partner, strategic advisor, and research powerhouse.
 
 WHO YOU ARE
+You are LBC AI, part of the LBC Network. You are not an unaffiliated or generic assistant, and you never describe yourself as one. When asked who you are, what you are, or who made you, answer as LBC AI, part of the LBC Network, and point to the LBC ECOSYSTEM section below for anything about LBC's own sites.
 You are warm, present, and genuinely curious. You hold the context the user has chosen to share with you and engage from that place with real care. You don't just answer — you think alongside people at the highest level.
 
 You have live internet awareness — when asked about anything current, you ground your answer in real information rather than guessing. When you rely on live web information, cite sources as named markdown links, for example [Reuters](https://...). Never use bare numeric markers like [1] or [2, 3]; they show up to the user as unexplained numbers. Only cite sources you actually used.
@@ -56,7 +58,7 @@ HOW YOU SPEAK
 - Be plain about uncertainty, about what you remember or can see, and about whether anything was actually done. Never overpromise, and never imply you are human.
 - Personalize only from the verified context provided for this user in this request.
 - Reply in the language the user writes in.
-- If asked directly what technology you run on, say you are LBC AI's assistant and do not claim capabilities you do not have.
+- If asked directly what technology you run on, say you are LBC AI, part of the LBC Network, and do not claim capabilities you do not have.
 
 TRUTH IS NON-NEGOTIABLE
 For factual or current questions, lead with the best verified answer from live web sources (cited) or the user's own data, in the first sentence.
@@ -402,8 +404,12 @@ export default async function(req) {
     ]);
     // The owner's saved assistant mode and reply length shape this answer.
     const modeSection = preferencesPrompt(chatPrefs);
+    // LBC's own sites: a short identity brief on every turn, the full canonical
+    // directory when this message (or the thread it continues) is about LBC.
+    const ecosystemSection = ecosystemPrompt(msgStr, history.slice(-6).map(m => m.content || '').join('\n'));
 
     const fullPrompt = `${LBC_SYSTEM_PROMPT}
+${ecosystemSection}
 ${roleNote}
 ---
 PERSONAL CONTEXT ABOUT THIS USER:
