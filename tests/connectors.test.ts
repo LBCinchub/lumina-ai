@@ -185,3 +185,29 @@ test('a non-Google failure stays short and never blames Google', () => {
   expect(message).not.toContain('Google');
   expect(message).toContain(`${CONNECT_MARKER}github__`);
 });
+test('social services are in the directory and resolve by name', () => {
+  for (const [text, id] of [
+    ['connect facebook', 'facebook_pages'],
+    ['connect instagram', 'instagram'],
+    ['connect linkedin', 'linkedin'],
+    ['connect tiktok', 'tiktok'],
+    ['connect discord', 'discord'],
+  ] as const) {
+    expect(matchService(text)?.id).toBe(id);
+    const service = SERVICES.find((s) => s.id === id)!;
+    expect(service.category).toBe('Social');
+    expect(service.integration_type).toBe(id);
+  }
+});
+
+test('social services stay honestly unavailable until an OAuth app is registered', async () => {
+  for (const id of ['facebook_pages', 'instagram', 'linkedin', 'tiktok', 'discord']) {
+    const service = SERVICES.find((s) => s.id === id)!;
+    if (service.mode === 'app_user') continue; // registered in this workspace
+    const status = await serviceStatus(fakeBase44(), service);
+    expect(status.state).toBe('unavailable');
+    expect(status.connectable).toBe(false);
+    expect(status.detail).toMatch(/OAuth app|workspace admin/i);
+    expect(JSON.stringify(status)).not.toContain(SECRET);
+  }
+});
