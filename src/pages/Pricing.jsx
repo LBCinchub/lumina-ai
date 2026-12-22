@@ -21,20 +21,20 @@ const PLANS = [
     period: 'Forever',
     tagline: 'Meet LBC AI',
     features: [
-      '1 LBC AI Agent',
-      '20 Daily Messages',
-      '1 Autopilot Task',
+      'Up To 10 LBC AI Agents',
+      'Unlimited Daily Messages',
+      'Up To 10 Autopilot Tasks Per Agent',
       'Chat Workspace',
       'Personal Context',
     ],
     featured: false,
-    cta: 'Your Current Plan',
+    cta: 'Included Free',
   },
   {
     id: 'superagent',
     name: 'LBC AI Superagent',
-    price: '$40',
-    period: 'Per Month',
+    price: '$0',
+    period: 'Forever',
     tagline: 'Your AI, On Your Phone',
     features: [
       'Everything In Free',
@@ -45,13 +45,13 @@ const PLANS = [
       'Knowledge + Projects Workspaces',
     ],
     featured: false,
-    cta: 'Upgrade To Superagent',
+    cta: 'Included Free',
   },
   {
     id: 'ultra',
     name: 'LBC AI Ultra',
-    price: '$100',
-    period: 'Per Month',
+    price: '$0',
+    period: 'Forever',
     tagline: 'Full Access',
     features: [
       'Everything In Superagent',
@@ -60,17 +60,17 @@ const PLANS = [
       'Priority AI',
     ],
     featured: true,
-    cta: 'Upgrade To Ultra',
+    cta: 'Included Free',
   },
 ];
 
 const COMPARISON_ROWS = [
-  { label: 'LBC AI Agents', values: ['1', 'Up To 10', 'Highest Limits'] },
-  { label: 'Daily Messages', values: ['20', 'Expanded', 'Highest Limits'] },
-  { label: 'Autopilot Tasks', values: ['1', 'More', 'Highest Limits'] },
-  { label: 'Phone Connect — Telegram', values: [false, true, true] },
-  { label: 'Workspaces', values: ['Chat', 'Chat + Knowledge + Projects', 'All Workspaces'] },
-  { label: 'Priority AI', values: [false, false, true] },
+  { label: 'LBC AI Agents', values: ['Up To 10', 'Up To 10', 'Up To 10'] },
+  { label: 'Daily Messages', values: ['Unlimited', 'Unlimited', 'Unlimited'] },
+  { label: 'Autopilot Tasks', values: ['Up To 10 Per Agent', 'Up To 10 Per Agent', 'Up To 10 Per Agent'] },
+  { label: 'Phone Connect — Telegram', values: [true, true, true] },
+  { label: 'Workspaces', values: ['All Workspaces', 'All Workspaces', 'All Workspaces'] },
+  { label: 'Priority AI', values: [true, true, true] },
 ];
 
 export default function Pricing() {
@@ -116,10 +116,10 @@ export default function Pricing() {
             LBC AI Pricing
           </div>
           <h1 className="font-serif text-4xl md:text-5xl tracking-tight leading-[1.05] mb-4">
-            One Mind. Three Levels.
+            Everything Is Free.
           </h1>
           <p className="text-[15px] text-muted-foreground max-w-xl mx-auto">
-            Start Free With Your Own LBC AI Agent. Go Superagent To Reach It From Your Phone. Go Ultra For Full Access.
+            Every Feature Is Free For Everyone — Chat, Agents, Autopilot, Google/Gmail/Calendar Connect, Documents And More. No Premium, No Upgrade, Ever.
           </p>
         </div>
 
@@ -158,7 +158,7 @@ export default function Pricing() {
                   </li>
                 ))}
               </ul>
-              {plan.id === 'free' ? (
+              {true ? (
                 <Button variant="outline" className="w-full rounded-full" disabled>
                   {plan.cta}
                 </Button>
@@ -222,7 +222,7 @@ export default function Pricing() {
         {/* Footer — Solana / $LBC */}
         <div className="text-center max-w-xl mx-auto px-4">
           <p className="text-[12px] text-muted-foreground leading-relaxed">
-            Solana Is The LBC Ecosystem's Payment Layer — Settle In $LBC On Solana When Payment Activation Goes Live.
+            LBC AI Is Free For Everyone. No Payment, No Premium, No Upgrade.
           </p>
         </div>
       </div>

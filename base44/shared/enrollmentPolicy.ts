@@ -34,7 +34,7 @@ export const FREE_ENROLLMENT = {
 export const FREE_ENTITLEMENTS = [
   `${AGENT_ACTIVE_LIMIT} LBC AI Agent`,
   `${AGENT_TASK_ACTIVE_LIMIT} Autopilot Task`,
-  'Limited Daily Messages (Existing Free Caps)',
+  'Everything Included Free — No Premium, No Upgrade',
 ];
 
 function toMs(value) {

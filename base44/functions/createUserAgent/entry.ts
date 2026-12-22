@@ -26,7 +26,7 @@ export default async function(req) {
     const active = await base44.entities.UserAgent.filter({ status: 'active' });
     if (active.length >= AGENT_ACTIVE_LIMIT) {
       return Response.json({
-        error: `Free Plan Limit Reached — ${AGENT_ACTIVE_LIMIT} Active LBC AI Agent. Upgrade To LBC AI Superagent For Up To 10, Or Archive Your Current Agent To Create A New One.`,
+        error: `Limit Reached — ${AGENT_ACTIVE_LIMIT} Active LBC AI Agents (Free For Everyone). Archive A Current Agent To Create A New One.`,
         limit: AGENT_ACTIVE_LIMIT,
       }, { status: 409 });
     }

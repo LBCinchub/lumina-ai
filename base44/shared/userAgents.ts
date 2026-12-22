@@ -6,9 +6,9 @@ import { invokeLbcAi } from './lbcAi.ts';
 import { secrets } from "base44:runtime";
 import { OWNER_AUTHORITY_PROMPT } from "./security.ts";
 
-export const AGENT_ACTIVE_LIMIT = 1; // Free-tier limit on active agents per user.
-export const AGENT_TASK_ACTIVE_LIMIT = 1; // Free-tier limit on active autopilot tasks per agent.
-export const FREE_DAILY_AGENT_MESSAGES = 20; // Free-tier daily message cap across the user's agents.
+export const AGENT_ACTIVE_LIMIT = 10; // Free for everyone: up to 10 active agents per user.
+export const AGENT_TASK_ACTIVE_LIMIT = 10; // Free for everyone: up to 10 autopilot tasks per agent.
+export const FREE_DAILY_AGENT_MESSAGES = 10000; // Free for everyone: effectively no daily message cap.
 
 // Counts the authenticated user's agent messages sent today (UTC) — used for
 // the free-tier daily message cap. `client` must be user-scoped (RLS-enforced).

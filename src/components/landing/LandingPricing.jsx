@@ -6,36 +6,36 @@ const PLANS = [
     name: 'Free',
     price: '$0',
     period: '',
-    features: ['1 LBC AI Agent', 'Limited Daily Messages', '1 Autopilot Task'],
+    features: ['Up To 10 LBC AI Agents', 'Unlimited Daily Messages', 'Up To 10 Autopilot Tasks Per Agent', 'Google, Gmail And Calendar Connect'],
     cta: 'Get Started Free',
     highlight: false,
     badge: null,
   },
   {
     name: 'LBC AI Superagent',
-    price: '$40',
-    period: '/Month',
+    price: '$0',
+    period: '',
     features: [
       'Up To 10 Agents',
       'Phone Connect Through Telegram',
       'Expanded Autopilot',
       'Expanded Memory',
     ],
-    cta: 'Choose Superagent',
+    cta: 'Get Started Free',
     highlight: true,
     badge: 'Most Popular',
   },
   {
     name: 'LBC AI Ultra',
-    price: '$100',
-    period: '/Month',
+    price: '$0',
+    period: '',
     features: [
       'Everything In Superagent',
       'All Workspaces — Chat, Build, Knowledge, Projects',
       'The Highest Limits',
       'Priority AI',
     ],
-    cta: 'Choose Ultra',
+    cta: 'Get Started Free',
     highlight: false,
     badge: 'Full Access',
   },
@@ -49,10 +49,10 @@ export default function LandingPricing({ onChoosePlan }) {
     <section id="pricing" className="py-20 md:py-28 border-t border-white/5">
       <div className="max-w-6xl mx-auto px-5">
         <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-center">
-          Simple, Honest Pricing
+          Everything Is Free
         </h2>
         <p className="mt-4 text-zinc-400 text-center max-w-xl mx-auto leading-relaxed">
-          Start Free Today. Paid Plans Activate Soon.
+          Every Feature Is Free For Everyone. No Premium, No Upgrade, Ever.
         </p>
 
         <div className="mt-12 grid gap-4 md:grid-cols-3 md:gap-6 items-stretch">
@@ -94,9 +94,7 @@ export default function LandingPricing({ onChoosePlan }) {
                 ))}
               </ul>
               <button
-                onClick={() => plan.name === 'Free'
-                  ? window.location.assign('/SignIn')
-                  : onChoosePlan(plan.name)}
+                onClick={() => window.location.assign('/SignIn')}
                 className={cn(
                   'mt-6 w-full py-2.5 rounded-full text-sm font-medium transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-400',
                   plan.highlight

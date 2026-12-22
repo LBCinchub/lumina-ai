@@ -55,7 +55,7 @@ export default async function(req) {
     const todayCount = await countAgentMessagesToday(base44);
     if (todayCount >= FREE_DAILY_AGENT_MESSAGES) {
       return Response.json({
-        error: `Daily Message Limit Reached — You Have Used ${FREE_DAILY_AGENT_MESSAGES} Messages Today. LBC AI Superagent Unlocks More Messages.`,
+        error: `Daily Message Limit Reached — You Have Used ${FREE_DAILY_AGENT_MESSAGES} Messages Today. Please Try Again Tomorrow.`,
         limit_reached: true,
       }, { status: 429 });
     }
