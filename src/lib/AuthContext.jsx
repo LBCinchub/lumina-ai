@@ -128,8 +128,10 @@ export const AuthProvider = ({ children }) => {
   };
 
   const navigateToLogin = () => {
-    // Use the SDK's redirectToLogin method
-    base44.auth.redirectToLogin(window.location.href);
+    // LBC-owned sign-in page (Phase 1 auth): users stay on lbchub.site
+    // instead of being redirected to a third-party login page.
+    const from = `${window.location.pathname}${window.location.search}`;
+    window.location.assign(`/login?from_url=${encodeURIComponent(from)}`);
   };
 
   return (
