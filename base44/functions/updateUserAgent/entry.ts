@@ -76,7 +76,7 @@ export default async function(req) {
         const active = await base44.entities.UserAgent.filter({ status: 'active' });
         if (active.length >= AGENT_ACTIVE_LIMIT) {
           return Response.json({
-            error: `Free plan limit reached: ${AGENT_ACTIVE_LIMIT} active agents. Archive another agent first.`,
+            error: `Limit reached: ${AGENT_ACTIVE_LIMIT} active agents (free for everyone). Archive another agent first.`,
             limit: AGENT_ACTIVE_LIMIT,
           }, { status: 409 });
         }

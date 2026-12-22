@@ -172,7 +172,7 @@ export function publicRegistry(opts: any = {}) {
 // these entries are explain/route-only — chat never executes them directly.
 // mode: read | draft | action | route. confirmation mirrors the real flow.
 export const FEATURE_CATALOG = [
-  { id: 'chat.research', label: 'Chat And Web Research', mode: 'read', route: '/', aliases: ['research', 'web search'], min_plan: 'superagent', confirmation: 'none', autopilot: 'research.web', how: 'Ask In Chat. Live Web Search Needs Superagent Or Ultra.' },
+  { id: 'chat.research', label: 'Chat And Web Research', mode: 'read', route: '/', aliases: ['research', 'web search'], min_plan: 'superagent', confirmation: 'none', autopilot: 'research.web', how: 'Ask In Chat. Live Web Search Is Free For Everyone.' },
   { id: 'research.deep', label: 'Deep Research With Citations', mode: 'read', route: '/', aliases: ['deep research', 'deep search'], min_plan: 'ultra', confirmation: 'none', autopilot: 'research.deep', how: 'Ask Me To Deep Research A Question.' },
   { id: 'documents', label: 'Documents And Knowledge Sources', mode: 'route', route: '/knowledge', aliases: ['documents', 'knowledge', 'library'], min_plan: 'free', confirmation: 'none', how: 'Add Sources In Knowledge Sources. Autopilot Can Save Markdown Documents For You.' },
   { id: 'memory', label: 'Personal Memory Controls', mode: 'route', route: '/settings', aliases: ['memory', 'forget', 'history access'], min_plan: 'free', confirmation: 'none', how: 'Turn Memory And Past-Chat Recall On Or Off In Settings.' },

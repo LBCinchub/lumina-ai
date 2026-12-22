@@ -4,7 +4,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
 
 const TIERS = [
-  { id: 'standard', label: 'Live Web (Default)', hint: 'Fast Answers Grounded In Live Web Search On Paid Plans. On Free, Answers Already Use The Highest Tier.' },
+  { id: 'standard', label: 'Live Web (Default)', hint: 'Fast Answers Grounded In Live Web Search. Free For Everyone.' },
   { id: 'highest', label: 'Highest Tier', hint: "Every Chat Answer Comes From LBC AI's Highest Model Tier. Slower, And Answers Skip Live Web Search." },
 ];
 const norm = (v) => (v === 'highest' ? 'highest' : 'standard');

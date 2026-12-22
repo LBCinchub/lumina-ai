@@ -37,7 +37,7 @@ export default async function(req) {
       if ((enabledTasks || []).length >= AGENT_TASK_ACTIVE_LIMIT) {
         return Response.json(
           {
-            error: `Free plan limit reached: ${AGENT_TASK_ACTIVE_LIMIT} active autopilot tasks per agent. Disable a task first.`,
+            error: `Limit reached: ${AGENT_TASK_ACTIVE_LIMIT} active autopilot tasks per agent (free for everyone). Disable a task first.`,
             limit: AGENT_TASK_ACTIVE_LIMIT,
           },
           { status: 409 }

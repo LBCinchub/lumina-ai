@@ -10,7 +10,7 @@ import { Mail, RefreshCw, Send, Unplug } from 'lucide-react';
 
 const GMAIL_CONNECTOR_ID = '6ac993a978a06fb7c23b4351';
 
-// Gmail — each user connects their own inbox (Ultra tier, enforced server-side).
+// Gmail — each user connects their own inbox. Free for everyone.
 export default function GmailSection() {
   const [status, setStatus] = useState('loading'); // loading | connecting | connected | disconnected | upgrade
   const [messages, setMessages] = useState([]);
@@ -132,7 +132,7 @@ export default function GmailSection() {
 
         {status === 'upgrade' && (
           <p className="text-[13px] text-muted-foreground">
-            Gmail Is An LBC AI Ultra Capability — Upgrade To Ultra In Plans To Connect Your Inbox.
+            Gmail Is Free For Everyone — Connect Your Inbox To Get Started.
           </p>
         )}
 
