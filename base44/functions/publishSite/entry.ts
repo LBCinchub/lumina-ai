@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
     return Response.json({
       ok: true, slug: v.slug,
       url: `https://${v.slug}.lbchub.site`,
-      fallback_url: `https://lbc-host.vercel.app/s/${v.slug}`,
+      fallback_url: `https://lbc-host-sandy.vercel.app/s/${v.slug}`,
     });
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });
