@@ -15,7 +15,7 @@ const STEP_LABELS = ['Name', 'Persona', 'Voice', 'Instructions', 'Knowledge'];
 export default function AgentCreateWizard({ knowledgeSources, onCancel, onCreate }) {
   const [step, setStep] = useState(-1); // -1 = template gallery
   const [form, setForm] = useState({
-    name: '', persona: '', customPersona: '', voice: 'professional',
+    name: '', persona: '', customPersona: '', voice: 'warm',
     instructions: '', expertise: '', knowledge_source_ids: [],
   });
   const [creating, setCreating] = useState(false);
