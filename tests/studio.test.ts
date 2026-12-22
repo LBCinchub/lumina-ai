@@ -1,14 +1,11 @@
 import { test, expect } from 'vitest';
-import { VOICE_STYLES, voiceStyle, loadVoicePrefs, saveVoicePrefs } from '../src/lib/voicePreferences.js';
+import { HUMAN_VOICE, voicePlan } from '../src/lib/voicePreferences.js';
 
-test('voice acting styles are directed presets', () => {
-  expect(VOICE_STYLES.length).toBeGreaterThanOrEqual(4);
-  for (const s of VOICE_STYLES) {
-    expect(s.label).toBeTruthy();
-    expect(s.sample).toMatch(/LBC/);
-    expect(s.pitch).toBeGreaterThan(0.5);
-    expect(s.rate).toBeGreaterThan(0.5);
-  }
-  expect(voiceStyle('nope').id).toBe('warm');
-  expect(voiceStyle('playful').label).toMatch(/playful/i);
+test('one human voice, no style options', () => {
+  expect(HUMAN_VOICE.sample).toMatch(/LBC/);
+  expect(HUMAN_VOICE.pitch).toBeGreaterThan(0.9);
+  expect(HUMAN_VOICE.rate).toBeGreaterThan(0.9);
+  const plan = voicePlan([], {});
+  expect(plan.pitch).toBe(HUMAN_VOICE.pitch);
+  expect(plan.sample).toBe(HUMAN_VOICE.sample);
 });
