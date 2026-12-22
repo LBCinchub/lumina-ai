@@ -9,16 +9,18 @@ export const DEFAULT_RATE = 0.95;
 
 // Warm, conversational English voices, in order of preference. Names differ by
 // platform, so the list spans macOS/iOS, Windows, Android and Chrome.
+// Matched to LBC ULTRA sister's voice: feminine, American, mid-range, warm,
+// smooth, moderate pace, calm and professional.
 const WARM_VOICES = [
-  /Serena/i,
-  /Samantha/i,
   /Microsoft Aria/i,
   /Microsoft Jenny/i,
   /Microsoft Emma/i,
+  /Samantha/i,
+  /Google US English/i,
+  /Serena/i,
   /Microsoft Libby/i,
   /Sonia/i,
   /Google UK English Female/i,
-  /Google US English/i,
   /Karen/i,
   /Moira/i,
 ];
@@ -40,8 +42,8 @@ export function clampRate(value) {
 // One human voice: warm, natural pace and pitch, the way a person speaks.
 // No style options to pick; she just talks like a human.
 export const HUMAN_VOICE = {
-  pitch: 1.05,
-  rate: 0.97,
+  pitch: 1.0,
+  rate: 0.95,
   sample: "Hey, I'm LBC AI, your digital twin. Talk to me like you talk to yourself, and we'll get it done together.",
 };
 
