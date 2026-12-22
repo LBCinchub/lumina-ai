@@ -1,3 +1,4 @@
+import { invokeLbcAi } from '../../shared/lbcAi.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 import { isFounderEmail, OWNER_AUTHORITY_PROMPT } from '../../shared/security.ts';
 import { getUserPlan } from '../../shared/tiers.ts';
@@ -124,7 +125,7 @@ function wrapUntrusted(label, body) {
 // Short title for a brand-new thread, written from its first message.
 async function firstTurnTitle(base44, message) {
   try {
-    const titleRes = await base44.integrations.Core.InvokeLLM({
+    const titleRes = await invokeLbcAi(base44, {
       prompt: `Write a 3-5 word title (no quotes, no punctuation at the end, sentence case) that captures the essence of this message from a user to their AI companion:\n\n"${message}"\n\nTitle:`
     });
     return (typeof titleRes === 'string' ? titleRes : '').trim().replace(/^["']|["']$/g, '').slice(0, 60);
@@ -489,7 +490,7 @@ Respond directly without prefixing your role name.`;
         const res = await base44.functions.invoke('deepSearch', { question: researchQuestion(msgText) });
         const report = res?.data;
         if (researchHasResults(report)) {
-          const synth = await base44.integrations.Core.InvokeLLM({
+          const synth = await invokeLbcAi(base44, {
             prompt: synthesisPrompt(`${LBC_SYSTEM_PROMPT}\n${ecosystemSection}`, msgText, report),
             model: MAIN_CHAT_MODEL,
           });
@@ -534,7 +535,7 @@ Respond directly without prefixing your role name.`;
 
     if (hasImageIntent) {
       try {
-        const enhancing = base44.integrations.Core.InvokeLLM({
+        const enhancing = invokeLbcAi(base44, {
           prompt: `You are a world-class prompt engineer for AI image generation.
 The user wants to generate an image. Their request: "${message}"
 
@@ -566,7 +567,7 @@ Return ONLY the prompt text, nothing else.`
         model: liveWeb ? 'gemini_3_flash' : MAIN_CHAT_MODEL,
         ...(file_urls && file_urls.length ? { file_urls } : {}),
       };
-      const replying = base44.integrations.Core.InvokeLLM(llmCall);
+      const replying = invokeLbcAi(base44, llmCall);
       startSideWork();
       const llmResponse = await replying;
       assistantContent = typeof llmResponse === 'string' ? llmResponse : (llmResponse?.content || String(llmResponse));

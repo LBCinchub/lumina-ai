@@ -1,3 +1,4 @@
+import { invokeLbcAi } from '../../shared/lbcAi.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.25';
 import { requireFounderOrAdmin, errorResponse } from '../../shared/security.ts';
 import { getVpsCreds } from '../../shared/vps.ts';
@@ -46,7 +47,7 @@ Deno.serve(async (req) => {
     if (!command) return Response.json({ error: 'Missing command' }, { status: 400 });
 
     // Ask the model to interpret the command and decide the action
-    const intentRes = await base44.integrations.Core.InvokeLLM({
+    const intentRes = await invokeLbcAi(base44, {
       prompt: `${LBC_AI_VPS_SYSTEM}\n\nUser request: "${command}"\n\nRespond with a JSON object:\n{\n  "action": "<one of: info|status|boot|reboot|shutdown|none>",\n  "reasoning": "<brief explanation>",\n  "cannot_do": <true if not possible with available actions, false otherwise>\n}`,
       response_json_schema: {
         type: 'object',
@@ -90,7 +91,7 @@ Deno.serve(async (req) => {
     }
 
     // Summarize the result
-    const summaryRes = await base44.integrations.Core.InvokeLLM({
+    const summaryRes = await invokeLbcAi(base44, {
       prompt: `You are an LBC AI engineer. You just executed the VPS action "${intent.action}" on server1.lbc.network.\n\nRaw API result:\n${JSON.stringify(data, null, 2)}\n\nOriginal user request: "${command}"\n\nWrite a clear, concise response (2-4 sentences max) summarizing what happened and what the server's current state is. Be direct and technical.`
     });
 

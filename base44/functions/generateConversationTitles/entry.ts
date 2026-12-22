@@ -1,3 +1,4 @@
+import { invokeLbcAi } from '../../shared/lbcAi.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.25';
 
 // deno-lint-ignore no-undef
@@ -35,7 +36,7 @@ Deno.serve(async (req) => {
 
       // Generate title from first message
       try {
-        const titleRes = await base44.integrations.Core.InvokeLLM({
+        const titleRes = await invokeLbcAi(base44, {
           prompt: `Write a 3-5 word title (no quotes, no punctuation at the end, sentence case) that captures what this conversation is about:\n\n"${firstMessage.content}"\n\nTitle:`
         });
         

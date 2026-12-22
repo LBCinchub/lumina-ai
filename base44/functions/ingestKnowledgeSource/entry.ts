@@ -1,3 +1,4 @@
+import { invokeLbcAi } from '../../shared/lbcAi.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.25';
 
 Deno.serve(async (req) => {
@@ -20,7 +21,7 @@ Deno.serve(async (req) => {
       content = source.raw_text || '';
     } else if (source.source_type === 'url') {
       // Fetch and extract text from the URL via LLM with internet context
-      const result = await base44.integrations.Core.InvokeLLM({
+      const result = await invokeLbcAi(base44, {
         prompt: `Fetch and extract all meaningful text content from this URL: ${source.url}\n\nReturn the full extracted text content only, preserving structure (headings, paragraphs, lists). Do not summarize — return the actual content.`,
         add_context_from_internet: true,
         model: 'gemini_3_flash'
@@ -42,14 +43,14 @@ Deno.serve(async (req) => {
           content = extracted.output.content;
         } else {
           // Fallback: ask LLM to read the file
-          const result = await base44.integrations.Core.InvokeLLM({
+          const result = await invokeLbcAi(base44, {
             prompt: 'Extract and return all text content from this document. Preserve structure — headings, paragraphs, lists. Return the raw content only.',
             file_urls: [source.file_url]
           });
           content = typeof result === 'string' ? result : String(result);
         }
       } catch (_) {
-        const result = await base44.integrations.Core.InvokeLLM({
+        const result = await invokeLbcAi(base44, {
           prompt: 'Extract and return all text content from this document. Preserve structure. Return raw content only.',
           file_urls: [source.file_url]
         });

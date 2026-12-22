@@ -1,3 +1,4 @@
+import { invokeLbcAi } from './lbcAi.ts';
 // LBC AI Autopilot engine — planning, preflight and bounded step execution.
 // Server-side only. `db` is the service role; every caller must have already
 // verified that the run belongs to the authenticated user.
@@ -63,7 +64,7 @@ export async function planTask(db, { goal, docTitles, clarification, availabilit
     const blocker = availability ? availabilityFor(id, availability) : (c.status === 'available' ? null : c.reason);
     return !blocker ? `- ${id}: ${c.label}` : `- ${id}: ${c.label} (NOT AVAILABLE: ${blocker})`;
   }).join('\n');
-  const res = await db.integrations.Core.InvokeLLM({
+  const res = await invokeLbcAi(db, {
     model: MODEL,
     response_json_schema: PLAN_SCHEMA,
     prompt: `${RULES}
@@ -127,7 +128,7 @@ function priorContext(run, idx) {
 }
 
 async function llmText(db, prompt) {
-  const r = await db.integrations.Core.InvokeLLM({ prompt, model: MODEL });
+  const r = await invokeLbcAi(db, { prompt, model: MODEL });
   return typeof r === 'string' ? r : (r && r.content) || '';
 }
 
@@ -278,7 +279,7 @@ export async function runOneStep(db, runId, ctx) {
 // --- Capability handlers -----------------------------------------------------
 
 function composeEmail(db, claimed, step, priorBlock) {
-  return db.integrations.Core.InvokeLLM({
+  return invokeLbcAi(db, {
     model: MODEL,
     response_json_schema: {
       type: 'object',
@@ -338,7 +339,7 @@ async function executeStep(db, run, idx, ctx) {
 
   switch (step.capability_id) {
     case 'research.web': {
-      const r = await db.integrations.Core.InvokeLLM({
+      const r = await invokeLbcAi(db, {
         model: WEB_MODEL, add_context_from_internet: true,
         response_json_schema: { type: 'object', properties: { answer: { type: 'string' }, sources: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, url: { type: 'string' } } } } }, required: ['answer'] },
         prompt: `${RULES}\n\nResearch with live web search. Base the answer only on what you find, note dates/freshness, and list sources.\nQuestion: ${step.input || run.goal}`,

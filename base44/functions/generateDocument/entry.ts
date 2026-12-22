@@ -1,3 +1,4 @@
+import { invokeLbcAi } from '../../shared/lbcAi.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 import { getUserPlan, planAtLeast } from '../../shared/tiers.ts';
 
@@ -80,7 +81,7 @@ Rules:
 ${transcript}
 === END OF CONVERSATION ===`;
 
-    const result = await base44.integrations.Core.InvokeLLM({ prompt, model: 'claude_opus_5_5' });
+    const result = await invokeLbcAi(base44, { prompt, model: 'claude_opus_5_5' });
     const content = typeof result === 'string' ? result : (result && result.content) || '';
     if (!content) return Response.json({ error: 'The Draft Could Not Be Generated — Please Try Again.' }, { status: 502 });
 

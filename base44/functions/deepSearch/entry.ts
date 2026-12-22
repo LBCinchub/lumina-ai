@@ -1,3 +1,4 @@
+import { invokeLbcAi } from '../../shared/lbcAi.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 import { getUserPlan } from '../../shared/tiers.ts';
 import { fetchPageText } from '../../shared/pageReader.ts';
@@ -105,7 +106,7 @@ async function runBatch(items, size, fn) {
 }
 
 async function invokeJson(base44, opts) {
-  const res = await base44.integrations.Core.InvokeLLM({
+  const res = await invokeLbcAi(base44, {
     prompt: opts.prompt,
     ...(opts.schema ? { response_json_schema: opts.schema } : {}),
     ...(opts.web ? { add_context_from_internet: true, model: 'gemini_3_flash' } : {}),
