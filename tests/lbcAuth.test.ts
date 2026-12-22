@@ -7,7 +7,7 @@ test('post-login destination stays on lbchub.site', () => {
   expect(safeFromUrl('https://lbchub.site/agents')).toBe('/agents');
   expect(safeFromUrl('https://evil.example/phish')).toBe('/');
   expect(safeFromUrl('//evil.example/phish')).toBe('/');
-  expect(safeFromUrl('/login')).toBe('/');
+  expect(safeFromUrl('/SignIn')).toBe('/');
   expect(safeFromUrl('')).toBe('/');
   expect(safeFromUrl(null)).toBe('/');
 });

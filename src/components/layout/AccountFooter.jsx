@@ -26,7 +26,7 @@ export default function AccountFooter({ user, showNotifications = true }) {
           <LogOut className="w-3.5 h-3.5" aria-hidden="true" /> Sign Out
         </button>
       ) : (
-        <button onClick={() => window.location.assign('/login')} className={btn}>
+        <button onClick={() => window.location.assign('/SignIn')} className={btn}>
           <LogIn className="w-3.5 h-3.5" aria-hidden="true" /> Sign In
         </button>
       )}

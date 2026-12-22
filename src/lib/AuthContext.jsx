@@ -131,7 +131,7 @@ export const AuthProvider = ({ children }) => {
     // LBC-owned sign-in page (Phase 1 auth): users stay on lbchub.site
     // instead of being redirected to a third-party login page.
     const from = `${window.location.pathname}${window.location.search}`;
-    window.location.assign(`/login?from_url=${encodeURIComponent(from)}`);
+    window.location.assign(`/SignIn?from_url=${encodeURIComponent(from)}`);
   };
 
   return (
