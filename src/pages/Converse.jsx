@@ -434,7 +434,7 @@ export default function Converse() {
           Sign in to start a conversation.
         </p>
         <button
-          onClick={() => base44.auth.redirectToLogin()}
+          onClick={() => window.location.assign('/login')}
           className="flex items-center gap-2 px-6 py-3 bg-foreground text-background rounded-full text-sm font-medium hover:opacity-90 transition-all"
         >
           Sign in to continue
