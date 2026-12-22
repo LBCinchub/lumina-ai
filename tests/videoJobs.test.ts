@@ -68,7 +68,7 @@ test('detects "make me a video of X" and keeps only the prompt', () => {
   expect(detectVideoIntent('Generate an image of a fox')).toBeNull();
 });
 
-test('success: prompt-only generation, verified video stored privately, signed link only when ready', async () => {
+test('success: prompt-only generation, fal URL stored directly, link only when ready', async () => {
   const f = fixture();
   const c = await createVideoJob({ base44: f.client, db: f.db, user: A, conversationId: 'conv1', prompt: 'a fox in snow', nowMs: NOW });
   expect(c.status).toBe('created');
@@ -80,8 +80,9 @@ test('success: prompt-only generation, verified video stored privately, signed l
   expect(f.videoClient.submit.mock.calls[0][0].prompt).toContain('a fox in snow');
   expect(f.GenerateVideo).not.toHaveBeenCalled(); // fal via LBC API, no Base44 credits
   expect(done.status).toBe('ready');
-  expect(done.file_uri).toBe('private://videos/v1.mp4');
-  expect((await videoJobView(f.client, done)).video_url).toBe('https://signed.invalid/v1');
+  expect(done.file_uri).toBe('https://media.invalid/v.mp4'); // fal URL stored directly, no Base44 upload
+  expect(f.UploadPrivateFile).not.toHaveBeenCalled();
+  expect((await videoJobView(f.client, done)).video_url).toBe('https://media.invalid/v.mp4');
 });
 
 test('non-video provider output is never shown as a result', async () => {
@@ -179,7 +180,7 @@ test('2-minute video renders scene by scene and keeps finished scenes', async ()
   expect(f.videoClient.submit.mock.calls.every(([arg]: any) => arg.duration_seconds === 8)).toBe(true);
   const view = await videoJobView(f.client, j);
   expect(view.segments).toHaveLength(15);
-  expect(view.video_url).toBe('https://signed.invalid/v1');
+  expect(view.video_url).toBe('https://media.invalid/v.mp4');
   await driveJob(f, c.job.id, videoFetch());
   expect(f.videoClient.submit).toHaveBeenCalledTimes(15);
 });
@@ -209,4 +210,15 @@ test('pending scene polls resumably without resubmitting', async () => {
   expect(j.status).toBe('ready');
   expect(f.videoClient.submit).toHaveBeenCalledTimes(1);
   expect(polls).toBe(3);
+});
+
+
+test('upstream fal balance error is surfaced, not generic', async () => {
+  const f = fixture();
+  f.videoClient.submit = vi.fn(async () => { throw new Error('video_submit_failed:402:Insufficient balance'); });
+  const c = await createVideoJob({ base44: f.client, db: f.db, user: A, conversationId: 'conv1', prompt: 'a fox', nowMs: NOW });
+  const done = await driveJob(f, c.job.id, videoFetch());
+  expect(done.status).toBe('failed');
+  expect(done.error).toMatch(/fal\.ai has no balance/);
+  expect(done.error).toMatch(/402/);
 });
