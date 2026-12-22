@@ -148,7 +148,7 @@ export default function GitHubPanel({ onConnectionChange }) {
     return (
       <div className="text-center py-12">
         <p className="text-sm text-muted-foreground mb-3">Sign in to use GitHub integration.</p>
-        <Button onClick={() => base44.auth.redirectToLogin()}>Sign in</Button>
+        <Button onClick={() => window.location.assign('/login')}>Sign in</Button>
       </div>
     );
   }
