@@ -69,8 +69,11 @@ export function useSpeechOutput() {
         const start = clean.indexOf(text, offset);
         offset = start + text.length;
         const utter = new SpeechSynthesisUtterance(text);
-        utter.rate = plan.rate;
-        utter.pitch = plan.pitch;
+        // Human variation: questions lift a little, statements settle,
+        // pace breathes slightly sentence to sentence. Never robotic-flat.
+        const lift = text.endsWith('?') ? 0.06 : text.endsWith('!') ? 0.04 : 0;
+        utter.rate = Math.min(1.15, Math.max(0.8, plan.rate + (i % 2 ? 0.02 : -0.01)));
+        utter.pitch = plan.pitch + lift;
         utter.volume = 1;
         if (plan.voice) utter.voice = plan.voice;
         utter.onstart = () => {
