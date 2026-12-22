@@ -13,6 +13,7 @@ import BrandLogo from '@/components/brand/BrandLogo';
 import Landing from '@/pages/Landing';
 import OAuthConsent from '@/pages/OAuthConsent';
 import PrivacyPolicy from '@/pages/PrivacyPolicy';
+import Login from '@/pages/Login';
 
 // Lazy-loaded pages (code-split per workspace).
 const Agents = lazy(() => import('@/pages/Agents'));
@@ -68,6 +69,7 @@ const AuthenticatedApp = () => {
       // other path keeps the login redirect.
       if (window.location.pathname === '/') return <Landing />;
       if (window.location.pathname === '/privacy') return <PrivacyPolicy />;
+      if (window.location.pathname === '/login') return <Login />;
       navigateToLogin();
       return null;
     }
@@ -80,6 +82,7 @@ const AuthenticatedApp = () => {
         <Route path="/" element={<RootGate />} />
         <Route path="/oauth/consent" element={<OAuthConsent />} />
         <Route path="/privacy" element={<PrivacyPolicy />} />
+        <Route path="/login" element={<Login />} />
         <Route element={<AppShell />}>
           <Route path="/agents" element={<Agents />} />
           <Route path="/build" element={<Build />} />
