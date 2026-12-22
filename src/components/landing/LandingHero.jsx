@@ -1,5 +1,4 @@
 import React from 'react';
-import { base44 } from '@/api/base44Client';
 import ChatPreview from './ChatPreview';
 
 // Hero — headline, subheadline, both CTAs, and the product preview mock.
@@ -26,7 +25,7 @@ export default function LandingHero() {
           </p>
           <div className="mt-8 flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3">
             <button
-              onClick={() => base44.auth.redirectToLogin()}
+              onClick={() => window.location.assign('/login')}
               className="w-full sm:w-auto px-6 py-3 rounded-full text-sm font-medium text-white bg-gradient-to-r from-pink-500 to-purple-600 hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-400"
             >
               Get Started Free

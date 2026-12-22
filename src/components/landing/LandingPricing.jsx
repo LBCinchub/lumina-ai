@@ -1,5 +1,4 @@
 import React from 'react';
-import { base44 } from '@/api/base44Client';
 import { cn } from '@/lib/utils';
 
 const PLANS = [
@@ -96,7 +95,7 @@ export default function LandingPricing({ onChoosePlan }) {
               </ul>
               <button
                 onClick={() => plan.name === 'Free'
-                  ? base44.auth.redirectToLogin()
+                  ? window.location.assign('/login')
                   : onChoosePlan(plan.name)}
                 className={cn(
                   'mt-6 w-full py-2.5 rounded-full text-sm font-medium transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-400',

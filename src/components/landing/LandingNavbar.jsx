@@ -1,5 +1,4 @@
 import React from 'react';
-import { base44 } from '@/api/base44Client';
 import BrandLogo from '@/components/brand/BrandLogo';
 
 // Landing navbar — LBC AI Ultra wordmark, anchor links, and the primary
@@ -20,7 +19,7 @@ export default function LandingNavbar() {
             Pricing
           </a>
           <button
-            onClick={() => base44.auth.redirectToLogin()}
+            onClick={() => window.location.assign('/login')}
             className="ml-1 md:ml-2 px-4 py-2 rounded-full text-sm font-medium text-white bg-gradient-to-r from-pink-500 to-purple-600 hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-400"
           >
             Get Started Free
