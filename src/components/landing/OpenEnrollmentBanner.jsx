@@ -41,7 +41,7 @@ export default function OpenEnrollmentBanner() {
           </p>
         </div>
         <button
-          onClick={() => window.location.assign('/login')}
+          onClick={() => window.location.assign('/SignIn')}
           className="shrink-0 px-5 py-2.5 rounded-full text-sm font-medium text-white bg-gradient-to-r from-pink-500 to-purple-600 hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-400"
         >
           Create Your Free Account
