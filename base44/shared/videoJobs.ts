@@ -4,8 +4,9 @@ import { invokeLbcAi } from './lbcAi.ts';
 // quota- and moderation-gated, idempotent, and a result is shown only after
 // the returned file is verified to be a real video and stored privately.
 //
-// Provider limit: Base44 GenerateVideo only renders 4, 6 or 8 second clips
-// (duration enum [4,6,8], aspect 16:9 or 9:16). Longer videos are therefore
+// Provider: fal.ai Veo 3.1 Lite via the LBC AI API (POST /v1/video), so
+// rendering does not spend Base44 integration credits. Clips are 4, 6 or 8
+// seconds (aspect 16:9 or 9:16). Longer videos are therefore
 // built as a storyboard of consecutive scenes (up to 2 minutes total), one
 // scene per runVideoJob call so no single function invocation has to render
 // the whole film. The client keeps calling "run" (lease-protected) until all
@@ -21,6 +22,51 @@ export const VIDEO_MAX_SECONDS = 120; // up to 2 minutes
 const LEASE_MS = 4 * 60 * 1000;
 const DEDUPE_MS = 10 * 60 * 1000;
 export const VIDEO_MARKER = '__VIDEO__';
+
+const LBC_VIDEO_API = 'https://lbc-ai-api.vercel.app/v1/video';
+const SCENE_TIMEOUT_MS = 20 * 60 * 1000; // give up on a stuck scene render
+
+function lbcApiKey(): string {
+  try {
+    const deno = (globalThis as any).Deno;
+    return (deno?.env?.get?.('LBC_API_KEY') || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+// Video client over the LBC AI API (which holds the fal.ai key server-side).
+// Returns null when LBC_API_KEY is not set in Base44 — caller then falls
+// back to Base44 GenerateVideo (pre-setup behaviour). A 503 from the API
+// means FAL_KEY is missing in Vercel: surfaced as video_not_configured so
+// the user sees a clear setup message instead of a generic failure.
+export function lbcVideoClient(fetchImpl: any = fetch) {
+  const key = lbcApiKey();
+  if (!key) return null;
+  const headers = { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
+  return {
+    async submit({ prompt, duration_seconds, aspect_ratio }: any) {
+      const res = await fetchImpl(LBC_VIDEO_API, {
+        method: 'POST', headers, signal: AbortSignal.timeout(30000),
+        body: JSON.stringify({ prompt, duration_seconds, aspect_ratio, audio: true }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 503 || data?.error === 'video_not_configured') throw new Error('video_not_configured');
+      if (!res.ok || !data?.request_id) throw new Error('video_submit_failed');
+      return { request_id: String(data.request_id) };
+    },
+    async status(request_id: string) {
+      const res = await fetchImpl(`${LBC_VIDEO_API}/status?request_id=${encodeURIComponent(request_id)}`, {
+        headers, signal: AbortSignal.timeout(30000),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 503 || data?.error === 'video_not_configured') throw new Error('video_not_configured');
+      if (!res.ok) throw new Error('video_status_failed');
+      return data; // {status: IN_QUEUE|IN_PROGRESS|COMPLETED|FAILED, video_url?}
+    },
+  };
+}
+
 
 export function normalizeVideoDuration(value: any) {
   const n = Math.round(Number(value));
@@ -151,6 +197,8 @@ export async function createVideoJob({ base44, db, user, conversationId, prompt,
     segment_prompts,
     segment_file_uris: [],
     segment_attempts: 0,
+    segment_request_id: '',
+    segment_submitted_at: '',
   });
   return { status: 'created', job };
 }
@@ -211,7 +259,7 @@ export async function getVideoJob({ db, user, jobId }: any) {
 // Renders ONE scene per call. Long videos advance scene by scene as the
 // client re-calls "run"; the lease stops two workers rendering the same
 // scene, and finished scenes are kept if a later scene fails.
-export async function runVideoJob({ base44, db, user, jobId, fetchImpl = fetch, nowMs = Date.now() }: any) {
+export async function runVideoJob({ base44, db, user, jobId, fetchImpl = fetch, videoClient, nowMs = Date.now() }: any) {
   const job = await loadOwned(db, user, jobId);
   if (!job) return null;
   if (job.status === 'ready' || job.status === 'failed') return job;
@@ -221,7 +269,7 @@ export async function runVideoJob({ base44, db, user, jobId, fetchImpl = fetch, 
   if (done >= total) {
     return db.entities.VideoJob.update(job.id, {
       status: 'ready', file_uri: uris[0] || job.file_uri || '', lease_token: '',
-      segments_done: total, finished_at: new Date(nowMs).toISOString(),
+      segments_done: total, segment_request_id: '', finished_at: new Date(nowMs).toISOString(),
     });
   }
 
@@ -229,22 +277,69 @@ export async function runVideoJob({ base44, db, user, jobId, fetchImpl = fetch, 
   const token = randomToken(16);
   await db.entities.VideoJob.update(job.id, {
     status: 'running', lease_token: token, lease_until: new Date(nowMs + LEASE_MS).toISOString(),
-    attempts: (job.attempts || 0) + 1, segment_attempts: (job.segment_attempts || 0) + 1, error: '',
+    attempts: (job.attempts || 0) + 1, error: '',
   });
   const claimed = await db.entities.VideoJob.get(job.id);
   if (claimed.lease_token !== token) return claimed;
 
   const sceneIndex = done;
   const scenePrompt = (Array.isArray(job.segment_prompts) && job.segment_prompts[sceneIndex]) || job.prompt;
+  const fullPrompt = `${scenePrompt} Sound: rich, clear, audible audio matching the scene — natural ambient sound, sound effects, dialogue and music as the scene calls for, at a comfortable volume, never silent.`;
+  const aspect = job.aspect_ratio === '9:16' ? '9:16' : '16:9';
+  const client = videoClient !== undefined ? videoClient : lbcVideoClient(fetchImpl);
+
+  const release = (patch: any = {}) => db.entities.VideoJob.update(job.id, {
+    lease_token: '', lease_until: new Date(0).toISOString(), ...patch,
+  });
+
   try {
-    const res = await base44.integrations.Core.GenerateVideo({
-      prompt: `${scenePrompt} Sound: rich, clear, audible audio matching the scene — natural ambient sound, sound effects, dialogue and music as the scene calls for, at a comfortable volume, never silent.`,
-      duration: durations[sceneIndex] || VIDEO_SEGMENT_SECONDS,
-      aspect_ratio: job.aspect_ratio === '9:16' ? '9:16' : '16:9',
-      generate_audio: true,
-    });
-    if (!res?.url) throw new Error('no_url');
-    const file = await fetchImpl(res.url, { signal: AbortSignal.timeout(90000) });
+    let videoUrl: string | null = null;
+
+    if (!client) {
+      // No LBC_API_KEY secret in Base44 yet: pre-setup fallback.
+      const res = await base44.integrations.Core.GenerateVideo({
+        prompt: fullPrompt,
+        duration: durations[sceneIndex] || VIDEO_SEGMENT_SECONDS,
+        aspect_ratio: aspect,
+        generate_audio: true,
+      });
+      videoUrl = res?.url || null;
+      if (!videoUrl) throw new Error('no_url');
+    } else if (!job.segment_request_id) {
+      // Submit this scene to fal (via LBC API) and return; the client
+      // re-calls "run" to poll. Resumable: request_id is stored on the job.
+      const { request_id } = await client.submit({
+        prompt: fullPrompt,
+        duration_seconds: durations[sceneIndex] || VIDEO_SEGMENT_SECONDS,
+        aspect_ratio: aspect,
+      });
+      await release({
+        status: 'running',
+        segment_request_id: request_id,
+        segment_submitted_at: new Date(nowMs).toISOString(),
+      });
+      return db.entities.VideoJob.get(job.id);
+    } else {
+      const submittedAt = Date.parse(job.segment_submitted_at || '');
+      if (submittedAt && nowMs - submittedAt > SCENE_TIMEOUT_MS) {
+        await release({ segment_request_id: '', segment_submitted_at: '' });
+        throw new Error('scene_timeout');
+      }
+      const st = await client.status(job.segment_request_id);
+      if (st?.status === 'FAILED') {
+        await release({ segment_request_id: '', segment_submitted_at: '' });
+        throw new Error('provider_failed');
+      }
+      if (st?.status !== 'COMPLETED') {
+        // Still queued/rendering — release lease, client polls again.
+        await release({ status: 'running' });
+        return db.entities.VideoJob.get(job.id);
+      }
+      videoUrl = st.video_url || null;
+      if (!videoUrl) throw new Error('no_url');
+    }
+
+    const file = await fetchImpl(videoUrl, { signal: AbortSignal.timeout(90000) });
     const type = String(file.headers.get('content-type') || '');
     if (!file.ok || !type.startsWith('video/')) throw new Error('not_video');
     const blob = await file.blob();
@@ -256,35 +351,41 @@ export async function runVideoJob({ base44, db, user, jobId, fetchImpl = fetch, 
     const nextUris = [...uris.slice(0, sceneIndex), file_uri];
     const nextDone = sceneIndex + 1;
     const finished = nextDone >= total;
-    await db.entities.VideoJob.update(job.id, {
+    await release({
       status: finished ? 'ready' : 'running',
       segments_done: nextDone,
       segment_file_uris: nextUris,
       segment_attempts: 0,
+      segment_request_id: '',
+      segment_submitted_at: '',
       file_uri: nextUris[0],
-      lease_token: '',
-      lease_until: new Date(0).toISOString(),
       ...(finished ? { finished_at: new Date().toISOString() } : {}),
     });
   } catch (e: any) {
     const code = String(e?.message || '');
     const sceneLabel = total > 1 ? `Scene ${sceneIndex + 1} of ${total}` : 'The video';
-    const error = code === 'not_video'
-      ? `${sceneLabel} did not come back as a playable video, so it is not shown. Finished scenes are saved — tap Try Again to continue.`
-      : code === 'store_failed'
-        ? `${sceneLabel} was made but could not be saved privately. Finished scenes are saved — tap Try Again to continue.`
-        : `${sceneLabel} could not be created this time. Finished scenes are saved — tap Try Again to continue.`;
-    await db.entities.VideoJob.update(job.id, { status: 'failed', error, lease_token: '', lease_until: new Date(0).toISOString() });
+    const error = code === 'video_not_configured'
+      ? 'Video API not set up yet — the owner needs to add the fal.ai key (FAL_KEY) to the LBC AI API in Vercel and redeploy. Finished scenes are saved; tap Try Again after setup.'
+      : code === 'not_video'
+        ? `${sceneLabel} did not come back as a playable video, so it is not shown. Finished scenes are saved — tap Try Again to continue.`
+        : code === 'store_failed'
+          ? `${sceneLabel} was made but could not be saved privately. Finished scenes are saved — tap Try Again to continue.`
+          : `${sceneLabel} could not be created this time. Finished scenes are saved — tap Try Again to continue.`;
+    await release({
+      status: 'failed', error,
+      segment_attempts: (job.segment_attempts || 0) + 1,
+      ...(code === 'video_not_configured' ? {} : { segment_request_id: '', segment_submitted_at: '' }),
+    });
   }
   return db.entities.VideoJob.get(job.id);
 }
 
-export async function retryVideoJob({ base44, db, user, jobId, fetchImpl, nowMs }: any) {
+export async function retryVideoJob({ base44, db, user, jobId, fetchImpl, videoClient, nowMs }: any) {
   const job = await loadOwned(db, user, jobId);
   if (!job) return null;
   if (job.status !== 'failed') return job;
   // Resume from the first unfinished scene; a manual retry resets the
   // per-scene failure counter.
-  await db.entities.VideoJob.update(job.id, { status: 'queued', error: '', segment_attempts: 0 });
-  return runVideoJob({ base44, db, user, jobId, fetchImpl, nowMs });
+  await db.entities.VideoJob.update(job.id, { status: 'queued', error: '', segment_attempts: 0, segment_request_id: '', segment_submitted_at: '' });
+  return runVideoJob({ base44, db, user, jobId, fetchImpl, videoClient, nowMs });
 }

@@ -110,6 +110,15 @@
       "type": "number",
       "default": 0,
       "description": "Consecutive failures on the current scene"
+    },
+    "segment_request_id": {
+      "type": "string",
+      "description": "fal.ai queue request id for the scene currently rendering (via LBC AI API); enables resumable polling"
+    },
+    "segment_submitted_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the current scene was submitted to the video provider"
     }
   },
   "required": [
