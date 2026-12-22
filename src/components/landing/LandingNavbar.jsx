@@ -8,7 +8,7 @@ export default function LandingNavbar() {
     <header className="fixed top-0 inset-x-0 z-40 border-b border-white/5 bg-zinc-950/80 backdrop-blur-xl">
       <nav className="max-w-6xl mx-auto flex items-center justify-between px-5 h-16" aria-label="Main">
         <a href="#top" className="flex items-center gap-2.5" aria-label="LBC AI Ultra — Home">
-          <BrandLogo size={32} />
+          <BrandLogo size={48} />
           <span className="font-semibold tracking-wide text-sm md:text-base">LBC AI ULTRA</span>
         </a>
         <div className="flex items-center gap-1 md:gap-6">
