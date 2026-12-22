@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Play, Square } from 'lucide-react';
 import {
-  englishVoices, loadVoicePrefs, saveVoicePrefs, voicePlan, RATE_MIN, RATE_MAX,
+  englishVoices, loadVoicePrefs, saveVoicePrefs, voicePlan, VOICE_STYLES, RATE_MIN, RATE_MAX,
 } from '@/lib/voicePreferences';
 
 const SAMPLE = "I'm LBC AI. I keep the context that matters and think it through with you, so the next step is always clear.";
@@ -39,9 +39,9 @@ export default function VoiceSection() {
     if (playing) { stopSample(); return; }
     const synth = window.speechSynthesis;
     synth.cancel();
-    const utter = new SpeechSynthesisUtterance(SAMPLE);
+    const utter = new SpeechSynthesisUtterance(plan.style.sample);
     utter.rate = plan.rate;
-    utter.pitch = 1.0;
+    utter.pitch = plan.pitch;
     if (plan.voice) utter.voice = plan.voice;
     utter.onend = () => setPlaying(false);
     utter.onerror = () => setPlaying(false);
@@ -52,6 +52,10 @@ export default function VoiceSection() {
 
   const changeVoice = (name) => setPrefs(saveVoicePrefs({ voiceName: name }));
   const changeRate = (rate) => setPrefs(saveVoicePrefs({ rate }));
+  const changeStyle = (style) => {
+    const preset = VOICE_STYLES.find((s) => s.id === style);
+    setPrefs(saveVoicePrefs({ style, rate: preset ? preset.rate : prefs.rate }));
+  };
 
   return (
     <section aria-labelledby="voice-heading" className="space-y-3">
@@ -88,6 +92,18 @@ export default function VoiceSection() {
                 ? `Your saved voice is not available on this device, so ${plan.voice?.name || 'the default voice'} is being used.`
                 : `Using ${plan.voice?.name || 'your browser’s default English voice'}.`}
             </p>
+          </div>
+
+          <div>
+            <span className="block text-[12px] font-medium mb-1.5">How I Act And Talk</span>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Voice style">
+              {VOICE_STYLES.map((s) => (
+                <button key={s.id} type="button" onClick={() => changeStyle(s.id)} aria-pressed={plan.style.id === s.id}
+                  className={`px-3 py-1.5 rounded-full border text-xs min-h-[36px] ${plan.style.id === s.id ? 'border-foreground bg-foreground text-background' : 'border-border text-muted-foreground hover:text-foreground'}`}>
+                  {s.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div>
