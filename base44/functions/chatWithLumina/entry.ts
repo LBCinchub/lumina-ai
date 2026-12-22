@@ -243,11 +243,11 @@ export default async function(req) {
     }
 
     // --- Text-to-video: "make me a video of X" starts one owner-scoped,
-    // quota/moderation-gated job from the user's own words only. The thread
+    // quota/moderation-gated job (up to 2 minutes, scene by scene) from the user's own words only. The thread
     // shows its live status; a video appears only after verified success.
     const videoIntent = detectVideoIntent(msgStr);
     if (videoIntent && !(file_urls && file_urls.length)) {
-      const outcome = await createVideoJob({ base44, db, user, conversationId: conversation_id, prompt: videoIntent.prompt, aspect_ratio: videoIntent.aspect_ratio });
+      const outcome = await createVideoJob({ base44, db, user, conversationId: conversation_id, prompt: videoIntent.prompt, aspect_ratio: videoIntent.aspect_ratio, duration_seconds: videoIntent.duration_seconds });
       const content = videoReply(outcome, videoIntent.prompt);
       await db.entities.Message.create({ conversation_id, role: 'assistant', content, owner_email: user.email });
       (async () => { try { await db.entities.Conversation.update(conversation_id, { last_message_at: new Date().toISOString() }); } catch (_) {} })();

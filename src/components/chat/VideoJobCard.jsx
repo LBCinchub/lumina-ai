@@ -1,5 +1,6 @@
 import React from 'react';
-import { Download, Loader2, RefreshCw, AlertTriangle, Film } from 'lucide-react';
+import { Loader2, RefreshCw, AlertTriangle, Film } from 'lucide-react';
+import VideoSegmentsPlayer from '@/components/chat/VideoSegmentsPlayer';
 import { useVideoJob } from '@/hooks/useVideoJob';
 import { Button } from '@/components/ui/button';
 
@@ -25,28 +26,26 @@ export default function VideoJobCard({ jobId }) {
           <Loader2 className="w-5 h-5 text-primary animate-spin motion-reduce:animate-none" aria-hidden="true" />
           <div className="min-w-0">
             <p className="text-[13px] font-medium">{job?.status === 'running' ? 'Creating Your Video…' : 'Video Queued…'}</p>
-            <p className="text-[12px] text-muted-foreground">This usually takes about a minute. You can keep chatting.</p>
+            <p className="text-[12px] text-muted-foreground">
+              {job?.segments_total > 1
+                ? `Scene ${Math.min((job.segments_done || 0) + 1, job.segments_total)} of ${job.segments_total} · ${job.duration_seconds}s video. Each scene takes about a minute — you can keep chatting, it keeps rendering.`
+                : 'This usually takes about a minute. You can keep chatting.'}
+            </p>
+            {job?.segments_total > 1 && (
+              <div className="mt-1.5 h-1.5 rounded-full bg-muted overflow-hidden" role="progressbar"
+                aria-valuenow={job.segments_done || 0} aria-valuemin={0} aria-valuemax={job.segments_total}>
+                <div className="h-full bg-primary transition-all" style={{ width: `${Math.round(((job.segments_done || 0) / job.segments_total) * 100)}%` }} />
+              </div>
+            )}
           </div>
         </div>
       )}
-      {job?.status === 'ready' && job.video_url && (
+      {job?.status === 'ready' && (job.segments?.length || job.video_url) && (
         <div className="space-y-2">
-          <video
-            src={job.video_url}
-            controls
-            playsInline
-            preload="metadata"
-            aria-label={`Generated video: ${job.prompt}`}
-            className={vertical ? 'w-full max-w-[260px] mx-auto rounded-xl bg-black aspect-[9/16]' : 'w-full rounded-xl bg-black aspect-video'}
-          />
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground min-w-0">
-              <Film className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /><span className="truncate">{job.prompt}</span>
-            </span>
-            <a href={job.video_url} target="_blank" rel="noreferrer" download className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] border border-border hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              <Download className="w-3.5 h-3.5" aria-hidden="true" /> Download
-            </a>
-          </div>
+          <VideoSegmentsPlayer job={job} vertical={vertical} />
+          <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground min-w-0">
+            <Film className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /><span className="truncate">{job.prompt}</span>
+          </span>
         </div>
       )}
       {job?.status === 'failed' && (
