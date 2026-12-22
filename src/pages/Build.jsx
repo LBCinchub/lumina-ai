@@ -3,11 +3,12 @@ import ProjectHostingDownload from '@/components/build/ProjectHostingDownload';
 import ProjectSidePanels from '@/components/build/ProjectSidePanels';
 import PreviewPane from '@/components/build/PreviewPane';
 import GitHubSyncDialog from '@/components/build/GitHubSyncDialog';
+import PublishSiteDialog from '@/components/build/PublishSiteDialog';
 import { base44 } from '@/api/base44Client';
 import {
   Code2, ArrowUp, Copy, Check, ChevronDown, ChevronUp,
   Monitor, Eye, Plus, Trash2, FolderOpen, Github,
-  RefreshCw, ExternalLink, Zap
+  RefreshCw, ExternalLink, Zap, Globe
 } from 'lucide-react';
 import LuminaMark from '@/components/layout/LuminaMark';
 import { useCollaborativeSession } from '@/hooks/useCollaborativeSession';
@@ -136,6 +137,7 @@ export default function Build() {
   const [mobilePreview, setMobilePreview] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
+  const [publishOpen, setPublishOpen] = useState(false);
   const [previewKey, setPreviewKey] = useState(0);
 
   const scrollRef = useRef(null);
@@ -565,6 +567,15 @@ export default function Build() {
               <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.75} />
             </button>
             <button
+              onClick={() => setPublishOpen(true)}
+              disabled={!latestHTML || sending}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[12px] font-medium bg-primary text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
+              title={latestHTML ? 'Publish to yourname.lbchub.site' : 'Build a page first, then publish'}
+            >
+              <Globe className="w-3.5 h-3.5" strokeWidth={1.75} />
+              Publish
+            </button>
+            <button
               onClick={() => setSyncOpen(true)}
               disabled={!activeProject || !latestHTML || sending}
               className="p-1.5 rounded-md hover:bg-accent/40 text-muted-foreground/70 hover:text-foreground transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
@@ -585,6 +596,7 @@ export default function Build() {
         />
       </div>
 
+      <PublishSiteDialog open={publishOpen} onClose={() => setPublishOpen(false)} project={activeProject} html={latestHTML} />
       {syncOpen && activeProject && (
         <GitHubSyncDialog open onOpenChange={setSyncOpen} project={activeProject} onSynced={loadProjects} />
       )}

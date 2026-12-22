@@ -1,0 +1,18 @@
+{
+  "name": "PublishedSite",
+  "type": "object",
+  "properties": {
+    "slug": { "type": "string", "description": "Unique subdomain slug: <slug>.lbchub.site" },
+    "title": { "type": "string", "description": "Site title" },
+    "html": { "type": "string", "description": "Published HTML (max 2MB, enforced in publishSite)" },
+    "owner_email": { "type": "string", "description": "Owner email, set server-side only" },
+    "project_id": { "type": "string", "description": "Source BuildProject id" },
+    "published_at": { "type": "string", "format": "date-time" },
+    "updated_at": { "type": "string", "format": "date-time" }
+  },
+  "required": ["slug", "html", "owner_email"],
+  "rls": {
+    "read": { "created_by": "{{user.email}}" },
+    "write": { "created_by": "{{user.email}}" }
+  }
+}
