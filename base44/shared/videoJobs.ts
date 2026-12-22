@@ -35,6 +35,14 @@ function lbcApiKey(): string {
   }
 }
 
+// Sanitized upstream detail for job errors (never keys/tokens).
+export function upstreamDetail(data: any): string {
+  let d = data?.error ?? data?.message ?? data?.detail ?? '';
+  if (Array.isArray(d)) d = d[0]?.msg || JSON.stringify(d[0] || '');
+  if (d && typeof d === 'object') d = d.message || d.msg || JSON.stringify(d);
+  return String(d || '').replace(/(key|token|secret|authorization)[^\s]*/gi, '$1=[redacted]').slice(0, 300);
+}
+
 // Video client over the LBC AI API (which holds the fal.ai key server-side).
 // Returns null when LBC_API_KEY is not set in Base44 — caller then falls
 // back to Base44 GenerateVideo (pre-setup behaviour). A 503 from the API
@@ -52,7 +60,7 @@ export function lbcVideoClient(fetchImpl: any = fetch) {
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 503 || data?.error === 'video_not_configured') throw new Error('video_not_configured');
-      if (!res.ok || !data?.request_id) throw new Error('video_submit_failed');
+      if (!res.ok || !data?.request_id) throw new Error(`video_submit_failed:${res.status}:${upstreamDetail(data)}`);
       return { request_id: String(data.request_id) };
     },
     async status(request_id: string) {
@@ -61,7 +69,7 @@ export function lbcVideoClient(fetchImpl: any = fetch) {
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 503 || data?.error === 'video_not_configured') throw new Error('video_not_configured');
-      if (!res.ok) throw new Error('video_status_failed');
+      if (!res.ok) throw new Error(`video_status_failed:${res.status}:${upstreamDetail(data)}`);
       return data; // {status: IN_QUEUE|IN_PROGRESS|COMPLETED|FAILED, video_url?}
     },
   };
@@ -234,10 +242,14 @@ export async function videoJobView(base44: any, job: any) {
   const segments = [];
   for (let i = 0; i < uris.length; i++) {
     let video_url = null;
-    try {
-      const s = await base44.integrations.Core.CreateFileSignedUrl({ file_uri: uris[i], expires_in: 3600 });
-      video_url = s?.signed_url || null;
-    } catch (_) { video_url = null; }
+    if (/^https:\/\//i.test(uris[i])) {
+      video_url = uris[i]; // fal CDN URL stored directly, no Base44 storage
+    } else {
+      try {
+        const s = await base44.integrations.Core.CreateFileSignedUrl({ file_uri: uris[i], expires_in: 3600 });
+        video_url = s?.signed_url || null;
+      } catch (_) { video_url = null; }
+    }
     segments.push({ index: i, duration_seconds: durations[i] || VIDEO_SEGMENT_SECONDS, video_url });
   }
   return {
@@ -296,15 +308,9 @@ export async function runVideoJob({ base44, db, user, jobId, fetchImpl = fetch, 
     let videoUrl: string | null = null;
 
     if (!client) {
-      // No LBC_API_KEY secret in Base44 yet: pre-setup fallback.
-      const res = await base44.integrations.Core.GenerateVideo({
-        prompt: fullPrompt,
-        duration: durations[sceneIndex] || VIDEO_SEGMENT_SECONDS,
-        aspect_ratio: aspect,
-        generate_audio: true,
-      });
-      videoUrl = res?.url || null;
-      if (!videoUrl) throw new Error('no_url');
+      // No LBC_API_KEY secret in Base44: do NOT fall back to Base44
+      // GenerateVideo (spends Base44 integration credits, which are out).
+      throw new Error('video_not_configured');
     } else if (!job.segment_request_id) {
       // Submit this scene to fal (via LBC API) and return; the client
       // re-calls "run" to poll. Resumable: request_id is stored on the job.
@@ -328,7 +334,7 @@ export async function runVideoJob({ base44, db, user, jobId, fetchImpl = fetch, 
       const st = await client.status(job.segment_request_id);
       if (st?.status === 'FAILED') {
         await release({ segment_request_id: '', segment_submitted_at: '' });
-        throw new Error('provider_failed');
+        throw new Error(`provider_failed:${upstreamDetail(st)}`);
       }
       if (st?.status !== 'COMPLETED') {
         // Still queued/rendering — release lease, client polls again.
@@ -339,15 +345,14 @@ export async function runVideoJob({ base44, db, user, jobId, fetchImpl = fetch, 
       if (!videoUrl) throw new Error('no_url');
     }
 
+    // Verify it is a real video, then store the fal CDN URL directly.
+    // Re-uploading via Base44 UploadPrivateFile spends Base44 integration
+    // credits (exhausted) and was a failure point after a successful render.
     const file = await fetchImpl(videoUrl, { signal: AbortSignal.timeout(90000) });
     const type = String(file.headers.get('content-type') || '');
     if (!file.ok || !type.startsWith('video/')) throw new Error('not_video');
-    const blob = await file.blob();
-    if (blob.size < 1024) throw new Error('not_video');
-    const { file_uri } = await base44.integrations.Core.UploadPrivateFile({
-      file: new File([blob], `video-${job.id}-scene-${sceneIndex + 1}.mp4`, { type }),
-    });
-    if (!file_uri) throw new Error('store_failed');
+    try { await file.body?.cancel?.(); } catch (_) { /* ignore */ }
+    const file_uri = videoUrl;
     const nextUris = [...uris.slice(0, sceneIndex), file_uri];
     const nextDone = sceneIndex + 1;
     const finished = nextDone >= total;
@@ -364,13 +369,18 @@ export async function runVideoJob({ base44, db, user, jobId, fetchImpl = fetch, 
   } catch (e: any) {
     const code = String(e?.message || '');
     const sceneLabel = total > 1 ? `Scene ${sceneIndex + 1} of ${total}` : 'The video';
+    const detail = code.split(':').slice(2).join(':').trim();
+    const status = Number(code.split(':')[1]) || 0;
+    const lower = `${code} ${detail}`.toLowerCase();
     const error = code === 'video_not_configured'
       ? 'Video API not set up yet — the owner needs to add the fal.ai key (FAL_KEY) to the LBC AI API in Vercel and redeploy. Finished scenes are saved; tap Try Again after setup.'
-      : code === 'not_video'
-        ? `${sceneLabel} did not come back as a playable video, so it is not shown. Finished scenes are saved — tap Try Again to continue.`
-        : code === 'store_failed'
-          ? `${sceneLabel} was made but could not be saved privately. Finished scenes are saved — tap Try Again to continue.`
-          : `${sceneLabel} could not be created this time. Finished scenes are saved — tap Try Again to continue.`;
+      : status === 402 || /insufficient|balance|credit|payment required|exhausted/.test(lower)
+        ? `fal.ai has no balance for API video generation (upstream ${status || 402}${detail ? `: ${detail}` : ''}). Free dashboard generations do not cover API calls — add credits at fal.ai, then tap Try Again. Finished scenes are saved.`
+        : status === 401 || status === 403 || /unauthorized|invalid.*key|authentication/.test(lower)
+          ? `fal.ai rejected the API key (upstream ${status || 401}${detail ? `: ${detail}` : ''}). Check FAL_KEY in Vercel (lbc-ai-api, Production) is a valid fal key with no extra spaces, redeploy, then tap Try Again.`
+          : code === 'not_video'
+            ? `${sceneLabel} did not come back as a playable video, so it is not shown. Finished scenes are saved — tap Try Again to continue.`
+            : `${sceneLabel} could not be created this time${status ? ` (upstream ${status})` : ''}${detail ? `: ${detail}` : ''}. Finished scenes are saved — tap Try Again to continue.`;
     await release({
       status: 'failed', error,
       segment_attempts: (job.segment_attempts || 0) + 1,
