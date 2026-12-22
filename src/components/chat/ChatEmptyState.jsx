@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Search, ImageIcon, Zap, Database, Mic } from 'lucide-react';
 import BrandLogo from '@/components/brand/BrandLogo';
 import SuggestedPrompts from '@/components/chat/SuggestedPrompts';
+import WelcomeMoment from '@/components/chat/WelcomeMoment';
 
 const chip = 'inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl border border-border bg-card text-sm text-foreground/85 hover:bg-accent hover:text-accent-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
@@ -13,6 +14,7 @@ export default function ChatEmptyState({ opener, hasContext, onDeepSearch, onIma
       <BrandLogo size={40} alt="LBC AI" className="mb-5" />
       <h1 className="font-serif text-2xl md:text-3xl tracking-tight text-center mb-2 max-w-lg">{opener}</h1>
       <p className="text-sm text-muted-foreground text-center max-w-sm">Converse, Build, And Grow With LBC AI.</p>
+      <WelcomeMoment />
       {onPrompt && (
         <div className="w-full max-w-xl mt-7">
           <p className="text-[10.5px] uppercase tracking-[0.14em] text-muted-foreground/60 text-center mb-2.5">Start with</p>
