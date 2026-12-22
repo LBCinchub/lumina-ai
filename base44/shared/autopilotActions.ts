@@ -1,3 +1,4 @@
+import { invokeLbcAi } from './lbcAi.ts';
 // LBC AI Autopilot external-action pipeline (social post, marketplace listing,
 // email send/draft). draft -> exact preview -> hash-bound, expiring, single-use
 // approval -> adapter -> verified receipt. Server-side only. Model output
@@ -193,7 +194,7 @@ export async function draftCopy(db, kind, fields, imageUrls) {
   const facts = kind === 'social_post'
     ? `User's post text/notes: ${fields.text || '(none — describe only what is visibly in the photo)'}`
     : `Item: ${fields.item}\nCategory: ${fields.category}\nCondition: ${fields.condition}\nPrice: ${fields.price} ${fields.currency}\nLocation: ${fields.location}\nSeller notes: ${fields.details || '(none)'}`;
-  const r = await db.integrations.Core.InvokeLLM({
+  const r = await invokeLbcAi(db, {
     model: 'claude_opus_5_5',
     ...(imageUrls.length ? { file_urls: imageUrls } : {}),
     prompt: `You write ${kind === 'social_post' ? 'a short social media caption' : 'a factual marketplace listing description'} for LBC AI.

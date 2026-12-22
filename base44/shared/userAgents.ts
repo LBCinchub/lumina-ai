@@ -1,3 +1,4 @@
+import { invokeLbcAi } from './lbcAi.ts';
 // Shared constants + helpers for the UserAgent backend functions.
 // Brand: LBC AI everywhere — internal engine names are never exposed.
 // This module is server-side only (base44/ is never in the client bundle).
@@ -321,6 +322,6 @@ ${historyBlock}
 
 ${finalBlock}`;
 
-  const llmResponse = await client.integrations.Core.InvokeLLM({ prompt: fullPrompt, model: 'claude_opus_5_5' });
+  const llmResponse = await invokeLbcAi(client, { prompt: fullPrompt, model: 'claude_opus_5_5' });
   return typeof llmResponse === 'string' ? llmResponse : (llmResponse && llmResponse.content) || '';
 }

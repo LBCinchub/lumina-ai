@@ -1,3 +1,4 @@
+import { invokeLbcAi } from '../../shared/lbcAi.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 
 // LBC AI improved image generation.
@@ -56,7 +57,7 @@ export default async function(req) {
         };
         let overlays = [];
         try {
-          const llm = await base44.integrations.Core.InvokeLLM({
+          const llm = await invokeLbcAi(base44, {
             prompt: `The user asked for an image: "${prompt}". Identify any text that SHOULD appear in the image (signs, banners, labels, captions). Return up to 4 text overlays, each with placement, size, and a hex color. If no text is needed, return an empty overlays array.`,
             response_json_schema: schema
           });
@@ -113,7 +114,7 @@ export default async function(req) {
         let composite = prompt;
         let ops = [];
         try {
-          const llm = await base44.integrations.Core.InvokeLLM({
+          const llm = await invokeLbcAi(base44, {
             prompt: `Decompose this image edit request into atomic operations (remove/replace/add). A reference photo is provided. Request: "${prompt}". Return a single composite_prompt describing the final desired image, plus an operations array.`,
             response_json_schema: schema
           });

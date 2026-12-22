@@ -1,3 +1,4 @@
+import { invokeLbcAi } from '../../shared/lbcAi.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.25';
 
 Deno.serve(async (req) => {
@@ -44,7 +45,7 @@ ${recentText}
 
 Return a JSON object with an "insights" array. Each insight has a "title" (3-6 words) and "body" (2-3 sentences).`;
 
-    const response = await base44.integrations.Core.InvokeLLM({
+    const response = await invokeLbcAi(base44, {
       prompt,
       add_context_from_internet: true,
       model: 'gemini_3_1_pro',

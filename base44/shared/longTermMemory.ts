@@ -1,3 +1,4 @@
+import { invokeLbcAi } from './lbcAi.ts';
 // Durable, consent-controlled, per-user long-term memory for LBC AI Ultra.
 // - Only memories written under the current policy (v2, personal scope,
 //   active) are ever retrieved; legacy records are excluded, never modified.
@@ -84,7 +85,7 @@ export async function extractMemories({ base44, db, user, settings, conversation
   }
 
   const allowedSensitive = settings.sensitive_memory_enabled ? settings.sensitive_scopes : [];
-  const r = await base44.integrations.Core.InvokeLLM({
+  const r = await invokeLbcAi(base44, {
     prompt: `You maintain a concise private memory for ONE user. Extract only what the USER explicitly stated about themselves in their latest message.
 
 EXISTING MEMORIES (id | content):

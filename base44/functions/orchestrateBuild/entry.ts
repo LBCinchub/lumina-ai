@@ -1,3 +1,4 @@
+import { invokeLbcAi } from '../../shared/lbcAi.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 
 // Authenticated server-side orchestration for the Build workspace.
@@ -32,7 +33,7 @@ async function buildHtml(base44, { request, design, currentHtml }) {
     ? `\n\nCURRENT PAGE (update it to satisfy the request and keep everything the request does not change):\n${currentHtml.slice(0, 60000)}`
     : '';
   try {
-    const res = await base44.integrations.Core.InvokeLLM({
+    const res = await invokeLbcAi(base44, {
       prompt: `${HTML_RULES}\n\nDESIGN DIRECTION:\n${design}\n\nUSER REQUEST:\n${request}${current}`,
     });
     return extractHtml(res);
@@ -82,7 +83,7 @@ User request: ${message}
 
 Respond with a detailed image description (2-3 sentences) that captures the complete visual design.`;
 
-      const res = await base44.integrations.Core.InvokeLLM({
+      const res = await invokeLbcAi(base44, {
         prompt,
         add_context_from_internet: true,
         model: 'gemini_3_1_pro',
@@ -102,7 +103,7 @@ Respond with a detailed image description (2-3 sentences) that captures the comp
       if (!message) {
         return Response.json({ error: 'message required' }, { status: 400 });
       }
-      const titleRes = await base44.integrations.Core.InvokeLLM({
+      const titleRes = await invokeLbcAi(base44, {
         prompt: `Write a 3-5 word title (no quotes, no punctuation at the end, sentence case) that captures what this build request is about:\n\n"${message}"\n\nTitle:`,
       });
       const title = (typeof titleRes === 'string' ? titleRes : '')

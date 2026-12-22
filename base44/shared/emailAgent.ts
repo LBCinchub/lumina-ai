@@ -1,3 +1,4 @@
+import { invokeLbcAi } from './lbcAi.ts';
 // In-chat email drafting for the LBC AI Email workspace.
 //
 // A chat request becomes an owner-scoped DRAFT, never a send. The owner reviews
@@ -137,7 +138,7 @@ export async function handleChatEmail({ base44, db, user, conversationId, messag
 
   let drafted: any = null;
   try {
-    drafted = await base44.integrations.Core.InvokeLLM({
+    drafted = await invokeLbcAi(base44, {
       model: 'claude_opus_5_5',
       prompt: draftPrompt(message, history),
       response_json_schema: {
