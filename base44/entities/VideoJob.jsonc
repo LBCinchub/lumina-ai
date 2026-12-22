@@ -69,6 +69,47 @@
     "finished_at": {
       "type": "string",
       "format": "date-time"
+    },
+    "duration_seconds": {
+      "type": "number",
+      "default": 8,
+      "description": "Total requested length in seconds, up to 120 (2 minutes)"
+    },
+    "segments_total": {
+      "type": "number",
+      "default": 1,
+      "description": "Number of provider scenes (4/6/8s each) that make up the video"
+    },
+    "segments_done": {
+      "type": "number",
+      "default": 0,
+      "description": "Scenes rendered and stored so far"
+    },
+    "segment_durations": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "description": "Per-scene lengths in seconds"
+    },
+    "segment_prompts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Storyboard scene prompts, in order"
+    },
+    "segment_file_uris": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Private storage URIs of finished scenes, in order"
+    },
+    "segment_attempts": {
+      "type": "number",
+      "default": 0,
+      "description": "Consecutive failures on the current scene"
     }
   },
   "required": [

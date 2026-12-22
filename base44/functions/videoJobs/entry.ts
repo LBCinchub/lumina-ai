@@ -2,14 +2,16 @@ import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
 import { createVideoJob, getVideoJob, runVideoJob, retryVideoJob, videoJobView, videoReply } from '../../shared/videoJobs.ts';
 
 // Owner-only video jobs: create/list from LBC Studio, status/run/retry from
-// chat. Another user's job id is a non-disclosing 404. Same plan, quota and
-// safety checks as chat-created jobs.
+// chat and Studio. Another user's job id is a non-disclosing 404. Free for
+// everyone; quota and safety checks as chat-created jobs. 'run' renders one
+// scene (max 8s provider clip); clients re-call it until the job is ready,
+// which is how videos up to 2 minutes are built.
 export default async function(req) {
   try {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me().catch((e) => (e.status === 401 ? null : Promise.reject(e)));
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
-    const { action, job_id, prompt, aspect_ratio } = await req.json().catch(() => ({}));
+    const { action, job_id, prompt, aspect_ratio, duration_seconds } = await req.json().catch(() => ({}));
     const db = base44.asServiceRole;
     if (action === 'list') {
       const jobs = await db.entities.VideoJob.filter({ owner_user_id: user.id }, '-created_date', 20);
@@ -18,11 +20,14 @@ export default async function(req) {
     if (action === 'create') {
       const text = typeof prompt === 'string' ? prompt.trim().slice(0, 500) : '';
       if (!text) return Response.json({ error: 'Describe the video first.' }, { status: 400 });
-      const aspect = ['16:9', '9:16', '1:1'].includes(aspect_ratio) ? aspect_ratio : '16:9';
-      const outcome = await createVideoJob({ base44, db, user, conversationId: 'studio', prompt: text, aspect_ratio: aspect });
+      // Provider only supports 16:9 / 9:16.
+      const aspect = aspect_ratio === '9:16' ? '9:16' : '16:9';
+      const outcome = await createVideoJob({ base44, db, user, conversationId: 'studio', prompt: text, aspect_ratio: aspect, duration_seconds });
       if (!outcome.job) return Response.json({ error: videoReply(outcome, text) }, { status: 200 });
-      const job = outcome.status === 'created' ? await runVideoJob({ base44, db, user, jobId: outcome.job.id }) : outcome.job;
-      return Response.json({ job: await videoJobView(base44, job || outcome.job) });
+      // Return queued immediately; the client drives scene-by-scene
+      // rendering via action 'run' so a 2-minute video never has to
+      // render inside one request.
+      return Response.json({ job: await videoJobView(base44, outcome.job) });
     }
     if (!['status', 'run', 'retry'].includes(action) || !job_id) {
       return Response.json({ error: 'Invalid request' }, { status: 400 });

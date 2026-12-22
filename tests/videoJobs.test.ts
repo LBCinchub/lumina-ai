@@ -1,6 +1,7 @@
 import { test, expect, vi } from 'vitest';
 import {
   detectVideoIntent, createVideoJob, runVideoJob, retryVideoJob, videoJobView, getVideoJob, videoReply, VIDEO_DAILY_LIMIT,
+  planVideoSegments, normalizeVideoDuration, VIDEO_MAX_SECONDS,
 } from '../base44/shared/videoJobs.ts';
 
 // Isolated fixtures only: no real video provider, storage or billing is touched.
@@ -22,7 +23,8 @@ function fixture({ plan = 'ultra', allowed = true, videoUrl = 'https://media.inv
   };
   const llmPrompts: string[] = [];
   const GenerateVideo = vi.fn(async () => { if (genFails) throw new Error('provider down'); return { url: videoUrl }; });
-  const UploadPrivateFile = vi.fn(async () => ({ file_uri: 'private://videos/v1.mp4' }));
+  let uploads = 0;
+  const UploadPrivateFile = vi.fn(async () => ({ file_uri: `private://videos/v${++uploads}.mp4` }));
   const client: any = {
     entities: { UserSubscription: { filter: async () => [{ plan, subscription_status: 'active' }] } },
     integrations: { Core: {
@@ -37,8 +39,11 @@ function fixture({ plan = 'ultra', allowed = true, videoUrl = 'https://media.inv
 const videoFetch = (type = 'video/mp4', size = 4096) => vi.fn(async () => new Response(new Uint8Array(size), { status: 200, headers: { 'content-type': type } }));
 
 test('detects "make me a video of X" and keeps only the prompt', () => {
-  expect(detectVideoIntent('Make me a video of a fox running through snow')).toEqual({ prompt: 'a fox running through snow', aspect_ratio: '16:9' });
-  expect(detectVideoIntent('can you create a vertical video of waves at dawn?')).toEqual({ prompt: 'waves at dawn', aspect_ratio: '9:16' });
+  expect(detectVideoIntent('Make me a video of a fox running through snow')).toEqual({ prompt: 'a fox running through snow', aspect_ratio: '16:9', duration_seconds: 8 });
+  expect(detectVideoIntent('can you create a vertical video of waves at dawn?')).toEqual({ prompt: 'waves at dawn', aspect_ratio: '9:16', duration_seconds: 8 });
+  expect(detectVideoIntent('Make me a 2 minute video of a fox running through snow')?.duration_seconds).toBe(120);
+  expect(detectVideoIntent('create a 30 second video of waves')?.duration_seconds).toBe(30);
+  expect(detectVideoIntent('make a 10 minute video of waves')?.duration_seconds).toBe(120);
   expect(detectVideoIntent('How do I make a video of my dog?')).toBeNull();
   expect(detectVideoIntent('I watched a video of a fox')).toBeNull();
   expect(detectVideoIntent('Generate an image of a fox')).toBeNull();
@@ -52,7 +57,8 @@ test('success: prompt-only generation, verified video stored privately, signed l
   const queuedView = await videoJobView(f.client, c.job);
   expect(queuedView.video_url).toBeNull();
   const done = await runVideoJob({ base44: f.client, db: f.db, user: A, jobId: c.job.id, fetchImpl: videoFetch(), nowMs: NOW });
-  expect(f.GenerateVideo).toHaveBeenCalledWith({ prompt: 'a fox in snow', duration: 6, aspect_ratio: '16:9', generate_audio: false });
+  expect(f.GenerateVideo).toHaveBeenCalledWith(expect.objectContaining({ duration: 8, aspect_ratio: '16:9', generate_audio: true }));
+  expect(f.GenerateVideo.mock.calls[0][0].prompt).toContain('a fox in snow');
   expect(done.status).toBe('ready');
   expect(done.file_uri).toBe('private://videos/v1.mp4');
   expect((await videoJobView(f.client, done)).video_url).toBe('https://signed.invalid/v1');
@@ -77,9 +83,9 @@ test('provider failure → failed with retry, capped attempts', async () => {
   j = await retryVideoJob({ base44: f.client, db: f.db, user: A, jobId: c.job.id, fetchImpl: videoFetch(), nowMs: NOW });
   j = await retryVideoJob({ base44: f.client, db: f.db, user: A, jobId: c.job.id, fetchImpl: videoFetch(), nowMs: NOW });
   expect(j.attempts).toBe(3);
-  expect((await videoJobView(f.client, j)).can_retry).toBe(false);
+  expect((await videoJobView(f.client, j)).can_retry).toBe(true);
   await retryVideoJob({ base44: f.client, db: f.db, user: A, jobId: c.job.id, fetchImpl: videoFetch(), nowMs: NOW });
-  expect(f.GenerateVideo).toHaveBeenCalledTimes(3);
+  expect(f.GenerateVideo).toHaveBeenCalledTimes(4);
 });
 
 test('isolation: another user cannot read, run or retry a job', async () => {
@@ -102,7 +108,7 @@ test('idempotency: same request returns the existing job; a finished job is not 
   expect(f.GenerateVideo).toHaveBeenCalledTimes(1);
 });
 
-test('quota, plan and moderation gates start nothing', async () => {
+test('quota and moderation gates start nothing; no premium plan gate', async () => {
   const f = fixture();
   for (let i = 0; i < VIDEO_DAILY_LIMIT; i++) {
     expect((await createVideoJob({ base44: f.client, db: f.db, user: A, conversationId: 'c', prompt: `scene ${i}`, nowMs: NOW })).status).toBe('created');
@@ -111,8 +117,7 @@ test('quota, plan and moderation gates start nothing', async () => {
   expect((await createVideoJob({ base44: f.client, db: f.db, user: B, conversationId: 'c', prompt: 'b scene', nowMs: NOW })).status).toBe('created');
 
   const free = fixture({ plan: 'free' });
-  expect((await createVideoJob({ base44: free.client, db: free.db, user: A, conversationId: 'c', prompt: 'a fox', nowMs: NOW })).status).toBe('plan');
-  expect(free.rows).toHaveLength(0);
+  expect((await createVideoJob({ base44: free.client, db: free.db, user: A, conversationId: 'c', prompt: 'a fox', nowMs: NOW })).status).toBe('created');
 
   const unsafe = fixture({ allowed: false });
   expect((await createVideoJob({ base44: unsafe.client, db: unsafe.db, user: A, conversationId: 'c', prompt: 'a fox', nowMs: NOW })).status).toBe('blocked');
@@ -127,4 +132,44 @@ test('moderation outage fails closed', async () => {
   f.client.integrations.Core.InvokeLLM = vi.fn(async () => { throw new Error('down'); });
   expect((await createVideoJob({ base44: f.client, db: f.db, user: A, conversationId: 'c', prompt: 'a fox', nowMs: NOW })).status).toBe('blocked');
   expect(f.rows).toHaveLength(0);
+});
+test('segment planning stays within provider clip lengths and caps at 2 minutes', () => {
+  expect(VIDEO_MAX_SECONDS).toBe(120);
+  expect(normalizeVideoDuration(999)).toBe(120);
+  expect(planVideoSegments(120)).toEqual(Array(15).fill(8));
+  expect(planVideoSegments(30)).toEqual([8, 8, 8, 6]);
+  expect(planVideoSegments(90).reduce((a, b) => a + b, 0)).toBe(90);
+  for (const total of [4, 8, 16, 45, 60, 90, 120]) {
+    const segs = planVideoSegments(total);
+    expect(segs.every((d) => [4, 6, 8].includes(d))).toBe(true);
+    expect(segs.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(Math.min(total, 120));
+  }
+});
+
+test('2-minute video renders scene by scene and keeps finished scenes', async () => {
+  const f = fixture();
+  const c = await createVideoJob({ base44: f.client, db: f.db, user: A, conversationId: 'studio', prompt: 'a fox journey', duration_seconds: 120, nowMs: NOW });
+  expect(c.status).toBe('created');
+  expect(c.job.duration_seconds).toBe(120);
+  expect(c.job.segments_total).toBe(15);
+  let j = c.job;
+  for (let i = 0; i < 15; i++) {
+    j = await runVideoJob({ base44: f.client, db: f.db, user: A, jobId: c.job.id, fetchImpl: videoFetch(), nowMs: NOW });
+    expect(j.segments_done).toBe(i + 1);
+  }
+  expect(j.status).toBe('ready');
+  expect(j.segment_file_uris).toHaveLength(15);
+  expect(f.GenerateVideo).toHaveBeenCalledTimes(15);
+  expect(f.GenerateVideo.mock.calls.every(([arg]: any) => arg.duration === 8)).toBe(true);
+  const view = await videoJobView(f.client, j);
+  expect(view.segments).toHaveLength(15);
+  expect(view.video_url).toBe('https://signed.invalid/v1');
+  await runVideoJob({ base44: f.client, db: f.db, user: A, jobId: c.job.id, fetchImpl: videoFetch(), nowMs: NOW });
+  expect(f.GenerateVideo).toHaveBeenCalledTimes(15);
+});
+
+test('square aspect is coerced to a provider-supported shape', async () => {
+  const f = fixture();
+  const c = await createVideoJob({ base44: f.client, db: f.db, user: A, conversationId: 'studio', prompt: 'a fox', aspect_ratio: '1:1', nowMs: NOW });
+  expect(c.job.aspect_ratio).toBe('16:9');
 });

@@ -3,6 +3,7 @@ import { base44 } from '@/api/base44Client';
 import PageHeader from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import VoiceSection from '@/components/settings/VoiceSection';
+import VideoSegmentsPlayer from '@/components/chat/VideoSegmentsPlayer';
 import { cn } from '@/lib/utils';
 import { Image as ImageIcon, Clapperboard, Mic, Upload, Loader2, Download } from 'lucide-react';
 
@@ -23,6 +24,17 @@ const ASPECTS = [
   { id: '16:9', label: 'Wide 16:9' },
   { id: '9:16', label: 'Vertical 9:16' },
   { id: '1:1', label: 'Square 1:1' },
+];
+// Video provider renders 16:9 / 9:16 only, max 8s per scene — longer videos
+// are built scene by scene up to 2 minutes and play as one film.
+const VIDEO_ASPECTS = ASPECTS.slice(0, 2);
+const VIDEO_DURATIONS = [
+  { id: 8, label: '8 sec' },
+  { id: 16, label: '16 sec' },
+  { id: 30, label: '30 sec' },
+  { id: 60, label: '1 min' },
+  { id: 90, label: '1.5 min' },
+  { id: 120, label: '2 min' },
 ];
 
 const chip = (active) => cn(
@@ -127,9 +139,11 @@ function ImageStudioTab() {
 function VideoStudioTab() {
   const [prompt, setPrompt] = useState('');
   const [aspect, setAspect] = useState('16:9');
+  const [duration, setDuration] = useState(30);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [jobs, setJobs] = useState([]);
+  const drivingRef = useRef(false);
 
   const load = useCallback(async () => {
     try {
@@ -144,14 +158,50 @@ function VideoStudioTab() {
     return () => clearInterval(t);
   }, [jobs, load]);
 
+  // Drive scene-by-scene rendering: each "run" call renders one scene
+  // (provider max 8s); keep going until the job is ready or failed.
+  useEffect(() => {
+    const active = jobs.find((j) => ['queued', 'running'].includes(j.status));
+    if (!active || drivingRef.current) return undefined;
+    drivingRef.current = true;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await base44.functions.invoke('videoJobs', { action: 'run', job_id: active.id });
+        const updated = res?.data?.job;
+        if (!cancelled && updated) {
+          setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
+          if (updated.status === 'running' && updated.segments_done === active.segments_done) {
+            await new Promise((r) => setTimeout(r, 12000));
+            if (!cancelled) load();
+          }
+        }
+      } catch (_) {
+        if (!cancelled) setTimeout(load, 8000);
+      } finally {
+        drivingRef.current = false;
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [jobs, load]);
+
+  const retry = async (jobId) => {
+    setJobs((prev) => prev.map((j) => (j.id === jobId ? { ...j, status: 'running', error: '' } : j)));
+    try {
+      const res = await base44.functions.invoke('videoJobs', { action: 'retry', job_id: jobId });
+      const updated = res?.data?.job;
+      if (updated) setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
+    } catch (_) { load(); }
+  };
+
   const create = async () => {
     if (!prompt.trim() || busy) return;
     setBusy(true); setError('');
     try {
-      const res = await base44.functions.invoke('videoJobs', { action: 'create', prompt: prompt.trim(), aspect_ratio: aspect });
+      const res = await base44.functions.invoke('videoJobs', { action: 'create', prompt: prompt.trim(), aspect_ratio: aspect, duration_seconds: duration });
       const d = res?.data || res || {};
       if (d.error) setError(d.error);
-      else { setPrompt(''); await load(); }
+      else { setPrompt(''); if (d.job) setJobs((prev) => [d.job, ...prev.filter((j) => j.id !== d.job.id)]); await load(); }
     } catch (e) { setError(e?.message || 'Video could not be started.'); }
     finally { setBusy(false); }
   };
@@ -162,29 +212,47 @@ function VideoStudioTab() {
         placeholder="Describe the video scene — subject, action, setting, mood. Example: A red sports car driving through a neon city at night, cinematic."
         className="w-full px-3 py-2 rounded-md border border-input bg-transparent text-sm resize-none" />
       <div className="flex flex-wrap gap-2" role="group" aria-label="Video shape">
-        {ASPECTS.map((a) => (
+        {VIDEO_ASPECTS.map((a) => (
           <button key={a.id} type="button" className={chip(aspect === a.id)} onClick={() => setAspect(a.id)}>{a.label}</button>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Video length">
+        {VIDEO_DURATIONS.map((d) => (
+          <button key={d.id} type="button" className={chip(duration === d.id)} onClick={() => setDuration(d.id)} aria-pressed={duration === d.id}>{d.label}</button>
         ))}
       </div>
       <Button onClick={create} disabled={busy || !prompt.trim()} className="w-full min-h-[44px]">
         {busy ? <><Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> Starting…</> : 'Create Video'}
       </Button>
-      <p className="text-[12px] text-muted-foreground">6-second clips, up to 3 a day on Ultra. Videos appear below when ready.</p>
+      <p className="text-[12px] text-muted-foreground">Free for everyone — videos up to 2 minutes. Longer videos are made scene by scene (about a minute per scene) and play as one film below. Keep this tab open while it renders.</p>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <div className="space-y-3">
         {jobs.map((j) => (
           <div key={j.id} className="rounded-xl border border-border p-3 space-y-2">
             <p className="text-sm">{j.prompt}</p>
-            <p className="text-[12px] text-muted-foreground capitalize">{j.status}{j.aspect_ratio ? ` · ${j.aspect_ratio}` : ''}</p>
-            {j.status === 'ready' && j.video_url && (
-              <>
-                <video src={j.video_url} controls playsInline className="w-full rounded-lg bg-black" aria-label={`Generated video: ${j.prompt}`} />
-                <a href={j.video_url} target="_blank" rel="noreferrer" download className="inline-flex items-center gap-1.5 text-xs hover:underline">
-                  <Download className="w-3.5 h-3.5" /> Download
-                </a>
-              </>
+            <p className="text-[12px] text-muted-foreground capitalize">
+              {j.status}{j.aspect_ratio ? ` · ${j.aspect_ratio}` : ''}{j.duration_seconds ? ` · ${j.duration_seconds}s` : ''}
+              {['queued', 'running'].includes(j.status) && j.segments_total > 1
+                ? ` · scene ${Math.min((j.segments_done || 0) + 1, j.segments_total)} of ${j.segments_total}` : ''}
+            </p>
+            {['queued', 'running'].includes(j.status) && (
+              <div className="h-1.5 rounded-full bg-muted overflow-hidden" role="progressbar"
+                aria-valuenow={j.segments_done || 0} aria-valuemin={0} aria-valuemax={j.segments_total || 1}>
+                <div className="h-full bg-primary transition-all"
+                  style={{ width: `${Math.round(((j.segments_done || 0) / (j.segments_total || 1)) * 100)}%` }} />
+              </div>
             )}
-            {j.status === 'failed' && <p className="text-sm text-destructive">{j.error || 'This video could not be created.'}</p>}
+            {j.status === 'ready' && (j.segments?.length || j.video_url) && (
+              <VideoSegmentsPlayer job={j} vertical={j.aspect_ratio === '9:16'} />
+            )}
+            {j.status === 'failed' && (
+              <div className="space-y-2">
+                <p className="text-sm text-destructive">{j.error || 'This video could not be created.'}</p>
+                {j.can_retry && (
+                  <Button variant="outline" size="sm" onClick={() => retry(j.id)}>Try Again{j.segments_done ? ` — continue from scene ${j.segments_done + 1}` : ''}</Button>
+                )}
+              </div>
+            )}
           </div>
         ))}
         {jobs.length === 0 && <p className="text-sm text-muted-foreground text-center py-6">No videos yet. Describe a scene above to create your first one.</p>}
