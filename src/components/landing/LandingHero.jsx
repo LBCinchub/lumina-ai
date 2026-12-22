@@ -1,5 +1,6 @@
 import React from 'react';
 import ChatPreview from './ChatPreview';
+import BrandLogo from '@/components/brand/BrandLogo';
 
 // Hero — headline, subheadline, both CTAs, and the product preview mock.
 // Soft pink/purple glows behind restrained dark content.
@@ -14,14 +15,15 @@ export default function LandingHero() {
 
       <div className="relative max-w-6xl mx-auto px-5 grid gap-12 lg:grid-cols-2 lg:items-center lg:gap-10">
         <div className="text-center lg:text-left">
+          <div className="mb-6 flex justify-center lg:justify-start"><BrandLogo size={96} /></div>
           <h1 className="text-4xl sm:text-5xl md:text-6xl font-semibold tracking-tight leading-[1.08]">
-            Build Your Own{' '}
+            Meet Your Digital Twin{' '}
             <span className="bg-gradient-to-r from-pink-400 to-purple-400 bg-clip-text text-transparent">
-              AI Agent.
+              Partner.
             </span>
           </h1>
           <p className="mt-6 text-base md:text-lg text-zinc-400 leading-relaxed max-w-xl mx-auto lg:mx-0">
-            Create A Private AI Agent With Its Own Personality, Knowledge, And Voice — Chat With It Anywhere, Even On Your Phone Through Telegram.
+            Your calm, organized digital twin partner — with the same warm human voice, able to do tasks for you — Chat With It Anywhere, Even On Your Phone Through Telegram.
           </p>
           <div className="mt-8 flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3">
             <button
