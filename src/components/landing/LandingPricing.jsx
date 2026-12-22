@@ -1,6 +1,13 @@
 import React from 'react';
 import { cn } from '@/lib/utils';
 
+
+// Limited-time promo: full access free for signed-in/email users until the
+// end of Jan 2, 2027 (America/Toronto); paid plans return after. Keep in
+// sync with PROMO_FREE_UNTIL in base44/shared/tiers.ts.
+const PROMO_FREE_UNTIL = '2027-01-03T04:59:59.999Z';
+const PROMO_ACTIVE = Date.now() <= Date.parse(PROMO_FREE_UNTIL);
+
 const PLANS = [
   {
     name: 'Free',
@@ -13,7 +20,8 @@ const PLANS = [
   },
   {
     name: 'LBC AI Superagent',
-    price: '$0',
+    price: '$40',
+    regularPrice: '$40',
     period: '',
     features: [
       'Up To 10 Agents',
@@ -27,7 +35,8 @@ const PLANS = [
   },
   {
     name: 'LBC AI Ultra',
-    price: '$0',
+    price: '$100',
+    regularPrice: '$100',
     period: '',
     features: [
       'Everything In Superagent',
@@ -49,10 +58,12 @@ export default function LandingPricing({ onChoosePlan }) {
     <section id="pricing" className="py-20 md:py-28 border-t border-white/5">
       <div className="max-w-6xl mx-auto px-5">
         <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-center">
-          Everything Is Free
+          {PROMO_ACTIVE ? 'Free Everything Until Jan 2, 2027' : 'Pricing'}
         </h2>
         <p className="mt-4 text-zinc-400 text-center max-w-xl mx-auto leading-relaxed">
-          Every Feature Is Free For Everyone. No Premium, No Upgrade, Ever.
+          {PROMO_ACTIVE
+            ? 'Sign In With Email And Enjoy Full Access Free Until Jan 2, 2027. Paid Plans Return After That — Superagent $40/Month, Ultra $100/Month.'
+            : 'Superagent $40/Month · Ultra $100/Month.'}
         </p>
 
         <div className="mt-12 grid gap-4 md:grid-cols-3 md:gap-6 items-stretch">
@@ -80,8 +91,10 @@ export default function LandingPricing({ onChoosePlan }) {
               )}
               <h3 className="font-medium text-zinc-200">{plan.name}</h3>
               <p className="mt-3">
-                <span className="text-3xl font-semibold">{plan.price}</span>
-                {plan.period && <span className="ml-1 text-sm text-zinc-500">{plan.period}</span>}
+                <span className="text-3xl font-semibold">{PROMO_ACTIVE ? '$0' : plan.price}</span>
+                {PROMO_ACTIVE
+                  ? <span className="ml-1 text-sm text-zinc-500">until Jan 2, 2027{plan.regularPrice ? ` · then ${plan.regularPrice}/mo` : ''}</span>
+                  : plan.period && <span className="ml-1 text-sm text-zinc-500">{plan.period}</span>}
               </p>
               <ul className="mt-5 flex-1 space-y-2.5">
                 {plan.features.map(f => (

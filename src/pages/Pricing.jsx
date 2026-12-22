@@ -13,6 +13,13 @@ import { cn } from '@/lib/utils';
 // Payment Activation Coming Soon dialog and collects an early-access email.
 // Payment success is never simulated.
 
+
+// Limited-time promo: full access free for signed-in/email users until the
+// end of Jan 2, 2027 (America/Toronto); paid plans return after. Keep in
+// sync with PROMO_FREE_UNTIL in base44/shared/tiers.ts.
+const PROMO_FREE_UNTIL = '2027-01-03T04:59:59.999Z';
+const PROMO_ACTIVE = Date.now() <= Date.parse(PROMO_FREE_UNTIL);
+
 const PLANS = [
   {
     id: 'free',
@@ -28,13 +35,14 @@ const PLANS = [
       'Personal Context',
     ],
     featured: false,
-    cta: 'Included Free',
+    cta: 'Your Current Plan',
   },
   {
     id: 'superagent',
     name: 'LBC AI Superagent',
-    price: '$0',
-    period: 'Forever',
+    price: '$40',
+    period: 'Per Month',
+    regularPrice: '$40',
     tagline: 'Your AI, On Your Phone',
     features: [
       'Everything In Free',
@@ -45,13 +53,14 @@ const PLANS = [
       'Knowledge + Projects Workspaces',
     ],
     featured: false,
-    cta: 'Included Free',
+    cta: 'Upgrade To Superagent',
   },
   {
     id: 'ultra',
     name: 'LBC AI Ultra',
-    price: '$0',
-    period: 'Forever',
+    price: '$100',
+    period: 'Per Month',
+    regularPrice: '$100',
     tagline: 'Full Access',
     features: [
       'Everything In Superagent',
@@ -60,7 +69,7 @@ const PLANS = [
       'Priority AI',
     ],
     featured: true,
-    cta: 'Included Free',
+    cta: 'Upgrade To Ultra',
   },
 ];
 
@@ -116,10 +125,12 @@ export default function Pricing() {
             LBC AI Pricing
           </div>
           <h1 className="font-serif text-4xl md:text-5xl tracking-tight leading-[1.05] mb-4">
-            Everything Is Free.
+            {PROMO_ACTIVE ? 'Free Everything Until Jan 2, 2027.' : 'LBC AI Pricing.'}
           </h1>
           <p className="text-[15px] text-muted-foreground max-w-xl mx-auto">
-            Every Feature Is Free For Everyone — Chat, Agents, Autopilot, Google/Gmail/Calendar Connect, Documents And More. No Premium, No Upgrade, Ever.
+            {PROMO_ACTIVE
+              ? 'Sign In With Email And Enjoy Full Access Free — Chat, Agents, Autopilot, Google/Gmail/Calendar Connect, Documents And More — Until Jan 2, 2027. Paid Plans Return After That.'
+              : 'Choose The Plan That Fits You — Superagent $40/Month, Ultra $100/Month.'}
           </p>
         </div>
 
@@ -147,8 +158,11 @@ export default function Pricing() {
                 <p className="text-[12.5px] text-muted-foreground">{plan.tagline}</p>
               </div>
               <div className="mb-6 flex items-baseline gap-2">
-                <span className="text-4xl font-medium tracking-tight">{plan.price}</span>
-                <span className="text-[12px] text-muted-foreground">{plan.period}</span>
+                <span className="text-4xl font-medium tracking-tight">{PROMO_ACTIVE ? '$0' : plan.price}</span>
+                <span className="text-[12px] text-muted-foreground">{PROMO_ACTIVE ? 'Until Jan 2, 2027' : plan.period}</span>
+                {PROMO_ACTIVE && plan.regularPrice && (
+                  <span className="text-[12px] text-muted-foreground line-through">{plan.regularPrice}/mo after</span>
+                )}
               </div>
               <ul className="space-y-2.5 mb-8 flex-1">
                 {plan.features.map((f, i) => (
@@ -158,9 +172,9 @@ export default function Pricing() {
                   </li>
                 ))}
               </ul>
-              {true ? (
+              {PROMO_ACTIVE || plan.id === 'free' ? (
                 <Button variant="outline" className="w-full rounded-full" disabled>
-                  {plan.cta}
+                  {PROMO_ACTIVE ? 'Included Free Until Jan 2, 2027' : plan.cta}
                 </Button>
               ) : (
                 <Button
@@ -222,7 +236,7 @@ export default function Pricing() {
         {/* Footer — Solana / $LBC */}
         <div className="text-center max-w-xl mx-auto px-4">
           <p className="text-[12px] text-muted-foreground leading-relaxed">
-            LBC AI Is Free For Everyone. No Payment, No Premium, No Upgrade.
+            {PROMO_ACTIVE ? 'Full Access Is Free For Signed-In Users Until Jan 2, 2027 — Paid Plans (Superagent $40/Month, Ultra $100/Month) Return After That.' : 'Superagent $40/Month · Ultra $100/Month.'}
           </p>
         </div>
       </div>
