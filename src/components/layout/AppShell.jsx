@@ -14,11 +14,11 @@ import { MOBILE_BAR } from './navConfig';
 
 // Owner Operations is listed only for role === 'admin'; the route stays
 // behind AdminGate and founder checks stay server-side.
-function Brand({ size = 28 }) {
+function Brand({ size = 44 }) {
   return (
     <Link to="/" className="flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <BrandLogo size={size} />
-      <span className="font-serif text-lg tracking-tight">LBC AI</span>
+      <span className="font-serif text-2xl tracking-tight">LBC AI</span>
     </Link>
   );
 }

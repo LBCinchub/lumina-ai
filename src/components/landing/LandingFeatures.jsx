@@ -4,33 +4,33 @@ import { Bot, MessageSquare, Smartphone, Image, Zap, LayoutGrid } from 'lucide-r
 const FEATURES = [
   {
     icon: Bot,
-    title: 'Build Your Own Agent',
-    description: 'Give It A Name, Personality, Voice, Instructions, And Knowledge. It Is Yours Alone, Private And Secure.',
+    title: 'Agents That Do Tasks',
+    description: 'Your digital twin partner does the work — plans the steps, uses its tools, and reports back. It Is Yours Alone, Private And Secure.',
   },
   {
     icon: MessageSquare,
-    title: 'Chat Anywhere',
-    description: 'Talk To Your Agent In The App, With Full Conversation Memory — It Remembers Your Whole Thread.',
+    title: 'Twin Chat',
+    description: 'Talk with your twin in the app, With Full Conversation Memory — It Remembers Your Whole Thread.',
   },
   {
     icon: Smartphone,
-    title: 'Phone Connect',
-    description: 'Message Your Agent On Telegram Right From Your Phone. WhatsApp Coming Soon.',
+    title: 'Same Warm Human Voice',
+    description: 'Feminine, American, mid-range, warm and smooth — the same sister voice everywhere you talk.',
   },
   {
     icon: Image,
-    title: 'Image Generation',
-    description: 'Ask Your Agent To Create Images Right Inside The Chat — Rendered As Real Pictures, Never Code.',
+    title: 'LBC Studio With Sound',
+    description: 'Create images and videos with rich, audible sound in LBC Studio — Rendered As Real Pictures, Never Code.',
   },
   {
     icon: Zap,
-    title: 'Autopilot',
-    description: 'Give Your Agent Recurring Tasks So It Works For You Around The Clock.',
+    title: 'Autopilot + Socials',
+    description: 'Recurring tasks around the clock, plus your connected social accounts in one place.',
   },
   {
     icon: LayoutGrid,
-    title: 'Five Workspaces',
-    description: 'Chat, Build, Knowledge, Projects, And Owner Operations — All In One Place.',
+    title: 'Calm & Organized',
+    description: 'Home and Create & Connect — everything in its place, nothing moving around on you.',
   },
 ];
 
