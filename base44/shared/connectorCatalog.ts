@@ -13,6 +13,13 @@
 import { GMAIL_CONNECTOR_ID } from './autopilotActions.ts';
 import { GITHUB_CONNECTOR_ID } from './security.ts';
 import { CALENDAR_CONNECTOR_ID } from './meetingContext.ts';
+import {
+  FACEBOOK_PAGES_CONNECTOR_ID,
+  INSTAGRAM_CONNECTOR_ID,
+  LINKEDIN_CONNECTOR_ID,
+  TIKTOK_CONNECTOR_ID,
+  DISCORD_CONNECTOR_ID,
+} from './socialConnectorIds.ts';
 
 export type ServiceMode = 'app_user' | 'needs_registration' | 'shared_only';
 
@@ -27,7 +34,7 @@ export type Service = {
   keywords: string[];
   mode: ServiceMode;
   connector_id?: string;
-  probe?: 'gmail' | 'github' | 'googlecalendar';
+  probe?: 'gmail' | 'github' | 'googlecalendar' | 'facebook_pages' | 'instagram' | 'linkedin' | 'tiktok' | 'discord';
 };
 
 export const SERVICES: Service[] = [
@@ -244,6 +251,90 @@ export const SERVICES: Service[] = [
     capabilities: ['Draft posts'],
     keywords: ['twitter', 'tweet', 'x post'],
     mode: 'shared_only',
+  },
+  // Social services Base44 supports as app user connectors: each person
+  // connects their own account once a workspace admin has registered the
+  // OAuth app and filled in the connector ID (socialConnectorIds.ts).
+  // Until then mode stays needs_registration and no connect button is shown.
+  {
+    id: 'facebook_pages',
+    name: 'Facebook Pages',
+    integration_type: 'facebook_pages',
+    category: 'Social',
+    summary: 'Connect the Facebook Pages you manage so LBC AI can help draft and publish posts.',
+    permissions: [
+      'See the Pages you manage and their basic insights',
+      'Publish a post only after you approve the exact text',
+    ],
+    capabilities: ['Draft Page posts', 'Publish with approval', 'Read Page insights'],
+    keywords: ['facebook', 'facebook page', 'meta page'],
+    mode: FACEBOOK_PAGES_CONNECTOR_ID ? 'app_user' : 'needs_registration',
+    connector_id: FACEBOOK_PAGES_CONNECTOR_ID || undefined,
+    probe: 'facebook_pages',
+  },
+  {
+    id: 'instagram',
+    name: 'Instagram',
+    integration_type: 'instagram',
+    category: 'Social',
+    summary: 'Connect your Instagram business account so LBC AI can help draft posts and read insights.',
+    permissions: [
+      'See your profile and post insights',
+      'Publish only after you approve the exact post',
+    ],
+    capabilities: ['Draft posts', 'Publish with approval', 'Read insights'],
+    keywords: ['instagram', 'insta', 'ig'],
+    mode: INSTAGRAM_CONNECTOR_ID ? 'app_user' : 'needs_registration',
+    connector_id: INSTAGRAM_CONNECTOR_ID || undefined,
+    probe: 'instagram',
+  },
+  {
+    id: 'linkedin',
+    name: 'LinkedIn',
+    integration_type: 'linkedin',
+    category: 'Social',
+    summary: 'Connect your LinkedIn account so LBC AI can help draft and publish posts as you.',
+    permissions: [
+      'See your basic profile',
+      'Post only after you approve the exact text',
+    ],
+    capabilities: ['Draft posts', 'Publish with approval'],
+    keywords: ['linkedin'],
+    mode: LINKEDIN_CONNECTOR_ID ? 'app_user' : 'needs_registration',
+    connector_id: LINKEDIN_CONNECTOR_ID || undefined,
+    probe: 'linkedin',
+  },
+  {
+    id: 'tiktok',
+    name: 'TikTok',
+    integration_type: 'tiktok',
+    category: 'Social',
+    summary: 'Connect your TikTok account so LBC AI can see your profile, stats and videos.',
+    permissions: [
+      'See your profile, stats and public videos',
+      'Upload or post only after you approve the exact video',
+    ],
+    capabilities: ['Read profile and stats', 'Review videos'],
+    keywords: ['tiktok', 'tik tok'],
+    mode: TIKTOK_CONNECTOR_ID ? 'app_user' : 'needs_registration',
+    connector_id: TIKTOK_CONNECTOR_ID || undefined,
+    probe: 'tiktok',
+  },
+  {
+    id: 'discord',
+    name: 'Discord',
+    integration_type: 'discord',
+    category: 'Social',
+    summary: 'Connect your Discord account so LBC AI can help with your servers and channels.',
+    permissions: [
+      'See your profile and the servers you are in',
+      'Send a message only after you approve the exact text',
+    ],
+    capabilities: ['Read servers', 'Draft messages'],
+    keywords: ['discord'],
+    mode: DISCORD_CONNECTOR_ID ? 'app_user' : 'needs_registration',
+    connector_id: DISCORD_CONNECTOR_ID || undefined,
+    probe: 'discord',
   },
   {
     id: 'square',
