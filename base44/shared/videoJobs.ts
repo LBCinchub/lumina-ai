@@ -126,7 +126,7 @@ export async function runVideoJob({ base44, db, user, jobId, fetchImpl = fetch, 
 
   try {
     const res = await base44.integrations.Core.GenerateVideo({
-      prompt: job.prompt, duration: VIDEO_SECONDS, aspect_ratio: job.aspect_ratio || '16:9', generate_audio: false,
+      prompt: `${job.prompt} Sound: rich, clear, audible audio matching the scene — natural ambient sound, sound effects, dialogue and music as the scene calls for, at a comfortable volume, never silent.`, duration: VIDEO_SECONDS, aspect_ratio: job.aspect_ratio || '16:9', generate_audio: true,
     });
     if (!res?.url) throw new Error('no_url');
     const file = await fetchImpl(res.url, { signal: AbortSignal.timeout(90000) });
