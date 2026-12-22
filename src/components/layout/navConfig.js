@@ -5,7 +5,7 @@ import { Bot, MessageSquare, Code2, Database, FolderKanban, Terminal as Terminal
 // the route itself stays wrapped in AdminGate and server-side checks.
 export const NAV_GROUPS = [
   {
-    label: 'Workspace',
+    label: 'Home',
     items: [
       { to: '/', label: 'Chat', icon: MessageSquare, end: true },
       { to: '/agents', label: 'My Agents', icon: Bot, end: true },
@@ -18,7 +18,7 @@ export const NAV_GROUPS = [
     ],
   },
   {
-    label: 'Tools',
+    label: 'Create & Connect',
     items: [
       { to: '/studio', label: 'LBC Studio', icon: Clapperboard },
       { to: '/calls', label: 'Calls', icon: PhoneCall },
