@@ -55,28 +55,39 @@ export function useSpeechOutput() {
 
     const doSpeak = () => {
       if (!current()) return;
-      // The owner's saved voice and speed, with a warm fallback when that
-      // voice is not installed on this device.
+      // Her voice: the owner's saved warm voice, pace and acting style
+      // (pitch included), so voice chat sounds like the same sister who
+      // greets them, not a flat robot. Interface unchanged.
       const plan = voicePlan(synth.getVoices());
-      const utter = new SpeechSynthesisUtterance(clean);
-      utter.rate = plan.rate;
-      utter.pitch = 1.0;
-      utter.volume = 1;
-      if (plan.voice) utter.voice = plan.voice;
-
-      utter.onstart = () => {
-        if (!current()) return;
-        spokenRef.current.markAt = Date.now();
-        setSpeaking(true);
-      };
-      // Voices that report each word keep her place exact; others are timed.
-      utter.onboundary = (e) => {
-        if (current()) Object.assign(spokenRef.current, { mark: e.charIndex, markAt: Date.now() });
-      };
-      utter.onend = done;
-      utter.onerror = done;
-
-      synth.speak(utter);
+      // Speak sentence by sentence with natural breaths between, the way a
+      // person talks, instead of one long robotic run.
+      const sentences = clean.match(/[^.!?…]+[.!?…]+["')\]]*|[^.!?…]+$/g) || [clean];
+      let offset = 0;
+      sentences.forEach((sentence, i) => {
+        const text = sentence.trim();
+        if (!text) return;
+        const start = clean.indexOf(text, offset);
+        offset = start + text.length;
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.rate = plan.rate;
+        utter.pitch = plan.pitch;
+        utter.volume = 1;
+        if (plan.voice) utter.voice = plan.voice;
+        utter.onstart = () => {
+          if (!current()) return;
+          spokenRef.current.mark = start;
+          spokenRef.current.markAt = Date.now();
+          setSpeaking(true);
+        };
+        utter.onboundary = (e) => {
+          if (current()) Object.assign(spokenRef.current, { mark: start + e.charIndex, markAt: Date.now() });
+        };
+        if (i === sentences.length - 1) {
+          utter.onend = done;
+          utter.onerror = done;
+        }
+        synth.speak(utter);
+      });
     };
 
     // Voices may load late, or never on some systems: wait up to a second,
