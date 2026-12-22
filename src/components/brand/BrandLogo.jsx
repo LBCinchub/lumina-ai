@@ -10,7 +10,7 @@ export const BRAND_LOGO_URL = '/brand/lbc-builder-teal.v1.512.png';
 export default function BrandLogo({ size = 28, className = '', alt = 'LBC AI', rounded = true }) {
   return (
     <span
-      className={`inline-flex items-center justify-center shrink-0 overflow-hidden bg-black ${rounded ? 'rounded-lg' : ''} ${className}`}
+      className={`brand-logo-live inline-flex items-center justify-center shrink-0 overflow-hidden bg-black ${rounded ? 'rounded-lg' : ''} ${className}`}
       style={{ width: size, height: size }}
     >
       <img
