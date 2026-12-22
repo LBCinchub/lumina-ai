@@ -69,7 +69,7 @@ const AuthenticatedApp = () => {
       // other path keeps the login redirect.
       if (window.location.pathname === '/') return <Landing />;
       if (window.location.pathname === '/privacy') return <PrivacyPolicy />;
-      if (window.location.pathname === '/login') return <Login />;
+      if (window.location.pathname === '/SignIn') return <Login />;
       navigateToLogin();
       return null;
     }
@@ -82,7 +82,7 @@ const AuthenticatedApp = () => {
         <Route path="/" element={<RootGate />} />
         <Route path="/oauth/consent" element={<OAuthConsent />} />
         <Route path="/privacy" element={<PrivacyPolicy />} />
-        <Route path="/login" element={<Login />} />
+        <Route path="/SignIn" element={<Login />} />
         <Route element={<AppShell />}>
           <Route path="/agents" element={<Agents />} />
           <Route path="/build" element={<Build />} />
