@@ -216,3 +216,15 @@
     @apply border-l-2 border-border pl-4 italic text-muted-foreground my-3;
   }
 }
+
+/* Calm, organized UI: things stay put — no looping motion except the living logo. */
+*, *::before, *::after { animation-iteration-count: 1 !important; }
+.brand-logo-live { animation: brand-logo-breathe 4.5s ease-in-out infinite !important; transform-origin: center; will-change: transform, filter; }
+@keyframes brand-logo-breathe {
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(20, 184, 166, 0)); }
+  50% { transform: scale(1.06); filter: drop-shadow(0 0 14px rgba(20, 184, 166, 0.45)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  .brand-logo-live { animation: none !important; }
+}
