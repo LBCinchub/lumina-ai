@@ -1,35 +1,36 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Play, Square } from 'lucide-react';
 import {
-  englishVoices, loadVoicePrefs, saveVoicePrefs, voicePlan, VOICE_PRESETS, presetVoice, RATE_MIN, RATE_MAX,
-} from '@/lib/voicePreferences';
+  VOICE_OPTIONS, englishVoices, loadVoicePrefs, saveVoicePrefs,
+  voicePlan, speakHumanly, RATE_MIN, RATE_MAX,
+} from '@/lib/humanVoice';
 
-const SAMPLE = "I'm LBC AI. I keep the context that matters and think it through with you, so the next step is always clear.";
-
-// Voice: which warm English voice speaks replies, and how quickly. The choice
-// is saved on this device; when the saved voice is not installed here, the
-// warmest available one is used and said so plainly.
+// Voice settings on the clean human voice: warm by default, women/men/
+// presenter options, saved on this device. Calm, one card, no moving parts.
 export default function VoiceSection() {
   const supported = typeof window !== 'undefined' && 'speechSynthesis' in window;
   const [prefs, setPrefs] = useState(loadVoicePrefs);
   const [voices, setVoices] = useState([]);
   const [playing, setPlaying] = useState(false);
-  const utterRef = useRef(null);
+  const cancelRef = useRef(null);
 
   useEffect(() => {
-    if (!supported) return;
+    if (!supported) return undefined;
     const synth = window.speechSynthesis;
     const read = () => setVoices(englishVoices(synth.getVoices()));
     read();
     synth.addEventListener?.('voiceschanged', read);
     return () => {
       synth.removeEventListener?.('voiceschanged', read);
+      cancelRef.current?.();
       synth.cancel();
     };
   }, [supported]);
 
   const plan = voicePlan(voices, prefs);
+
   const stopSample = () => {
+    cancelRef.current?.();
     window.speechSynthesis?.cancel();
     setPlaying(false);
   };
@@ -39,22 +40,17 @@ export default function VoiceSection() {
     if (playing) { stopSample(); return; }
     const synth = window.speechSynthesis;
     synth.cancel();
-    const utter = new SpeechSynthesisUtterance(plan.sample);
-    utter.rate = plan.rate;
-    utter.pitch = plan.pitch;
-    if (plan.voice) utter.voice = plan.voice;
-    utter.onend = () => setPlaying(false);
-    utter.onerror = () => setPlaying(false);
-    utterRef.current = utter;
     setPlaying(true);
-    synth.speak(utter);
+    cancelRef.current = speakHumanly(synth, plan.sample, plan, {
+      onDone: () => setPlaying(false),
+    });
   };
 
-  const changeVoice = (name) => setPrefs(saveVoicePrefs({ voiceName: name }));
-  const applyPreset = (preset) => {
-    const v = presetVoice(voices, preset);
-    setPrefs(saveVoicePrefs({ voiceName: v?.name || '', rate: preset.rate }));
+  const applyOption = (option) => {
+    stopSample();
+    setPrefs(saveVoicePrefs({ optionId: option.id, voiceName: '', rate: option.rate }));
   };
+  const changeVoice = (name) => setPrefs(saveVoicePrefs({ voiceName: name }));
   const changeRate = (rate) => setPrefs(saveVoicePrefs({ rate }));
 
   return (
@@ -62,25 +58,33 @@ export default function VoiceSection() {
       <div>
         <h2 id="voice-heading" className="text-sm font-medium">Voice</h2>
         <p className="text-[12px] text-muted-foreground mt-0.5">
-          The Warm, Confident English Voice That Reads Replies In Voice Chat.
+          Warm and human, with natural pauses. Pick women, men, or presenter — saved on this device.
         </p>
       </div>
 
       {!supported ? (
         <p className="rounded-xl border border-border bg-card px-4 py-3 text-[12.5px] text-muted-foreground leading-relaxed">
-          This browser cannot play LBC AI's voice. Replies are still written in the chat, and voice chat works in Chrome, Edge or Safari.
+          This browser cannot play LBC AI&apos;s voice. Replies are still written in the chat, and voice chat works in Chrome, Edge or Safari.
         </p>
       ) : (
         <div className="rounded-xl border border-border bg-card px-4 py-4 space-y-4">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Voice options">
+            {VOICE_OPTIONS.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => applyOption(option)}
+                aria-pressed={prefs.optionId === option.id}
+                className={`min-h-[40px] px-3 rounded-full border text-[12.5px] hover:bg-accent ${
+                  prefs.optionId === option.id ? 'border-primary bg-accent font-medium' : 'border-border'
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+
           <div>
-            <div className="flex flex-wrap gap-2 mb-3">
-              {VOICE_PRESETS.map((preset) => (
-                <button key={preset.id} type="button" onClick={() => applyPreset(preset)}
-                  className="min-h-[40px] px-3 rounded-full border border-border text-[12.5px] hover:bg-accent">
-                  {preset.label}
-                </button>
-              ))}
-            </div>
             <label htmlFor="voice-choice" className="block text-[12px] font-medium mb-1.5">Voice</label>
             <select
               id="voice-choice"

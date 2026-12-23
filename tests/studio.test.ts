@@ -1,11 +1,9 @@
 import { test, expect } from 'vitest';
-import { HUMAN_VOICE, voicePlan } from '../src/lib/voicePreferences.js';
+import { DEFAULT_OPTION, voicePlan } from '../src/lib/humanVoice.js';
 
-test('one human voice, no style options', () => {
-  expect(HUMAN_VOICE.sample).toMatch(/LBC/);
-  expect(HUMAN_VOICE.pitch).toBeGreaterThan(0.9);
-  expect(HUMAN_VOICE.rate).toBeGreaterThan(0.9);
+test('warm human voice is the default', () => {
+  expect(DEFAULT_OPTION.id).toBe('woman-warm');
   const plan = voicePlan([], {});
-  expect(plan.pitch).toBe(HUMAN_VOICE.pitch);
-  expect(plan.sample).toBe(HUMAN_VOICE.sample);
+  expect(plan.pitch).toBe(DEFAULT_OPTION.pitch);
+  expect(plan.sample).toMatch(/LBC/);
 });
