@@ -104,7 +104,7 @@ export default function Login() {
   };
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-zinc-950 text-white">
+    <main className="lbc-space-surface relative min-h-screen overflow-hidden bg-zinc-950 text-white">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
         <div className="absolute -top-40 -left-40 w-[480px] h-[480px] rounded-full bg-pink-600/20 blur-[120px]" />
         <div className="absolute -bottom-40 -right-40 w-[480px] h-[480px] rounded-full bg-purple-600/20 blur-[120px]" />
