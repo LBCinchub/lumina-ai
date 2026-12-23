@@ -1,0 +1,40 @@
+{
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "LBC Browser"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "js": [
+        "content.js"
+      ],
+      "matches": [
+        "https://lbchub.site/*",
+        "https://www.lbchub.site/*"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "description": "Lets the LBC AI agent on lbchub.site open, search, read and do approved tasks in your Chrome.",
+  "host_permissions": [
+    "https://lbchub.site/*",
+    "https://www.lbchub.site/*"
+  ],
+  "manifest_version": 3,
+  "name": "LBC Browser \u2014 Agent for lbchub.site",
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "permissions": [
+    "activeTab",
+    "tabs",
+    "scripting",
+    "storage"
+  ],
+  "version": "1.0.0"
+}
