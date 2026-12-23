@@ -18,3 +18,31 @@ export function parseVoiceCommand(text = '') {
     return { kind: 'browser', query: t.replace(/.*browser\s*/i, ''), url: toBrowserUrl(t), approval: needsApproval(t), path: '/browser?q=' + encodeURIComponent(t) };
   return { kind: 'chat', text: t };
 }
+
+// Chat browser intent: "open your browser", "open hajwheels.com",
+// "search the web for tire prices" open the embedded browser panel in
+// chat. The agent HAS a browser — it must never say it can't open one.
+export const DEFAULT_BROWSER_URL = 'https://lbchub.site';
+export function parseBrowserIntent(text = '') {
+  const t = String(text).trim().replace(/\s+/g, ' ');
+  if (!t) return null;
+  const clean = (s) => s.replace(/^(please\s+|can you\s+|could you\s+|i want you to\s+|i want u to\s+|u\s+)/i, '').replace(/^(open\s+)+(?=open\b)/i, '').trim();
+  const c = clean(t);
+  const urlIn = (s) => (s.match(/https?:\/\/\S+|[\w-]+(\.[\w-]+)+(\/\S*)?/) || [])[0]?.replace(/[.,!?)]$/, '');
+  // open [your/the/ur] browser [and go to X | X]
+  let m = c.match(/^(open|launch|start|show|use)\s+(your\s+|ur\s+|the\s+|a\s+)?browser\b\s*(.*)$/i)
+       || c.match(/^browser\b\s*(.*)$/i);
+  if (m) {
+    const rest = (m[m.length - 1] || '').replace(/^(and\s+)?(go to|open|search( for)?|to)\s+/i, '').trim();
+    const url = rest ? (urlIn(rest) ? toBrowserUrl(urlIn(rest)) : toBrowserUrl(rest)) : DEFAULT_BROWSER_URL;
+    return { kind: 'browser', url, query: rest || 'lbchub.site', approval: needsApproval(t) };
+  }
+  // open / go to / browse <url-or-domain>
+  m = c.match(/^(?:open|go to|visit|browse(?: to)?|load)\s+(.+)$/i);
+  if (m && urlIn(m[1])) return { kind: 'browser', url: toBrowserUrl(urlIn(m[1])), query: urlIn(m[1]), approval: needsApproval(t) };
+  // search the web / online / google for X ; look up X online
+  m = c.match(/^(search|google|look up|find)\s+(the\s+)?(web|internet|online|google)\s*(for\s+)?(.+)$/i)
+   || c.match(/^(search|google|look up)\s+(for\s+)?(.+?)\s+(online|on the web|on google)$/i);
+  if (m) { const q = m[m.length - 1].trim(); return { kind: 'browser', url: toBrowserUrl(q), query: q, approval: needsApproval(t) }; }
+  return null;
+}

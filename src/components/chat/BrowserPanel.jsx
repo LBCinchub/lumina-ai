@@ -1,0 +1,61 @@
+import React, { useState } from 'react';
+import { Globe, Search, ShieldCheck, ExternalLink, X } from 'lucide-react';
+import { toBrowserUrl, needsApproval } from '@/lib/webBrowser';
+
+// Embedded agent browser inside chat: preview, URL/search, status,
+// sources, approval gate before submit/login/purchase. Some sites block
+// preview — New tab is the fallback, never "I can't open a browser".
+export default function BrowserPanel({ initialUrl, onClose }) {
+  const [input, setInput] = useState(initialUrl || '');
+  const [url, setUrl] = useState(initialUrl || null);
+  const [status, setStatus] = useState('Loading preview…');
+  const [sources, setSources] = useState(initialUrl ? [initialUrl] : []);
+  const [approved, setApproved] = useState(false);
+  const risky = needsApproval(input);
+  const open = (value = input) => {
+    const next = toBrowserUrl(value);
+    if (!next) return;
+    if (needsApproval(value) && !approved) { setStatus('Approval needed first: this looks like submit / login / purchase. Tick approve, then open.'); return; }
+    setUrl(next); setInput(next); setStatus('Loading preview…');
+    setSources(s => [next, ...s.filter(x => x !== next)].slice(0, 8));
+  };
+  return (
+    <section aria-label="Agent web browser" className="shrink-0 border-t border-border/60 bg-background">
+      <div className="max-w-3xl mx-auto px-3 md:px-8 py-3 space-y-2">
+        <div className="flex items-center gap-2">
+          <Globe className="w-4 h-4 shrink-0" />
+          <span className="text-sm font-medium">Browser</span>
+          <span className="text-xs text-muted-foreground truncate" role="status">{status}{url ? ` · ${url}` : ''}</span>
+          <span className="flex-1" />
+          {url && <a className="text-xs underline inline-flex items-center gap-1" href={url} target="_blank" rel="noreferrer"><ExternalLink className="w-3 h-3" /> New tab</a>}
+          <button type="button" aria-label="Close browser" onClick={onClose} className="p-1"><X className="w-4 h-4" /></button>
+        </div>
+        <div className="flex gap-2">
+          <input className="flex-1 min-w-0 min-h-[44px] rounded-lg border border-border bg-transparent px-3 text-sm"
+            value={input} onChange={e => setInput(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && open()}
+            placeholder="Website or search — e.g. hajwheels.com" aria-label="Website or search" />
+          <button type="button" onClick={() => open()} className="min-h-[44px] px-4 rounded-lg bg-foreground text-background text-sm inline-flex items-center gap-1">
+            <Search className="w-4 h-4" /> Open
+          </button>
+        </div>
+        {risky && (
+          <label className="flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+            <input type="checkbox" checked={approved} onChange={e => setApproved(e.target.checked)} />
+            <ShieldCheck className="w-4 h-4" /> I approve this submit / login / purchase step.
+          </label>
+        )}
+        {url && (
+          <iframe key={url} title="Web page preview" src={url} sandbox="allow-scripts allow-same-origin allow-forms"
+            className="w-full h-[42vh] rounded-xl border border-border bg-white"
+            onLoad={() => setStatus('Preview loaded. If it looks blank, that site blocks previews — use New tab.')} />
+        )}
+        {sources.length > 0 && (
+          <div className="text-xs text-muted-foreground">Sources / opened: {sources.map(s => (
+            <a key={s} className="underline break-all mr-2" href={s} target="_blank" rel="noreferrer">{s}</a>))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
