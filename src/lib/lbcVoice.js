@@ -2,7 +2,7 @@ import { base44 } from '@/api/base44Client';
 
 // ONE clean voice plug for lbchub.site (Dec 22): warm human lady voice
 // via LBC API TTS (gpt-4o-mini-tts) through Base44 lbcVoice backend.
-// Old browser speechSynthesis plugs/presets removed — no competing path.
+// Old browser voice plugs/presets removed — no competing path.
 export const VOICE_GROUPS = [
   { label: 'Women / Feminine', voices: [
     { id: 'nova', label: 'Nova — Warm Lady' },
@@ -34,7 +34,7 @@ export function saveVoice(v) {
   const clean = ALL_VOICES.includes(v) ? v : DEFAULT_VOICE;
   try { window.localStorage.setItem(KEY, clean); } catch { /* private */ }
   // clear old competing prefs
-  try { window.localStorage.removeItem('lbc.humanVoice.v2'); } catch {}
+  try { window.localStorage.removeItem('lbc.oldVoicePrefs'); } catch {}
   return clean;
 }
 export const VOICE_SPEAKING_EVENT = 'lbc:voice-speaking';
