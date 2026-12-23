@@ -1,0 +1,10 @@
+import test from 'node:test'; import assert from 'node:assert';
+import { describeRun, partitionRuns, isArchived, DAY_MS } from '../src/lib/taskStatus.js';
+const now = Date.parse('2026-12-23T12:00:00Z');
+test('blocked explains why+next',()=>{const d=describeRun({status:'blocked',blocked_reason:'Gmail not connected',steps:[]},now);assert.equal(d.label,'Blocked');assert.match(d.why,/Gmail/);assert.match(d.next,/Retry|connect/i);});
+test('waiting approval / running',()=>{assert.equal(describeRun({status:'awaiting_approval'},now).label,'Waiting approval');assert.equal(describeRun({status:'running',steps:[{status:'running',title:'Research'}]},now).label,'Running');});
+test('approved+done hide from main, history keeps',()=>{const runs=[{id:1,status:'running'},{id:2,status:'completed',updated_date:new Date(now).toISOString()},{id:3,status:'running',approval:{used_at:new Date(now).toISOString()}}];const p=partitionRuns(runs,now);assert.deepEqual(p.main.map(r=>r.id),[1]);assert.deepEqual(p.history.map(r=>r.id),[2,3]);});
+test('auto-archive after 24h, not before',()=>{const old={status:'completed',updated_date:new Date(now-DAY_MS-1).toISOString()};const fresh={status:'completed',updated_date:new Date(now-3600e3).toISOString()};assert.equal(isArchived(old,now),true);assert.equal(isArchived(fresh,now),false);assert.equal(describeRun(old,now).label,'Archived');});
+import { toBrowserUrl, needsApproval, parseVoiceCommand } from '../src/lib/webBrowser.js';
+test('browser url/search + approval gate',()=>{assert.equal(toBrowserUrl('hajwheels.com'),'https://hajwheels.com');assert.match(toBrowserUrl('tire prices'),/google.com\/search/);assert.equal(needsApproval('buy this'),true);assert.equal(needsApproval('open news'),false);});
+test('voice build/browser commands',()=>{assert.equal(parseVoiceCommand('build me a website for my shop').kind,'build');assert.equal(parseVoiceCommand('open browser hajwheels.com').kind,'browser');});

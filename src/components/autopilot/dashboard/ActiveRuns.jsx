@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
 import { StatusPill } from './statusMeta';
 import { serverDate } from '@/lib/utils';
+import { describeRun } from '@/lib/taskStatus';
 
 export default function ActiveRuns({ runs }) {
   if (!runs.length) {
@@ -24,8 +25,8 @@ export default function ActiveRuns({ runs }) {
               <div className="h-full bg-primary" style={{ width: `${steps.length ? (done / steps.length) * 100 : 0}%` }} />
             </div>
             <div className="mt-2 flex justify-between text-xs text-muted-foreground gap-3">
-              <span className="line-clamp-1">
-                {r.blocked_reason || r.clarifying_question || (current ? `Next: ${current.title}` : `${done}/${steps.length} steps`)}
+              <span className="line-clamp-2">
+                {describeRun(r).label}: {describeRun(r).why || describeRun(r).happened} Next: {describeRun(r).next}
               </span>
               <span className="whitespace-nowrap">{formatDistanceToNow(serverDate(r.updated_date), { addSuffix: true })}</span>
             </div>

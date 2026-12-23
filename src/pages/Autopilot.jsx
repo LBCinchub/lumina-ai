@@ -9,6 +9,7 @@ import { invokeAutopilot, useAutopilotRuns } from '@/hooks/useAutopilot';
 import CapabilityMatrix from '@/components/autopilot/CapabilityMatrix';
 import ActionDraftForm from '@/components/autopilot/ActionDraftForm';
 import TaskRunCard from '@/components/autopilot/TaskRunCard';
+import { partitionRuns } from '@/lib/taskStatus';
 
 
 export default function Autopilot() {
@@ -18,9 +19,10 @@ export default function Autopilot() {
 
   const [capabilities, setCapabilities] = useState(null);
   const [destinations, setDestinations] = useState([]);
-  const { runs, loading, refresh } = useAutopilotRuns();
+  const { runs, loading, refresh } = useAutopilotRuns(50);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [showHistory, setShowHistory] = useState(false);
 
   useEffect(() => {
     invokeAutopilot({ action: 'capabilities' })
@@ -97,10 +99,20 @@ export default function Autopilot() {
       <section aria-labelledby="your-tasks" className="space-y-3">
         <h2 id="your-tasks" className="text-sm font-medium">Your Tasks</h2>
         {loading && <div className="text-sm text-muted-foreground">Loading…</div>}
-        {!loading && runs.length === 0 && <div className="rounded-xl border border-dashed border-border px-4 py-6 text-sm text-muted-foreground text-center">No Autopilot Tasks Yet.</div>}
-        {runs.map(run => (
+        {!loading && partitionRuns(runs).main.length === 0 && <div className="rounded-xl border border-dashed border-border px-4 py-6 text-sm text-muted-foreground text-center">No active tasks. Done and approved tasks move to History and auto-archive after 24 hours.</div>}
+        {partitionRuns(runs).main.map(run => (
           <TaskRunCard key={run.id} run={run} onAction={doAction} onAnswer={doAnswer} busy={busy} />
         ))}
+        {partitionRuns(runs).history.length > 0 && (
+          <>
+            <Button size="sm" variant="outline" onClick={() => setShowHistory(v => !v)} aria-expanded={showHistory}>
+              {showHistory ? 'Hide History' : `Show History (${partitionRuns(runs).history.length} done / approved)`}
+            </Button>
+            {showHistory && partitionRuns(runs).history.map(run => (
+              <TaskRunCard key={run.id} run={run} onAction={doAction} onAnswer={doAnswer} busy={busy} />
+            ))}
+          </>
+        )}
       </section>
 
       <DisclosureSection title="Capabilities" hint="What Autopilot Can Do On Your Plan, As Reported By The Server">

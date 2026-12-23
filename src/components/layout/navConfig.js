@@ -1,4 +1,4 @@
-import { Bot, MessageSquare, Database, FolderKanban, Terminal as TerminalIcon, Settings, SlidersHorizontal, Zap, LayoutTemplate, Sparkles, PhoneCall, Link2, Clapperboard } from 'lucide-react';
+import { Bot, MessageSquare, Database, FolderKanban, Terminal as TerminalIcon, Settings, SlidersHorizontal, Zap, LayoutTemplate, Sparkles, PhoneCall, Link2, Clapperboard, Globe, Hammer } from 'lucide-react';
 
 // Clean navigation (Mister T, Dec 22): 5 tabs only — Chat, Studio, Agents,
 // Tasks, More. One name each, no duplicates. Nothing is deleted: every old
@@ -8,7 +8,7 @@ import { Bot, MessageSquare, Database, FolderKanban, Terminal as TerminalIcon, S
 // wrapped in AdminGate and server-side checks.
 export const PRIMARY_NAV = [
   { to: '/', label: 'Chat', icon: MessageSquare, end: true },
-  { to: '/studio', label: 'Studio', icon: Clapperboard },
+  { to: '/studio', label: 'Studio', icon: Clapperboard, Globe, Hammer },
   { to: '/agents', label: 'Agents', icon: Bot, end: true },
   { to: '/autopilot', label: 'Tasks', icon: Zap, end: true },
 ];
@@ -18,6 +18,8 @@ export const NAV_GROUPS = [
   {
     label: 'More',
     items: [
+      { to: '/build', label: 'Build Your Website', icon: Hammer },
+      { to: '/browser', label: 'Web Browser', icon: Globe },
       { to: '/twin', label: 'My Twin', icon: Sparkles },
       { to: '/projects', label: 'Projects', icon: FolderKanban },
       { to: '/knowledge', label: 'Knowledge', icon: Database },

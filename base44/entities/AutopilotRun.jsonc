@@ -207,6 +207,11 @@
         }
       }
     },
+    "archived_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Soft-delete/archive time set by owner via autopilot archive action. Record is kept (history), hidden from main list."
+    },
     "final_summary": {
       "type": "string"
     },
