@@ -520,7 +520,6 @@ export default function Converse() {
           onContext={() => setContextOpen(true)}
           onDeepSearch={() => setDeepSearchOpen(true)}
           onDraft={() => setDocOpen(true)}
-          onImage={() => setImageOpen(true)}
           onExport={handleExportClick}
           onVoice={toggleVoiceMode}
           onToTasks={() => !isSending && handleSubmit('Turn this conversation into tasks')}
