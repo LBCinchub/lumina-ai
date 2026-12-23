@@ -14,6 +14,7 @@ export default function DevicesSection() {
   const [error, setError] = useState(null);
   const [revokingId, setRevokingId] = useState(null); // device row being revoked
   const [pendingRevoke, setPendingRevoke] = useState(null); // device awaiting Face ID confirmation
+  const [showAll, setShowAll] = useState(false); // long device lists start collapsed
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -63,7 +64,7 @@ export default function DevicesSection() {
       <div className="px-4 md:px-5 py-4 border-b border-border flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <MonitorSmartphone className="w-4 h-4 text-pink-400" strokeWidth={1.75} />
-          <h2 className="text-sm font-medium">Devices</h2>
+          <h2 className="text-sm font-medium">Trusted Devices{devices.length > 0 ? ` (${devices.length})` : ''}</h2>
         </div>
         <button
           onClick={load}
@@ -88,7 +89,7 @@ export default function DevicesSection() {
             No Devices Enrolled Yet — Your Browser Enrolls Automatically When You Sign In.
           </div>
         ) : (
-          devices.map(d => (
+          (showAll ? devices : devices.slice(0, 5)).map(d => (
             <div key={d.id} className="px-4 md:px-5 py-3.5 flex items-center justify-between gap-3 flex-wrap">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
@@ -121,6 +122,12 @@ export default function DevicesSection() {
               )}
             </div>
           ))
+        )}
+        {!loading && devices.length > 5 && (
+          <button onClick={() => setShowAll(v => !v)} aria-expanded={showAll}
+            className="w-full px-4 md:px-5 py-3 text-[12px] font-medium text-primary hover:bg-accent/40 transition-colors">
+            {showAll ? 'Show fewer devices' : `Show all ${devices.length} devices`}
+          </button>
         )}
       </div>
 
