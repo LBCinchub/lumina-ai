@@ -12,10 +12,10 @@ export default function PrivacyPolicy() {
       <header className="border-b border-border">
         <div className="max-w-3xl mx-auto px-5 h-16 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-2.5 text-sm font-medium">
-            <BrandLogo size={28} /> LBC AI
+            <BrandLogo size={40} /> LBC Ultra AI
           </Link>
           <Link to="/" className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Back To LBC AI
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Back To LBC Ultra AI
           </Link>
         </div>
       </header>

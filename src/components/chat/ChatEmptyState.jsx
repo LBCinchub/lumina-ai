@@ -11,9 +11,9 @@ const chip = 'inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl border
 export default function ChatEmptyState({ opener, hasContext, onDeepSearch, onImage, onPrompt, onHandsFree }) {
   return (
     <div className="h-full flex flex-col items-center justify-center px-5 py-10 motion-safe:animate-fade-up">
-      <BrandLogo size={40} alt="LBC AI" className="mb-5" />
+      <BrandLogo size={64} alt="LBC Ultra AI" className="mb-5" />
       <h1 className="font-serif text-2xl md:text-3xl tracking-tight text-center mb-2 max-w-lg">{opener}</h1>
-      <p className="text-sm text-muted-foreground text-center max-w-sm">Converse, Build, And Grow With LBC AI.</p>
+      <p className="text-sm text-muted-foreground text-center max-w-sm">Converse, Build, And Grow With LBC Ultra AI.</p>
       <WelcomeMoment />
       {onPrompt && (
         <div className="w-full max-w-xl mt-7">

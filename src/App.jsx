@@ -35,7 +35,7 @@ const Studio = lazy(() => import('@/pages/Studio'));
 
 const Loading = () => (
   <div className="fixed inset-0 flex flex-col items-center justify-center gap-4">
-    <BrandLogo size={48} />
+    <BrandLogo size={80} />
     <div className="w-8 h-8 border-4 border-slate-200 border-t-slate-800 rounded-full animate-spin"></div>
   </div>
 );

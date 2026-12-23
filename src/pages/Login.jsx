@@ -111,9 +111,9 @@ export default function Login() {
       </div>
 
       <div className="relative mx-auto flex min-h-screen max-w-md flex-col justify-center px-5 py-16">
-        <a href="/" className="mb-8 flex items-center gap-2.5 self-center" aria-label="LBC AI Ultra — Home">
-          <BrandLogo size={72} />
-          <span className="font-semibold tracking-wide">LBC AI ULTRA</span>
+        <a href="/" className="mb-8 flex items-center gap-2.5 self-center" aria-label="LBC Ultra AI — Home">
+          <BrandLogo size={96} />
+          <span className="font-semibold tracking-wide text-xl whitespace-nowrap">LBC ULTRA AI</span>
         </a>
 
         <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-6 sm:p-8 backdrop-blur">
