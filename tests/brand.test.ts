@@ -38,3 +38,12 @@ test('new-year living logo theme is reusable across the ecosystem', () => {
   expect(css).toContain('@keyframes brand-logo-firework');
   expect(css).toContain('@keyframes brand-logo-twinkle');
 });
+
+test('logo circle waves expand and fade continuously, stronger while speaking', () => {
+  const logo = read('src/components/brand/BrandLogo.jsx');
+  const css = read('src/index.css');
+  expect(logo).toContain('brand-logo-waves');
+  expect(css).toContain('@keyframes brand-logo-wave');
+  expect(css).toContain('.brand-logo-waves i');
+  expect(css).toContain('.brand-logo-speaking .brand-logo-waves i');
+});

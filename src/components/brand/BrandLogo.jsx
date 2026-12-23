@@ -8,9 +8,11 @@ import { VOICE_SPEAKING_EVENT } from '@/lib/humanVoice';
 // size. Never used for user avatars, agent avatars, or other products' logos.
 //
 // Living logo: prominent sizes gently float/drift with a slow shimmer and
-// breathing glow, and pulse with expanding rings while the twin voice is
-// speaking (signalled from humanVoice.speakHumanly). Small icons stay calm
-// with only the gentle breathe. prefers-reduced-motion turns it all off.
+// breathing glow, circle-wave rings keep expanding outward and fading
+// continuously (sonar/ripple, back and back again), and the waves grow
+// stronger/faster while the twin voice is speaking (signalled from
+// humanVoice.speakHumanly). Small icons stay calm with only the gentle
+// breathe. prefers-reduced-motion turns it all off.
 //
 // Reusable across the LBC ecosystem (Mister T wants this treatment for all
 // ecosystem logos after seeing this one): copy this component + the
@@ -50,6 +52,11 @@ export default function BrandLogo({ size = 40, className = '', alt = 'LBC Ultra 
         />
         {living && <span className="brand-logo-shimmer" aria-hidden="true" />}
       </span>
+      {living && (
+        <span className="brand-logo-waves" aria-hidden="true">
+          <i /><i /><i />
+        </span>
+      )}
       {living && theme === 'new-year' && (
         <span className="brand-logo-sparkles" aria-hidden="true">
           <i /><i /><i /><i /><i />

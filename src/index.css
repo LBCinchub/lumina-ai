@@ -265,6 +265,28 @@
   0% { transform: scale(1); opacity: 0.8; }
   100% { transform: scale(1.55); opacity: 0; }
 }
+/* Circle waves (Mister T): rings keep going out, back and back again —
+   expanding and fading continuously like sonar/ripple, calm and elegant.
+   Always on for living logos; stronger and faster while speaking.
+   Reusable: theme colours come from --logo-glow/--logo-spark variables. */
+.brand-logo-waves { position: absolute; inset: 0; pointer-events: none; }
+.brand-logo-waves i {
+  position: absolute; inset: 0; border-radius: 9999px;
+  border: 1.5px solid rgba(45, 212, 191, 0.45);
+  opacity: 0; animation: brand-logo-wave 3.6s ease-out infinite !important;
+}
+.brand-logo-waves i:nth-child(2) { animation-delay: 1.2s !important; border-color: rgba(246, 211, 101, 0.5); }
+.brand-logo-waves i:nth-child(3) { animation-delay: 2.4s !important; }
+@keyframes brand-logo-wave {
+  0% { transform: scale(0.92); opacity: 0; }
+  18% { opacity: 0.55; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+.brand-logo-speaking .brand-logo-waves i {
+  border-width: 2.5px; animation-duration: 1.5s !important;
+}
+.brand-logo-speaking .brand-logo-waves i:nth-child(2) { animation-delay: 0.5s !important; }
+.brand-logo-speaking .brand-logo-waves i:nth-child(3) { animation-delay: 1s !important; }
 
 /* New Year theme (reusable: one class per theme, colours via variables).
    Elegant gold/teal sparkle + soft firework glow — tasteful, calm. */
@@ -307,7 +329,7 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
   .brand-logo-live, .brand-logo-living, .brand-logo-speaking, .brand-logo-sparkles i, .brand-logo-theme-new-year.brand-logo-living::before,
-  .brand-logo-living .brand-logo-img, .brand-logo-shimmer,
+  .brand-logo-living .brand-logo-img, .brand-logo-shimmer, .brand-logo-waves i,
   .brand-logo-speaking::before, .brand-logo-speaking::after { animation: none !important; }
-  .brand-logo-speaking::before, .brand-logo-speaking::after { display: none; }
+  .brand-logo-speaking::before, .brand-logo-speaking::after, .brand-logo-waves { display: none; }
 }
