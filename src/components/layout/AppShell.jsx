@@ -14,11 +14,11 @@ import { MOBILE_BAR } from './navConfig';
 
 // Owner Operations is listed only for role === 'admin'; the route stays
 // behind AdminGate and founder checks stay server-side.
-function Brand({ size = 44 }) {
+function Brand({ size = 52 }) {
   return (
     <Link to="/" className="flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <BrandLogo size={size} />
-      <span className="font-serif text-2xl tracking-tight">LBC AI</span>
+      <span className="font-serif text-lg sm:text-2xl tracking-tight whitespace-nowrap">LBC Ultra AI</span>
     </Link>
   );
 }
@@ -54,7 +54,7 @@ export default function AppShell({ children }) {
           >
             <Menu className="w-5 h-5" />
           </button>
-          <Brand size={24} />
+          <Brand size={36} />
           <NotificationCenter />
         </div>
       </header>
@@ -62,7 +62,7 @@ export default function AppShell({ children }) {
       <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
         <SheetContent side="left" className="w-[86vw] max-w-[320px] p-0 bg-sidebar flex flex-col">
           <SheetTitle className="sr-only">Navigation</SheetTitle>
-          <SheetDescription className="sr-only">LBC AI Workspaces And Tools</SheetDescription>
+          <SheetDescription className="sr-only">LBC Ultra AI Workspaces And Tools</SheetDescription>
           <div className="px-5 h-16 flex items-center"><Brand /></div>
           <NavSections isAdmin={isAdmin} onNavigate={() => setDrawerOpen(false)} />
           <AccountFooter user={user} showNotifications={false} />

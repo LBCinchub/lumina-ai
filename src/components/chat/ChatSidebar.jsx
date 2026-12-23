@@ -51,9 +51,9 @@ export default function ChatSidebar({ conversations = [], activeId, onSelect, on
   return (
     <aside className="hidden xl:flex w-[280px] shrink-0 min-h-0 flex-col border-r border-border/60 bg-sidebar">
       <div className="px-4 pt-5 pb-3 flex items-center gap-2.5">
-        <BrandLogo size={30} alt="LBC AI" />
+        <BrandLogo size={40} alt="LBC Ultra AI" />
         <div className="min-w-0">
-          <p className="text-[13px] font-medium tracking-tight leading-none">LBC AI Ultra</p>
+          <p className="text-[13px] font-medium tracking-tight leading-none">LBC Ultra AI</p>
           <p className="text-[10.5px] uppercase tracking-[0.14em] text-muted-foreground/70 mt-1">Your companion</p>
         </div>
       </div>

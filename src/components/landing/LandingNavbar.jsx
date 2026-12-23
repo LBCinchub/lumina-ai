@@ -1,15 +1,15 @@
 import React from 'react';
 import BrandLogo from '@/components/brand/BrandLogo';
 
-// Landing navbar — LBC AI Ultra wordmark, anchor links, and the primary
+// Landing navbar — LBC Ultra AI wordmark, anchor links, and the primary
 // signup CTA. Fixed with a translucent dark backdrop.
 export default function LandingNavbar() {
   return (
     <header className="fixed top-0 inset-x-0 z-40 border-b border-white/5 bg-zinc-950/80 backdrop-blur-xl">
-      <nav className="max-w-6xl mx-auto flex items-center justify-between px-5 h-16" aria-label="Main">
-        <a href="#top" className="flex items-center gap-2.5" aria-label="LBC AI Ultra — Home">
-          <BrandLogo size={48} />
-          <span className="font-semibold tracking-wide text-sm md:text-base">LBC AI ULTRA</span>
+      <nav className="max-w-6xl mx-auto flex items-center justify-between px-5 h-20" aria-label="Main">
+        <a href="#top" className="flex items-center gap-2.5" aria-label="LBC Ultra AI — Home">
+          <BrandLogo size={56} />
+          <span className="font-semibold tracking-wide text-base md:text-lg whitespace-nowrap">LBC ULTRA AI</span>
         </a>
         <div className="flex items-center gap-1 md:gap-6">
           <a href="#features" className="hidden sm:inline-block px-2 py-2 text-sm text-zinc-400 hover:text-white transition-colors">

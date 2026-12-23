@@ -15,7 +15,7 @@ export default function LandingHero() {
 
       <div className="relative max-w-6xl mx-auto px-5 grid gap-12 lg:grid-cols-2 lg:items-center lg:gap-10">
         <div className="text-center lg:text-left">
-          <div className="mb-6 flex justify-center lg:justify-start"><BrandLogo size={96} /></div>
+          <div className="mb-6 flex flex-col items-center lg:items-start gap-3"><BrandLogo size={128} /><span className="text-2xl font-semibold tracking-wide">LBC Ultra AI</span></div>
           <h1 className="text-4xl sm:text-5xl md:text-6xl font-semibold tracking-tight leading-[1.08]">
             Meet Your Digital Twin{' '}
             <span className="bg-gradient-to-r from-pink-400 to-purple-400 bg-clip-text text-transparent">

@@ -17,10 +17,10 @@ export default function LandingFooter() {
     <footer className="border-t border-white/5 py-12">
       <div className="max-w-6xl mx-auto px-5 text-center space-y-6">
         <div className="flex justify-center">
-          <BrandLogo size={40} />
+          <BrandLogo size={56} />
         </div>
         <p className="text-sm text-zinc-300">
-          LBC AI Ultra — Part Of The LBC Ecosystem.
+          LBC Ultra AI — Part Of The LBC Ecosystem.
         </p>
         <nav className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2" aria-label="LBC Ecosystem">
           {ECOSYSTEM_LINKS.map(link => (
@@ -36,7 +36,7 @@ export default function LandingFooter() {
           ))}
         </nav>
         <p className="text-xs text-zinc-500">
-          Powered By LBC AI — The $LBC Token Lives On Solana.
+          Powered By LBC Ultra AI — The $LBC Token Lives On Solana.
         </p>
         <p className="text-[11px] text-zinc-600">
           Copyright 2026 LBC Network Inc. ·{' '}
