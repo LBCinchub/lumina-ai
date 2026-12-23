@@ -61,6 +61,7 @@ export default function ConnectedServices() {
           <p className="mt-2 max-w-2xl text-[13.5px] leading-relaxed text-muted-foreground">
             Connect an account so LBC AI can work with it on your behalf. Each service shows exactly what it would be
             allowed to do before you connect, and anything that sends or writes still waits for your approval.
+            This is the one directory for connection status — Settings links here instead of showing a second status.
           </p>
         </header>
 
@@ -100,7 +101,7 @@ export default function ConnectedServices() {
                 )}
               >
                 {item.label}
-                <span className="text-[10.5px] tabular-nums opacity-70">{counts[item.id]}</span>
+                <span className="text-[10.5px] tabular-nums opacity-70">{loading || (error && services.length === 0) ? '—' : counts[item.id]}</span>
               </button>
             ))}
             <button
@@ -136,7 +137,7 @@ export default function ConnectedServices() {
           </div>
         ) : visible.length === 0 ? (
           <div className="rounded-2xl border border-border bg-card px-6 py-12 text-center">
-            <p className="text-[13.5px] text-muted-foreground">No service matches that search.</p>
+            <p className="text-[13.5px] text-muted-foreground">{error ? 'Connection status is unavailable right now — this does not mean your accounts are disconnected.' : 'No service matches that search.'}</p>
             <button
               type="button"
               onClick={() => {
