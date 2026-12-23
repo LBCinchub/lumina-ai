@@ -23,6 +23,9 @@ const WARM_VOICES = [
   /Google UK English Female/i,
   /Karen/i,
   /Moira/i,
+  /en[-_]us[-_]x[-_].*female/i,
+  /female/i,
+  /en[-_]us/i,
 ];
 
 export function isEnglish(voice) {
@@ -78,7 +81,9 @@ export function saveVoicePrefs(patch) {
 export function pickVoice(voices, preferredName = '') {
   const list = (Array.isArray(voices) ? voices : []).filter((v) => v && v.name);
   if (!list.length) return null;
-  if (preferredName) {
+  // A saved voice only wins if it is one of the warm human voices. An old
+  // saved pick (often a weird robotic device voice) must not override her.
+  if (preferredName && WARM_VOICES.some((pattern) => pattern.test(preferredName))) {
     const exact = list.find((v) => v.name === preferredName);
     if (exact) return exact;
   }
@@ -86,7 +91,7 @@ export function pickVoice(voices, preferredName = '') {
     const match = list.find((v) => isEnglish(v) && pattern.test(v.name));
     if (match) return match;
   }
-  return list.find(isEnglish) || list[0] || null;
+  return list.find((v) => /^en[-_]US/i.test(v.lang || '')) || list.find(isEnglish) || list[0] || null;
 }
 
 // What will actually be spoken, and whether the saved choice had to give way.
