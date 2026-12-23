@@ -1,5 +1,5 @@
 import React from 'react';
-import { History, Plus, SlidersHorizontal, Search, FileText, ImageIcon, Download, AudioLines, ListChecks, Puzzle, Mail } from 'lucide-react';
+import { History, Plus, SlidersHorizontal, Search, FileText, Download, AudioLines, ListChecks, Puzzle, Mail } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import ChatHeaderMore from './ChatHeaderMore';
 
@@ -21,16 +21,17 @@ function Btn({ icon: Icon, label, onClick, showLabel = true, active }) {
   );
 }
 
-export default function ChatHeader({ title, hasThread, voiceMode, onHistory, onNew, onContext, onDeepSearch, onDraft, onImage, onExport, onVoice, onToTasks, onPlugins, onEmail }) {
+// Chat tools only: actions on this chat. Studio/Agents/Tasks/Knowledge live
+// once in the 5-tab nav + More — not duplicated here (phase 2 clean).
+export default function ChatHeader({ title, hasThread, voiceMode, onHistory, onNew, onContext, onDeepSearch, onDraft, onExport, onVoice, onToTasks, onPlugins, onEmail }) {
   const tools = [
     { icon: Search, label: 'Deep Search', onClick: onDeepSearch },
-    hasThread && { icon: ListChecks, label: 'To Tasks', onClick: onToTasks },
+    hasThread && { icon: ListChecks, label: 'Make Tasks', onClick: onToTasks },
     hasThread && { icon: FileText, label: 'Draft', onClick: onDraft },
-    { icon: ImageIcon, label: 'Image', onClick: onImage },
-    hasThread && { icon: Download, label: 'Export', onClick: onExport },
+    hasThread && { icon: Download, label: 'Export Chat', onClick: onExport },
     onPlugins && { icon: Puzzle, label: 'Plugins', onClick: onPlugins },
     { icon: Mail, label: 'Email', onClick: onEmail },
-    { icon: SlidersHorizontal, label: 'Context', onClick: onContext },
+    { icon: SlidersHorizontal, label: 'Memory', onClick: onContext },
   ].filter(Boolean);
   return (
     <div className="absolute top-0 inset-x-0 z-10 bg-background/90 border-b border-border/70">
