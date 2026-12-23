@@ -36,9 +36,10 @@ export default function Dashboard() {
           <div>
             <div className="flex items-center gap-2 mb-1">
               <LayoutGrid className="w-4 h-4 text-emerald-500" />
-              <span className="text-emerald-500/60 font-mono text-[10px] tracking-widest uppercase">Ecosystem_Command</span>
+              <span className="text-emerald-500/60 font-mono text-[10px] tracking-widest uppercase">Projects</span>
             </div>
-            <h1 className="text-3xl font-black tracking-tight">LBC Operations</h1>
+            <h1 className="text-3xl font-black tracking-tight">Projects</h1>
+            <p className="text-xs text-emerald-100/50 mt-1">Your projects and ecosystem operations, in one place.</p>
           </div>
 
           <div className="flex gap-4">
