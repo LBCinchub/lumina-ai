@@ -5,6 +5,7 @@ import DeviceVerification from '@/components/device/DeviceVerification';
 import { cn } from '@/lib/utils';
 import { base44 } from '@/api/base44Client';
 import BrandLogo from '@/components/brand/BrandLogo';
+import { readAvatarUrl, subscribeAvatarUrl } from '@/lib/avatarStorage';
 import NotificationCenter from '@/components/notifications/NotificationCenter';
 import { useSessionAutopilotDriver } from '@/hooks/useSessionAutopilotDriver';
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from '@/components/ui/sheet';
@@ -15,9 +16,35 @@ import { MOBILE_BAR } from './navConfig';
 // Owner Operations is listed only for role === 'admin'; the route stays
 // behind AdminGate and founder checks stay server-side.
 function Brand({ size = 52 }) {
+  // User's chosen avatar (Studio -> Avatar -> Use as My Avatar) shows
+  // top-middle on every layout, like LBC AI; BrandLogo until one is set.
+  const [avatarUrl, setAvatarUrlState] = useState(() => readAvatarUrl());
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
+  React.useEffect(() => {
+    setAvatarUrlState(readAvatarUrl());
+    return subscribeAvatarUrl((url) => {
+      setAvatarUrlState(url);
+      setAvatarFailed(false);
+    });
+  }, []);
+
+  const showAvatar = Boolean(avatarUrl) && !avatarFailed;
   return (
-    <Link to="/" className="flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <BrandLogo size={size} />
+    <Link to="/" aria-label="LBC Ultra AI home" className="flex items-center gap-2.5 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      {showAvatar ? (
+        <img
+          src={avatarUrl}
+          alt="My avatar"
+          width={size}
+          height={size}
+          onError={() => setAvatarFailed(true)}
+          className="rounded-full object-cover shrink-0 ring-2 ring-cyan-300/80 shadow-[0_0_14px_rgba(34,211,238,0.65)]"
+          style={{ width: size, height: size }}
+        />
+      ) : (
+        <BrandLogo size={size} />
+      )}
       <span className="font-serif text-lg sm:text-2xl tracking-tight whitespace-nowrap">LBC Ultra AI</span>
     </Link>
   );
