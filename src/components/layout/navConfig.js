@@ -1,30 +1,31 @@
-import { Bot, MessageSquare, Code2, Database, FolderKanban, Terminal as TerminalIcon, Settings, SlidersHorizontal, Zap, LayoutDashboard, LayoutTemplate, Sparkles, PhoneCall, Link2, Clapperboard } from 'lucide-react';
+import { Bot, MessageSquare, Database, FolderKanban, Terminal as TerminalIcon, Settings, SlidersHorizontal, Zap, LayoutTemplate, Sparkles, PhoneCall, Link2, Clapperboard } from 'lucide-react';
 
-// Presentation-only grouping of the existing routes. No routes are added or
-// removed here. Operations is appended by the shell only for role === 'admin';
-// the route itself stays wrapped in AdminGate and server-side checks.
+// Clean navigation (Mister T, Dec 22): 5 tabs only — Chat, Studio, Agents,
+// Tasks, More. One name each, no duplicates. Nothing is deleted: every old
+// route still works by direct link. Build (/build) is reached from Agents,
+// Autopilot Dashboard (/autopilot/dashboard) from Tasks. Operations is
+// appended by the shell only for role === 'admin'; the route itself stays
+// wrapped in AdminGate and server-side checks.
+export const PRIMARY_NAV = [
+  { to: '/', label: 'Chat', icon: MessageSquare, end: true },
+  { to: '/studio', label: 'Studio', icon: Clapperboard },
+  { to: '/agents', label: 'Agents', icon: Bot, end: true },
+  { to: '/autopilot', label: 'Tasks', icon: Zap, end: true },
+];
+
+// Everything else lives once, grouped, under More (drawer / sidebar).
 export const NAV_GROUPS = [
+  { label: 'Main', items: PRIMARY_NAV },
   {
-    label: 'Home',
+    label: 'More',
     items: [
-      { to: '/', label: 'Chat', icon: MessageSquare, end: true },
-      { to: '/agents', label: 'My Agents', icon: Bot, end: true },
-      { to: '/build', label: 'Build', icon: Code2 },
-      { to: '/knowledge', label: 'Knowledge', icon: Database },
       { to: '/twin', label: 'My Twin', icon: Sparkles },
       { to: '/projects', label: 'Projects', icon: FolderKanban },
-      { to: '/autopilot', label: 'Autopilot', icon: Zap, end: true },
-      { to: '/autopilot/dashboard', label: 'Autopilot Dashboard', icon: LayoutDashboard },
-    ],
-  },
-  {
-    label: 'Create & Connect',
-    items: [
-      { to: '/studio', label: 'LBC Studio', icon: Clapperboard },
+      { to: '/knowledge', label: 'Knowledge', icon: Database },
       { to: '/calls', label: 'Calls', icon: PhoneCall },
       { to: '/services', label: 'Connected services', icon: Link2 },
-      { to: '/terminal', label: 'Terminal', icon: TerminalIcon },
       { to: '/templates', label: 'Templates', icon: LayoutTemplate },
+      { to: '/terminal', label: 'Terminal', icon: TerminalIcon },
     ],
   },
 ];
@@ -32,6 +33,5 @@ export const NAV_GROUPS = [
 export const UTILITY_NAV = [{ to: '/settings', label: 'Settings', icon: SlidersHorizontal }];
 export const ADMIN_NAV = { to: '/operations', label: 'Owner Operations', icon: Settings };
 
-// Mobile bottom bar: four prominent workspaces; everything else is in the drawer.
-export const MOBILE_BAR = ['/', '/agents', '/build', '/autopilot']
-  .map(to => NAV_GROUPS[0].items.find(i => i.to === to));
+// Mobile bottom bar: the 4 primary tabs; More (drawer) is added by the shell.
+export const MOBILE_BAR = PRIMARY_NAV;
