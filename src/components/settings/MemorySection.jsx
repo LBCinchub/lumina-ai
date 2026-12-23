@@ -32,6 +32,7 @@ export default function MemorySection() {
   const [clearing, setClearing] = useState(false);
   const [settings, setSettings] = useState(null);
   const [savingSettings, setSavingSettings] = useState(false);
+  const [showAll, setShowAll] = useState(false); // long memory lists start collapsed
 
   const updateSettings = async (patch) => {
     setSavingSettings(true);
@@ -122,7 +123,7 @@ export default function MemorySection() {
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-lg">
           <span className="flex items-center gap-2">
-            <Brain className="h-4 w-4 text-primary" /> Memory
+            <Brain className="h-4 w-4 text-primary" /> Memory{memories.length > 0 ? ` (${memories.length})` : ''}
           </span>
           <Button variant="ghost" size="sm" onClick={load} disabled={loading || clearing}>
             <RefreshCw className="h-3.5 w-3.5" /> Refresh
@@ -152,7 +153,7 @@ export default function MemorySection() {
 
         {!loading && memories.length > 0 && (
           <div className="space-y-2">
-            {memories.map(m => (
+            {(showAll ? memories : memories.slice(0, 10)).map(m => (
               <div key={m.id} className="rounded-lg border border-border p-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -208,6 +209,12 @@ export default function MemorySection() {
                 )}
               </div>
             ))}
+            {memories.length > 10 && (
+              <Button variant="ghost" size="sm" className="w-full" aria-expanded={showAll}
+                onClick={() => setShowAll(v => !v)}>
+                {showAll ? 'Show fewer memories' : `Show all ${memories.length} memories`}
+              </Button>
+            )}
           </div>
         )}
 
