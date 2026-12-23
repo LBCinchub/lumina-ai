@@ -81,9 +81,9 @@ export function saveVoicePrefs(patch) {
 export function pickVoice(voices, preferredName = '') {
   const list = (Array.isArray(voices) ? voices : []).filter((v) => v && v.name);
   if (!list.length) return null;
-  // A saved voice only wins if it is one of the warm human voices. An old
-  // saved pick (often a weird robotic device voice) must not override her.
-  if (preferredName && WARM_VOICES.some((pattern) => pattern.test(preferredName))) {
+  // An explicit user choice wins (they can play with men/women voices);
+  // with no choice, the warm human voice below is the default.
+  if (preferredName) {
     const exact = list.find((v) => v.name === preferredName);
     if (exact) return exact;
   }
@@ -99,4 +99,22 @@ export function voicePlan(voices, prefs = loadVoicePrefs()) {
   const voice = pickVoice(voices, prefs.voiceName);
   const fellBack = !!prefs.voiceName && (!voice || voice.name !== prefs.voiceName);
   return { voice, rate: clampRate(prefs.rate), pitch: HUMAN_VOICE.pitch, sample: HUMAN_VOICE.sample, fellBack };
+}
+
+// Play with the voice: women, men, and character presets. Each picks the best
+// matching device voice and sets pitch/pace; the user can still fine-tune.
+export const VOICE_PRESETS = [
+  { id: 'woman-warm', label: 'Woman — Warm', pitch: 1.0, rate: 0.95, match: WARM_VOICES },
+  { id: 'woman-bright', label: 'Woman — Bright', pitch: 1.12, rate: 1.0, match: [/Samantha/i, /Microsoft Jenny/i, /Google US English/i, /female/i] },
+  { id: 'man-calm', label: 'Man — Calm', pitch: 0.85, rate: 0.93, match: [/Microsoft Guy/i, /Microsoft Christopher/i, /Daniel/i, /Google UK English Male/i, /male/i, /en[-_]us[-_]x[-_].*male/i] },
+  { id: 'man-deep', label: 'Man — Deep', pitch: 0.72, rate: 0.9, match: [/Microsoft Eric/i, /Microsoft Brian/i, /Alex/i, /male/i] },
+  { id: 'presenter', label: 'Presenter', pitch: 1.02, rate: 1.02, match: [/Microsoft Aria/i, /Microsoft Libby/i, /Google US English/i, /female/i] },
+];
+export function presetVoice(voices, preset) {
+  const list = (Array.isArray(voices) ? voices : []).filter((v) => v && v.name);
+  for (const pattern of preset.match) {
+    const m = list.find((v) => isEnglish(v) && pattern.test(v.name));
+    if (m) return m;
+  }
+  return pickVoice(list, '');
 }
