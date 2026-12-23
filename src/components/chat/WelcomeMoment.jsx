@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { base44 } from '@/api/base44Client';
-import { voicePlan, speakHumanly } from '@/lib/humanVoice';
+import { speakLbcVoice } from '@/lib/lbcVoice';
 import { Volume2, Loader2 } from 'lucide-react';
 
 // Login welcome moment: once a day, the twin greets the user with a fresh
@@ -45,10 +45,7 @@ export default function WelcomeMoment() {
   }, [line]);
 
   const speak = () => {
-    if (!('speechSynthesis' in window)) return;
-    const synth = window.speechSynthesis;
-    synth.cancel();
-    speakHumanly(synth, `${line} I'm your digital twin. Talk to me like you talk to yourself, and we will get it done together.`, voicePlan(synth.getVoices()));
+    speakLbcVoice(`${line} I'm your digital twin. Talk to me like you talk to yourself, and we will get it done together.`);
   };
 
   return (

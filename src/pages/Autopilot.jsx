@@ -7,7 +7,6 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { invokeAutopilot, useAutopilotRuns } from '@/hooks/useAutopilot';
 import CapabilityMatrix from '@/components/autopilot/CapabilityMatrix';
-import ConnectedAccounts from '@/components/autopilot/ConnectedAccounts';
 import ActionDraftForm from '@/components/autopilot/ActionDraftForm';
 import TaskRunCard from '@/components/autopilot/TaskRunCard';
 
@@ -109,7 +108,10 @@ export default function Autopilot() {
       </DisclosureSection>
 
       <DisclosureSection title="Connections" hint="Accounts Autopilot May Use After Your Approval">
-        <ConnectedAccounts />
+        <Link to="/services" className="block rounded-lg border border-border bg-card p-4 text-sm hover:bg-accent/40">
+          <span className="font-medium">Connected services</span>
+          <span className="block text-[12px] text-muted-foreground mt-0.5">All connectors in one place.</span>
+        </Link>
       </DisclosureSection>
     </div>
   );

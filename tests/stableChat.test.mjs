@@ -1,0 +1,11 @@
+import {readFileSync} from 'node:fs';
+const read=(p)=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const scroll=read('src/hooks/useChatScroll.js');
+if(!scroll.includes('do NOT move reader')) throw new Error('scroll preserve missing');
+if(!scroll.includes('pinnedRef.current')) throw new Error('pin missing');
+const conv=read('src/pages/Converse.jsx');
+if(!conv.includes('scrollbar-gutter:stable')) throw new Error('gutter missing');
+if(!conv.includes('min-h-[44px]')) throw new Error('reply reserve missing');
+const nav=read('src/components/layout/navConfig.js');
+if(nav.includes("label: 'Main'")) throw new Error('duplicate Main group in More');
+console.log('stableChat ok');

@@ -534,7 +534,7 @@ export default function Converse() {
         <div
           ref={scrollRef}
           onScroll={onScroll}
-          className="h-full overflow-y-auto overscroll-contain scrollbar-minimal pt-14"
+          className="h-full overflow-y-auto overscroll-contain scrollbar-minimal pt-14 [scrollbar-gutter:stable] [overflow-anchor:none]"
         >
           {showEmpty ? (
             <ChatEmptyState
@@ -562,7 +562,7 @@ export default function Converse() {
                   );
                 })
               )}
-              {isSending && sendingConvoId === activeId && <ReplyProgress onStop={voiceMode ? undefined : stopWaiting} />}
+              {isSending && sendingConvoId === activeId && <div className="min-h-[44px]"><ReplyProgress onStop={voiceMode ? undefined : stopWaiting} /></div>}
             </div>
           )}
         </div>
@@ -570,7 +570,7 @@ export default function Converse() {
         </div>
 
         {/* Composer */}
-        <div className="shrink-0 border-t border-border/60 bg-background md:pb-[env(safe-area-inset-bottom)]">
+        <div className="shrink-0 border-t border-border/60 bg-background md:pb-[env(safe-area-inset-bottom)] [overflow-anchor:none]">
           <div className="max-w-3xl mx-auto px-3 md:px-8 py-3">
             <div className="flex items-center justify-between gap-2 mb-2">
               <div className="flex items-center gap-2 min-w-0">

@@ -11,7 +11,7 @@ import { Image as ImageIcon, Clapperboard, Mic, Upload, CircleUserRound, Loader2
 // LBC Studio — one home for creating: upgraded Image Studio, new Video
 // Studio (same verified video jobs as chat), and Voice direction (how the
 // agent acts and talks). Everything runs on the existing backends:
-// lbcTwinImage for images, videoJobs for video, humanVoice for voice.
+// lbcTwinImage for images, videoJobs for video, lbcVoice (LBC API) for voice.
 
 const IMAGE_STYLES = [
   { id: 'photo', label: 'Photo', suffix: ', photorealistic, natural light, high detail' },

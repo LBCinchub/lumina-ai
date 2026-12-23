@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { VOICE_SPEAKING_EVENT } from '@/lib/humanVoice';
+import { VOICE_SPEAKING_EVENT } from '@/lib/lbcVoice';
 
 // Shared LBC Ultra AI brand mark — the approved teal connected-node logo on black.
 // Single reusable reference for all product identity surfaces. The black
@@ -11,13 +11,13 @@ import { VOICE_SPEAKING_EVENT } from '@/lib/humanVoice';
 // breathing glow, circle-wave rings keep expanding outward and fading
 // continuously (sonar/ripple, back and back again), and the waves grow
 // stronger/faster while the twin voice is speaking (signalled from
-// humanVoice.speakHumanly). Small icons stay calm with only the gentle
+// lbcVoice.speakLbcVoice). Small icons stay calm with only the gentle
 // breathe. prefers-reduced-motion turns it all off.
 //
 // Reusable across the LBC ecosystem (Mister T wants this treatment for all
 // ecosystem logos after seeing this one): copy this component + the
 // .brand-logo-* block in src/index.css + the VOICE_SPEAKING_EVENT signal in
-// src/lib/humanVoice.js, swap BRAND_LOGO_URL/alt, and pick a theme.
+// src/lib/lbcVoice.js, swap BRAND_LOGO_URL/alt, and pick a theme.
 // Themes: 'new-year' (default now — elegant gold/teal sparkle + firework
 // glow, tasteful and calm) or 'classic' (teal only). Theme colours live in
 // CSS variables (--logo-glow, --logo-spark) so a new theme is one CSS class.

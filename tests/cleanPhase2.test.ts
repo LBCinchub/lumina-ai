@@ -1,7 +1,6 @@
 // Phase 2 clean guard: no duplicate chat/hero entries, Settings grouped,
 // Projects title, voice dropdown deduped. Plain node script (like cleanNav).
 import { readFileSync } from 'node:fs';
-import { englishVoices } from '../src/lib/humanVoice.js';
 
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const header = read('src/components/chat/ChatHeader.jsx');
@@ -40,13 +39,9 @@ const services = read('src/pages/ConnectedServices.jsx');
 if (!services.includes('one directory for connection status')) throw new Error('services status label missing');
 if (!services.includes('does not mean your accounts are disconnected')) throw new Error('services error label missing');
 
-const dup = englishVoices([
-  { name: 'Samantha', lang: 'en-US' },
-  { name: 'Samantha', lang: 'en-US', default: true },
-  { name: 'Daniel', lang: 'en-GB' },
-  { name: 'Daniel', lang: 'en-GB' },
-  { name: 'Amelie', lang: 'fr-FR' },
-]);
-if (dup.length !== 2 || !dup[0].default) throw new Error('voice dedupe failed: ' + JSON.stringify(dup));
+// One voice plug + one connected spot guards
+const settingsSrc = settings;
+if (settingsSrc.includes('GmailSection') || settingsSrc.includes('CalendarSection')) throw new Error('duplicate connectors in Settings');
+if (!settingsSrc.includes('to="/services"')) throw new Error('Settings must link to Connected services');
 
 console.log('cleanPhase2 ok');
