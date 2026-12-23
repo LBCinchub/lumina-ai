@@ -46,7 +46,7 @@ export default function AppShell({ children }) {
 
       {/* Mobile header */}
       <header className="md:hidden fixed top-0 inset-x-0 z-40 bg-background/95 border-b border-border pt-[env(safe-area-inset-top)]">
-        <div className="flex items-center justify-between px-3 h-14">
+        <div className="relative flex items-center justify-between px-3 h-14">
           <button
             onClick={() => setDrawerOpen(true)}
             className="w-11 h-11 -ml-1 flex items-center justify-center rounded-lg text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -54,7 +54,7 @@ export default function AppShell({ children }) {
           >
             <Menu className="w-5 h-5" />
           </button>
-          <Brand size={36} />
+          <div className="absolute left-1/2 -translate-x-1/2"><Brand size={36} /></div>
           <NotificationCenter />
         </div>
       </header>
@@ -69,7 +69,11 @@ export default function AppShell({ children }) {
         </SheetContent>
       </Sheet>
 
-      <main className="relative z-10 flex-1 flex flex-col min-w-0 min-h-0 overflow-x-hidden overflow-y-auto pt-[calc(3.5rem+env(safe-area-inset-top))] md:pt-0 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
+      {/* Persistent centered LBC avatar/logo on top middle, every page (Mister T) */}
+      <div className="hidden md:flex fixed top-0 left-1/2 -translate-x-1/2 z-40 h-16 items-center pointer-events-none">
+        <div className="pointer-events-auto rounded-full bg-background/80 backdrop-blur px-3 py-1 shadow-sm"><Brand size={40} /></div>
+      </div>
+      <main className="relative z-10 flex-1 flex flex-col min-w-0 min-h-0 overflow-x-hidden overflow-y-auto pt-[calc(3.5rem+env(safe-area-inset-top))] md:pt-16 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
         {children ?? <Outlet />}
       </main>
 
