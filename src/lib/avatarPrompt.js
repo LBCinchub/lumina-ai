@@ -18,6 +18,6 @@ export function buildAvatarPrompt({description='',style='anime',presentation='ne
 }
 export function friendlyAvatarError(e){
  const m=String(e?.message||e||'');
- if(/credit|quota|limit|402|insufficient/i.test(m))return 'Avatar generation is paused — image credits are finished right now. Your design is saved here, try Generate again later.';
+ if(/credit|quota|limit|402|insufficient/i.test(m))return 'Avatar generation is paused — image credits need topping up. Your design stays here, try again later.';
  return m||'Avatar could not be created. Try again or change the description.';
 }

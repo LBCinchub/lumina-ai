@@ -13,6 +13,8 @@ export default function AvatarMaker(){
  const [background,setBackground]=useState('');
  const [outfit,setOutfit]=useState('');
  const [photoUrl,setPhotoUrl]=useState('');
+ const [photoB64,setPhotoB64]=useState('');
+ const [photoMime,setPhotoMime]=useState('image/png');
  const [busy,setBusy]=useState(false);
  const [result,setResult]=useState('');
  const [error,setError]=useState('');
@@ -21,18 +23,19 @@ export default function AvatarMaker(){
  const fileRef=useRef(null);
  const loadSaved=useCallback(async()=>{try{const r=await base44.functions.invoke('lbcTwinImage',{action:'get_saved_images'});const all=r?.data?.images||r?.images||[];setSaved(all.filter(x=>String(x.prompt||'').startsWith('[Avatar]')));}catch(_){setSaved([]);}},[]);
  useEffect(()=>{loadSaved();},[loadSaved]);
- const onFile=async(e)=>{const f=e.target.files?.[0];if(!f)return;setBusy(true);setError('');try{const up=await base44.integrations.Core.UploadFile({file:f});setPhotoUrl(up.file_url);setMode('photo');}catch(_){setError('Photo upload failed. Try a smaller image.');}finally{setBusy(false);}};
+ const onFile=(e)=>{const f=e.target.files?.[0];if(!f)return;if(f.size>8*1024*1024){setError('Photo is too large — use one under 8MB.');return;}const r=new FileReader();r.onload=()=>{const url=String(r.result||'');setPhotoUrl(url);setPhotoB64(url.split(',')[1]||'');setPhotoMime(['image/png','image/jpeg','image/webp'].includes(f.type)?f.type:'image/png');setMode('photo');setError('');};r.onerror=()=>setError('Photo could not be read. Try another image.');r.readAsDataURL(f);};
  const generate=async()=>{
   if(busy)return;
-  if(mode==='photo'&&!photoUrl){setError('Upload your photo first, or switch to Description.');return;}
+  if(mode==='photo'&&!photoB64){setError('Upload your photo first, or switch to Description.');return;}
   if(mode==='description'&&!description.trim()){setError('Describe your avatar first.');return;}
   setBusy(true);setError('');
   const prompt=buildAvatarPrompt({description,style,presentation,background,outfit,fromPhoto:mode==='photo'});
   try{
-   const res=mode==='photo'
-    ?await base44.functions.invoke('lbcTwinImage',{action:'edit_reference',prompt,reference_image_url:photoUrl})
-    :await base44.functions.invoke('lbcTwinImage',{action:'generate_with_text',prompt});
-   const d=res?.data||res||{};const url=d.image_url||d.base_image_url;
+   // LBC API image generation (no Base44 GenerateImage credits).
+   const res=await base44.functions.invoke('lbcImage',mode==='photo'
+    ?{prompt,reference_image_base64:photoB64,reference_mime:photoMime}
+    :{prompt});
+   const d=res?.data||res||{};const url=d.image_url;
    if(url){setResult(url);loadSaved();}else setError(friendlyAvatarError(d.error||'Avatar could not be created.'));
   }catch(e){setError(friendlyAvatarError(e));}finally{setBusy(false);}
  };
