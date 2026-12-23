@@ -29,6 +29,8 @@ import EmailWorkspace from '@/components/email/EmailWorkspace';
 import { useTwinLearning } from '@/components/twin/useTwinLearning';
 import { takeConnectReturn } from '@/lib/connectorHandoff';
 import { shouldLaugh } from '@/lib/avatarMood';
+import BrowserPanel from '@/components/chat/BrowserPanel';
+import { parseBrowserIntent } from '@/lib/webBrowser';
 
 const OPENERS = [
   "What are you circling right now?",
@@ -78,6 +80,7 @@ export default function Converse() {
   const [imageOpen, setImageOpen] = useState(false);
   const [deepSearchOpen, setDeepSearchOpen] = useState(false);
   const [docOpen, setDocOpen] = useState(false);
+  const [browserPanel, setBrowserPanel] = useState(null); // {url, key}
   const { logInteraction } = useTwinLearning();
 
   // Wire composerRef to startMicRef once available
@@ -233,6 +236,21 @@ export default function Converse() {
     if (isSendingRef.current) return;
 
     if (speaking) stopSpeaking();
+
+    // Browser intent opens the embedded browser panel right in chat —
+    // the agent has a browser and never says it can't open one.
+    const browserIntent = !attachments.length && parseBrowserIntent(text);
+    if (browserIntent) {
+      const now = Date.now();
+      setBrowserPanel({ url: browserIntent.url, key: now });
+      setMessages(prev => [...prev,
+        { id: 'tmp-' + now, role: 'user', content: text, conversation_id: activeIdRef.current, fresh: true },
+        { id: 'assistant-' + now, role: 'assistant', fresh: true, conversation_id: activeIdRef.current,
+          content: `Browser open — ${browserIntent.url} is loading in the panel below. Tell me a site or a search and I'll open it here.` },
+      ]);
+      pin();
+      return;
+    }
 
     let convoId = activeIdRef.current || activeId;
     const isNew = !convoId;
@@ -568,6 +586,8 @@ export default function Converse() {
         </div>
         <JumpToLatest visible={!showEmpty && !atBottom} hasNew={hasNew} onClick={pin} />
         </div>
+
+        {browserPanel && <BrowserPanel key={browserPanel.key} initialUrl={browserPanel.url} onClose={() => setBrowserPanel(null)} />}
 
         {/* Composer */}
         <div className="shrink-0 border-t border-border/60 bg-background md:pb-[env(safe-area-inset-bottom)] [overflow-anchor:none]">
