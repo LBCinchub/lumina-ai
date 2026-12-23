@@ -327,6 +327,17 @@ export default async function(req) {
       if (fresh.status === 'queued') await startExecution(fresh);
       return Response.json({ ok: true });
     }
+    if (action === 'archive') {
+      // Soft delete: owner-scoped (loadOwned), record kept for History.
+      const approved = !!(run.approval?.used_at || (run.audit || []).some((a) => a?.event === 'approved'));
+      if (!['completed', 'cancelled', 'failed'].includes(run.status) && !approved) {
+        return Response.json({ error: 'Only Done Or Approved Tasks Can Be Deleted' }, { status: 409 });
+      }
+      if (!run.archived_at) {
+        await db.entities.AutopilotRun.update(run.id, { archived_at: new Date().toISOString(), audit: [...(run.audit || []), auditEntry('archived', 'Deleted from main list by owner; kept in History')] });
+      }
+      return Response.json({ ok: true });
+    }
     if (action === 'cancel') {
       if (['completed', 'cancelled'].includes(run.status)) return Response.json({ error: 'Already Finished' }, { status: 409 });
       await db.entities.AutopilotRun.update(run.id, { status: 'cancelled', lease_until: null, lease_token: null, audit: [...(run.audit || []), auditEntry('cancelled', 'Cancelled by owner; completed steps are kept')] });

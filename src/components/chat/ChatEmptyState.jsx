@@ -1,5 +1,6 @@
 import React from 'react';
-import { Search, Mic } from 'lucide-react';
+import { Search, Mic, Globe, Hammer } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import BrandLogo from '@/components/brand/BrandLogo';
 import SuggestedPrompts from '@/components/chat/SuggestedPrompts';
 import WelcomeMoment from '@/components/chat/WelcomeMoment';
@@ -14,6 +15,21 @@ export default function ChatEmptyState({ opener, hasContext, onDeepSearch, onIma
       <h1 className="font-serif text-2xl md:text-3xl tracking-tight text-center mb-2 max-w-lg">{opener}</h1>
       <p className="text-sm text-muted-foreground text-center max-w-sm">Converse, Build, And Grow With LBC Ultra AI.</p>
       <WelcomeMoment />
+      <div className="grid sm:grid-cols-2 gap-3 w-full max-w-xl mt-6 text-left">
+        <Link to="/build" className="rounded-2xl border border-primary/40 bg-primary/10 p-4 hover:bg-primary/15 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <Hammer className="w-6 h-6 mb-2" aria-hidden="true" />
+          <span className="block font-medium">Build Your Website</span>
+          <span className="block text-sm text-muted-foreground mt-1">Say it or type it — publish at <strong>yourname.lbchub.site</strong>. One tap to start.</span>
+          <span className="flex flex-wrap gap-1.5 mt-3 text-xs">
+            {['Restaurant site','Shop / store','Portfolio'].map(x => <span key={x} className="rounded-full border border-border bg-card px-2 py-1">{x}</span>)}
+          </span>
+        </Link>
+        <Link to="/browser" className="rounded-2xl border border-border bg-card p-4 hover:bg-accent/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <Globe className="w-6 h-6 mb-2" aria-hidden="true" />
+          <span className="block font-medium">Web Browser</span>
+          <span className="block text-sm text-muted-foreground mt-1">Agent opens &amp; searches websites for you — approval before any submit, login, or purchase.</span>
+        </Link>
+      </div>
       {onPrompt && (
         <div className="w-full max-w-xl mt-7">
           <p className="text-[10.5px] uppercase tracking-[0.14em] text-muted-foreground/60 text-center mb-2.5">Start with</p>

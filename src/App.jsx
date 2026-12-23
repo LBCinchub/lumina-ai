@@ -32,6 +32,7 @@ const Twin = lazy(() => import('@/pages/Twin'));
 const CallCenter = lazy(() => import('@/pages/CallCenter'));
 const ConnectedServices = lazy(() => import('@/pages/ConnectedServices'));
 const Studio = lazy(() => import('@/pages/Studio'));
+const WebBrowser = lazy(() => import('@/pages/WebBrowser'));
 
 const Loading = () => (
   <div className="fixed inset-0 flex flex-col items-center justify-center gap-4">
@@ -100,6 +101,7 @@ const AuthenticatedApp = () => {
           <Route path="/calls" element={<CallCenter />} />
           <Route path="/services" element={<ConnectedServices />} />
           <Route path="/studio" element={<Studio />} />
+          <Route path="/browser" element={<WebBrowser />} />
 
           {/* Legacy route consolidation redirects */}
           <Route path="/context" element={<Navigate to="/knowledge" replace />} />

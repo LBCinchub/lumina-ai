@@ -2,16 +2,13 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
+import { describeRun } from '@/lib/taskStatus';
 
 const STEP_COLOR = { completed: 'default', running: 'outline', pending: 'secondary', failed: 'outline', skipped: 'secondary' };
 
-function StatusBadge({ status }) {
-  const map = {
-    queued: 'Queued', running: 'Running', awaiting_input: 'Waiting For Your Answer',
-    awaiting_approval: 'Awaiting Approval', blocked: 'Blocked', paused: 'Paused',
-    completed: 'Completed', failed: 'Failed', cancelled: 'Cancelled',
-  };
-  return <Badge variant={status === 'completed' ? 'default' : 'outline'}>{map[status] || status}</Badge>;
+function StatusBadge({ run }) {
+  const d = describeRun(run);
+  return <Badge variant={d.label === 'Done' ? 'default' : 'outline'}>{d.label}</Badge>;
 }
 
 // Renders any AutopilotRun: capability-task runs (steps) or action runs
@@ -25,7 +22,7 @@ export default function TaskRunCard({ run, onAction, onAnswer, busy }) {
         <div className="text-sm font-medium">
           {run.kind === 'social_post' ? 'Social Post' : run.kind === 'marketplace_listing' ? 'Marketplace Listing' : run.kind === 'email' ? 'Email' : run.goal}
         </div>
-        <StatusBadge status={run.status} />
+        <StatusBadge run={run} />
       </div>
 
       {run.kind !== 'task' && draft && (
@@ -48,7 +45,12 @@ export default function TaskRunCard({ run, onAction, onAnswer, busy }) {
 
       {run.kind === 'task' && run.plan_summary && <div className="text-sm text-muted-foreground">{run.plan_summary}</div>}
 
-      {run.blocked_reason && <div className="rounded-md border border-border px-3 py-2 text-sm text-muted-foreground">{run.blocked_reason}</div>}
+      {(() => { const d = describeRun(run); return (
+        <div className="rounded-md border border-border px-3 py-2 text-sm space-y-1" aria-label="Task status">
+          <div><span className="font-medium">What happened:</span> <span className="text-muted-foreground">{d.happened}</span></div>
+          {d.why && <div><span className="font-medium">Why blocked:</span> <span className="text-muted-foreground">{d.why}</span></div>}
+          <div><span className="font-medium">Next step:</span> <span className="text-muted-foreground">{d.next}</span></div>
+        </div> ); })()}
 
       {run.kind === 'task' && (run.steps || []).length > 0 && (
         <div className="space-y-2">
@@ -90,8 +92,11 @@ export default function TaskRunCard({ run, onAction, onAnswer, busy }) {
         {run.status === 'running' && <Button size="sm" variant="outline" disabled={busy} onClick={() => onAction('pause', run.id)}>Pause</Button>}
         {run.status === 'paused' && <Button size="sm" variant="outline" disabled={busy} onClick={() => onAction('resume', run.id)}>Resume</Button>}
         {run.status === 'failed' && <Button size="sm" variant="outline" disabled={busy} onClick={() => onAction('retry', run.id)}>Retry</Button>}
-        {!['completed', 'cancelled'].includes(run.status) && (
+        {!['completed', 'cancelled'].includes(run.status) && !describeRun(run).approved && (
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => onAction('cancel', run.id)}>Cancel</Button>
+        )}
+        {(describeRun(run).done || run.status === 'failed') && !run.archived_at && (
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => onAction('archive', run.id)}>Delete</Button>
         )}
       </div>
     </div>

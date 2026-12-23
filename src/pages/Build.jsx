@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import ProjectHostingDownload from '@/components/build/ProjectHostingDownload';
 import ProjectSidePanels from '@/components/build/ProjectSidePanels';
 import PreviewPane from '@/components/build/PreviewPane';
@@ -127,7 +128,8 @@ export default function Build() {
   const [messages, setMessages] = useState([]);
   const [latestHTML, setLatestHTML] = useState(null);
   const [latestImageUrl, setLatestImageUrl] = useState(null);
-  const [input, setInput] = useState('');
+  const [searchParams] = useSearchParams();
+  const [input, setInput] = useState(() => searchParams.get('prompt') || '');
   const [sending, setSending] = useState(false);
   const [loadingProjects, setLoadingProjects] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -434,7 +436,14 @@ export default function Build() {
           <div ref={scrollRef} className="flex-1 overflow-y-auto scrollbar-minimal">
             {isEmpty ? (
               <div className="h-full flex flex-col items-center justify-center px-4 py-8 animate-fade-up">
-                <h2 className="font-medium text-[14px] text-center mb-2">Choose a template or describe what to build</h2>
+                <h2 className="font-serif text-2xl text-center mb-1">Build Your Website</h2>
+                <p className="text-sm text-muted-foreground text-center mb-3">Describe it by voice or text, preview it live, then Publish at <strong>yourname.lbchub.site</strong>.</p>
+                <div className="flex flex-wrap justify-center gap-2 mb-4">
+                  {['Build a restaurant website with menu and booking','Build an online shop for tires','Build my portfolio website'].map(x => (
+                    <button key={x} onClick={() => send(x)} className="min-h-[44px] px-3 rounded-xl border border-primary/40 bg-primary/10 text-sm hover:bg-primary/15">{x}</button>
+                  ))}
+                  <button onClick={() => { const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return; const r = new SR(); r.lang='en-US'; r.onresult = e => send(e.results[0][0].transcript); r.start(); }} className="min-h-[44px] px-3 rounded-xl border border-border bg-card text-sm">🎙 Say it</button>
+                </div>
                 <div className="space-y-3 w-full max-h-[60vh] overflow-y-auto scrollbar-minimal">
                   {TEMPLATE_CATEGORIES.map(cat => (
                     <div key={cat.label}>
