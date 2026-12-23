@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { voicePlan } from '@/lib/voicePreferences';
+import { voicePlan, speakHumanly } from '@/lib/humanVoice';
 
 export function stripMarkdown(text) {
   return text
@@ -12,18 +12,19 @@ export function stripMarkdown(text) {
     .trim();
 }
 
+// Voice-chat speech output, plugged into the clean human voice
+// (src/lib/humanVoice.js): warm voice, natural pauses, interface unchanged.
+// Same interface as before: speak / stop / speaking / unlock / getSpoken.
 export function useSpeechOutput() {
   const [speaking, setSpeaking] = useState(false);
   const onEndRef = useRef(null);
-  const stoppedRef = useRef(false); // true when stop() was called manually
-  const tokenRef = useRef(0); // latest speak() call; callbacks of older ones are ignored
-  // What she is saying (endedAt null) or said last, and where in it she is
-  // (`mark`, the character her voice last reported, at `markAt`), so the mic
-  // can tell her own voice coming back through the speaker from the caller's.
+  const stoppedRef = useRef(false);
+  const tokenRef = useRef(0); // latest speak(); older callbacks are ignored
+  const cancelRef = useRef(null); // cancels breath pauses between chunks
+  // What she is saying (endedAt null) or said last, and where in it she is,
+  // so the mic can tell her own voice from the caller's.
   const spokenRef = useRef({ text: '', mark: 0, markAt: null, endedAt: 0 });
 
-  // Call this on a direct user gesture (e.g. clicking the voice button)
-  // to unlock the browser's speech synthesis autoplay policy
   const unlock = useCallback(() => {
     if (!window.speechSynthesis) return;
     const utter = new SpeechSynthesisUtterance('');
@@ -34,18 +35,17 @@ export function useSpeechOutput() {
   const speak = useCallback((text, onEnd) => {
     const synth = window.speechSynthesis;
     const clean = stripMarkdown(String(text || ''));
-    // Nothing can be played: hand back at once so a voice call keeps going.
     if (!synth || !clean) { onEnd?.(); return; }
 
     const token = ++tokenRef.current;
     stoppedRef.current = false;
     onEndRef.current = onEnd;
     spokenRef.current = { text: clean, mark: 0, markAt: null, endedAt: null };
+    cancelRef.current?.();
     synth.cancel();
     const current = () => token === tokenRef.current && !stoppedRef.current;
-    // Finished, or failed to play: either way the call moves on, once.
     const done = () => {
-      if (!current()) return; // manual stop or a newer reply — do nothing
+      if (!current()) return;
       spokenRef.current.endedAt = Date.now();
       setSpeaking(false);
       const cb = onEndRef.current;
@@ -55,46 +55,18 @@ export function useSpeechOutput() {
 
     const doSpeak = () => {
       if (!current()) return;
-      // Her voice: the owner's saved warm voice, pace and acting style
-      // (pitch included), so voice chat sounds like the same sister who
-      // greets them, not a flat robot. Interface unchanged.
-      const plan = voicePlan(synth.getVoices());
-      // Speak sentence by sentence with natural breaths between, the way a
-      // person talks, instead of one long robotic run.
-      const sentences = clean.match(/[^.!?…]+[.!?…]+["')\]]*|[^.!?…]+$/g) || [clean];
-      let offset = 0;
-      sentences.forEach((sentence, i) => {
-        const text = sentence.trim();
-        if (!text) return;
-        const start = clean.indexOf(text, offset);
-        offset = start + text.length;
-        const utter = new SpeechSynthesisUtterance(text);
-        // Human variation: questions lift a little, statements settle,
-        // pace breathes slightly sentence to sentence. Never robotic-flat.
-        const lift = text.endsWith('?') ? 0.06 : text.endsWith('!') ? 0.04 : 0;
-        utter.rate = Math.min(1.15, Math.max(0.8, plan.rate + (i % 2 ? 0.02 : -0.01)));
-        utter.pitch = plan.pitch + lift;
-        utter.volume = 1;
-        if (plan.voice) utter.voice = plan.voice;
-        utter.onstart = () => {
+      cancelRef.current = speakHumanly(synth, clean, voicePlan(synth.getVoices()), {
+        onChunk: (chunk, charIndex) => {
           if (!current()) return;
-          spokenRef.current.mark = start;
+          spokenRef.current.mark = chunk.start + charIndex;
           spokenRef.current.markAt = Date.now();
           setSpeaking(true);
-        };
-        utter.onboundary = (e) => {
-          if (current()) Object.assign(spokenRef.current, { mark: start + e.charIndex, markAt: Date.now() });
-        };
-        if (i === sentences.length - 1) {
-          utter.onend = done;
-          utter.onerror = done;
-        }
-        synth.speak(utter);
+        },
+        onDone: done,
       });
     };
 
-    // Voices may load late, or never on some systems: wait up to a second,
-    // then speak with the default voice.
+    // Voices may load late: wait up to a second, then speak anyway.
     if (synth.getVoices().length > 0) { doSpeak(); return; }
     let begun = false;
     const begin = () => {
@@ -109,7 +81,8 @@ export function useSpeechOutput() {
 
   const stop = useCallback(() => {
     if (!window.speechSynthesis) return;
-    stoppedRef.current = true; // block any pending onend/onerror callbacks
+    stoppedRef.current = true;
+    cancelRef.current?.();
     onEndRef.current = null;
     if (spokenRef.current.endedAt == null) spokenRef.current.endedAt = Date.now();
     window.speechSynthesis.cancel();
