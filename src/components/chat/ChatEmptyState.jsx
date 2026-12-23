@@ -1,6 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
-import { Search, ImageIcon, Zap, Database, Mic } from 'lucide-react';
+import { Search, Mic } from 'lucide-react';
 import BrandLogo from '@/components/brand/BrandLogo';
 import SuggestedPrompts from '@/components/chat/SuggestedPrompts';
 import WelcomeMoment from '@/components/chat/WelcomeMoment';
@@ -28,9 +27,7 @@ export default function ChatEmptyState({ opener, hasContext, onDeepSearch, onIma
           </button>
         )}
         <button onClick={onDeepSearch} className={chip}><Search className="w-4 h-4" aria-hidden="true" />Deep Search</button>
-        <button onClick={onImage} className={chip}><ImageIcon className="w-4 h-4" aria-hidden="true" />Image Studio</button>
-        <Link to="/autopilot" className={chip}><Zap className="w-4 h-4" aria-hidden="true" />Start An Autopilot Task</Link>
-        {hasContext === false && <Link to="/knowledge" className={chip}><Database className="w-4 h-4" aria-hidden="true" />Build Your Context</Link>}
+        {/* Studio / Tasks / Knowledge are tabs + More — no duplicate chips here. */}
       </div>
     </div>
   );
