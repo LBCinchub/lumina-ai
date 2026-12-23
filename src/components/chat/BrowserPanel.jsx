@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Globe, Search, ShieldCheck, ExternalLink, X } from 'lucide-react';
 import { toBrowserUrl, needsApproval } from '@/lib/webBrowser';
 import { onExtensionReady, extensionRequest, EXT_INSTALL_STEPS } from '@/lib/chromeExtension';
+import { agentComputerStatus, agentComputerRun, agentComputerTask, agentComputerApprove, planSteps, AGENT_COMPUTER_SETUP } from '@/lib/agentComputer';
 
 // Embedded agent browser inside chat: preview, URL/search, status,
 // sources, approval gate before submit/login/purchase. Some sites block
@@ -18,6 +19,20 @@ export default function BrowserPanel({ initialUrl, onClose }) {
   const [taskLog, setTaskLog] = useState([]);
   const [pageText, setPageText] = useState('');
   useEffect(() => onExtensionReady(setExt), []);
+  const [ac, setAc] = useState(null); const [acTask, setAcTask] = useState(null);
+  useEffect(() => { agentComputerStatus().then(setAc).catch(() => setAc({ connected: false })); }, []);
+  const acRun = async () => {
+    const text = task || input; if (!text) return;
+    setStatus('Agent computer: working…');
+    const r = await agentComputerRun(planSteps(text), acTask?.sessionId).catch(e => ({ error: e.message }));
+    setAcTask(r); setStatus('Agent computer: ' + (r.status || r.error || 'started'));
+    if (r.id) { const poll = async () => { const t = await agentComputerTask(r.id).catch(() => null);
+      if (!t) return; setAcTask({ ...t, sessionId: r.sessionId }); setStatus('Agent computer: ' + t.status);
+      const read = [...(t.results || [])].reverse().find(x => x.text);
+      if (read) setPageText((read.title || '') + '\n' + read.text.slice(0, 1500));
+      if (['queued','running'].includes(t.status)) setTimeout(poll, 1500); };
+      setTimeout(poll, 1200); }
+  };
   const extDo = async (action, payload) => {
     const r = await extensionRequest(action, payload);
     if (r?.log) setTaskLog(r.log);
@@ -82,6 +97,19 @@ export default function BrowserPanel({ initialUrl, onClose }) {
           {pageText && <div className="text-xs whitespace-pre-wrap max-h-32 overflow-auto rounded-lg bg-background/60 p-2">{pageText}</div>}
           {!ext && <details className="text-xs"><summary className="cursor-pointer underline">Install LBC Browser extension (2 min)</summary>
             <ol className="list-decimal ml-4 mt-1 space-y-1">{EXT_INSTALL_STEPS.map((s, i) => <li key={i}>{s}</li>)}</ol></details>}
+        </div>
+        <div className="rounded-xl border border-violet-500/40 bg-violet-500/5 px-3 py-2 space-y-2">
+          <div className="text-sm font-medium">Agent computer {ac?.connected ? 'connected ✓ — his own browser, no extension needed' : 'not connected yet'}</div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={acRun} className="min-h-[40px] px-3 rounded-lg bg-violet-600 text-white text-sm">Run on agent computer</button>
+            {acTask?.status === 'waiting_approval' && <>
+              <button type="button" onClick={async () => setAcTask(await agentComputerApprove(acTask.id, true))} className="min-h-[40px] px-3 rounded-lg bg-amber-600 text-white text-sm">Approve step</button>
+              <button type="button" onClick={async () => setAcTask(await agentComputerApprove(acTask.id, false))} className="min-h-[40px] px-3 rounded-lg border border-border text-sm">Decline</button></>}
+          </div>
+          <div className="text-xs text-muted-foreground">Uses the task box above. Submit / login / purchase steps pause for your approval.</div>
+          {acTask?.logs?.length > 0 && <div className="text-xs whitespace-pre-wrap max-h-32 overflow-auto rounded-lg bg-background/60 p-2">{acTask.logs.map((l, i) => <div key={i}>{l.status}: {l.message}</div>)}</div>}
+          {!ac?.connected && <details className="text-xs"><summary className="cursor-pointer underline">Set up the agent computer (server)</summary>
+            <ol className="list-decimal ml-4 mt-1 space-y-1">{AGENT_COMPUTER_SETUP.map((s, i) => <li key={i}>{s}</li>)}</ol></details>}
         </div>
         {sources.length > 0 && (
           <div className="text-xs text-muted-foreground">Sources / opened: {sources.map(s => (
