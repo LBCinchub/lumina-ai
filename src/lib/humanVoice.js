@@ -148,12 +148,29 @@ export function deliveryChunks(text) {
   });
 }
 
+// Speaking signal so the living logo can pulse while she talks. Every
+// surface speaks through speakHumanly, so this one signal covers voice
+// chat, the welcome greeting, and voice samples. Ref-counted so an
+// overlapping sample ending doesn't stop the logo mid-sentence.
+export const VOICE_SPEAKING_EVENT = 'lbc:voice-speaking';
+let speakingCount = 0;
+function setVoiceSpeaking(on) {
+  speakingCount = Math.max(0, speakingCount + (on ? 1 : -1));
+  if (typeof window === 'undefined') return;
+  const speaking = speakingCount > 0;
+  document.documentElement.dataset.lbcVoiceSpeaking = speaking ? 'true' : 'false';
+  window.dispatchEvent(new CustomEvent(VOICE_SPEAKING_EVENT, { detail: { speaking } }));
+}
+
 // Speak with breaths on any surface. Returns a cancel function.
 export function speakHumanly(synth, text, plan, { onChunk, onDone } = {}) {
   const chunks = deliveryChunks(text);
   let cancelled = false;
   let timer = null;
+  let signalled = false;
+  const signal = (on) => { if (on !== signalled) { signalled = on; setVoiceSpeaking(on); } };
   if (!synth || !chunks.length) { onDone?.(); return () => {}; }
+  signal(true);
   const speakChunk = (i) => {
     if (cancelled) return;
     const chunk = chunks[i];
@@ -166,7 +183,7 @@ export function speakHumanly(synth, text, plan, { onChunk, onDone } = {}) {
     utter.onboundary = (e) => { if (!cancelled) onChunk?.(chunk, e.charIndex || 0); };
     const next = () => {
       if (cancelled) return;
-      if (i >= chunks.length - 1) { onDone?.(); return; }
+      if (i >= chunks.length - 1) { signal(false); onDone?.(); return; }
       timer = setTimeout(() => speakChunk(i + 1), chunk.pauseAfterMs);
     };
     utter.onend = next;
@@ -174,5 +191,5 @@ export function speakHumanly(synth, text, plan, { onChunk, onDone } = {}) {
     synth.speak(utter);
   };
   speakChunk(0);
-  return () => { cancelled = true; clearTimeout(timer); };
+  return () => { cancelled = true; clearTimeout(timer); signal(false); };
 }

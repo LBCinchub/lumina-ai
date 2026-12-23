@@ -224,7 +224,90 @@
   0%, 100% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(20, 184, 166, 0)); }
   50% { transform: scale(1.06); filter: drop-shadow(0 0 14px rgba(20, 184, 166, 0.45)); }
 }
+/* Living logo (prominent sizes): elegant float/drift around its place,
+   breathing glow, slow shimmer across the mark. Calm, never distracting. */
+.brand-logo-living { animation: brand-logo-float 7s ease-in-out infinite !important; }
+@keyframes brand-logo-float {
+  0%, 100% { transform: translate(0, 0) rotate(0deg) scale(1); filter: drop-shadow(0 0 6px rgba(20, 184, 166, 0.25)); }
+  25% { transform: translate(2px, -4px) rotate(1.2deg) scale(1.03); filter: drop-shadow(0 0 16px rgba(20, 184, 166, 0.5)); }
+  50% { transform: translate(0, -6px) rotate(0deg) scale(1.05); filter: drop-shadow(0 0 20px rgba(20, 184, 166, 0.55)); }
+  75% { transform: translate(-2px, -3px) rotate(-1.2deg) scale(1.03); filter: drop-shadow(0 0 14px rgba(20, 184, 166, 0.45)); }
+}
+.brand-logo-frame { position: relative; }
+.brand-logo-living .brand-logo-img { animation: brand-logo-sway 14s ease-in-out infinite !important; }
+@keyframes brand-logo-sway {
+  0%, 100% { transform: scale(1.08) rotate(-1.5deg); }
+  50% { transform: scale(1.12) rotate(1.5deg); }
+}
+.brand-logo-shimmer {
+  position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(115deg, transparent 30%, rgba(153, 246, 228, 0.22) 48%, rgba(255, 255, 255, 0.3) 52%, transparent 70%);
+  transform: translateX(-120%);
+  animation: brand-logo-shimmer 6s ease-in-out infinite !important;
+}
+@keyframes brand-logo-shimmer {
+  0%, 55% { transform: translateX(-120%); }
+  85%, 100% { transform: translateX(120%); }
+}
+/* Speaking: logo pulses and rings ripple outward like a voice. */
+.brand-logo-speaking { animation: brand-logo-speak-pulse 1.1s ease-in-out infinite !important; }
+@keyframes brand-logo-speak-pulse {
+  0%, 100% { transform: translateY(-2px) scale(1.04); filter: drop-shadow(0 0 18px rgba(20, 184, 166, 0.65)); }
+  50% { transform: translateY(-5px) scale(1.1); filter: drop-shadow(0 0 30px rgba(45, 212, 191, 0.85)); }
+}
+.brand-logo-speaking::before, .brand-logo-speaking::after {
+  content: ''; position: absolute; inset: 0; border-radius: 9999px;
+  border: 2px solid rgba(45, 212, 191, 0.7); pointer-events: none;
+  animation: brand-logo-ring 1.6s ease-out infinite !important;
+}
+.brand-logo-speaking::after { animation-delay: 0.8s !important; }
+@keyframes brand-logo-ring {
+  0% { transform: scale(1); opacity: 0.8; }
+  100% { transform: scale(1.55); opacity: 0; }
+}
+
+/* New Year theme (reusable: one class per theme, colours via variables).
+   Elegant gold/teal sparkle + soft firework glow — tasteful, calm. */
+.brand-logo-theme-classic { --logo-glow: rgba(20, 184, 166, 0.55); --logo-spark: #5eead4; }
+.brand-logo-theme-new-year { --logo-glow: rgba(212, 175, 55, 0.55); --logo-spark: #f6d365; }
+.brand-logo-theme-new-year.brand-logo-living::before {
+  content: ''; position: absolute; inset: -18%; border-radius: 9999px; pointer-events: none;
+  background: radial-gradient(circle, rgba(246, 211, 101, 0.28) 0%, rgba(20, 184, 166, 0.18) 45%, transparent 70%);
+  animation: brand-logo-firework 5s ease-in-out infinite !important;
+}
+@keyframes brand-logo-firework {
+  0%, 100% { transform: scale(0.92); opacity: 0.55; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+.brand-logo-theme-new-year .brand-logo-shimmer {
+  background: linear-gradient(115deg, transparent 30%, rgba(246, 211, 101, 0.28) 48%, rgba(255, 248, 220, 0.38) 52%, transparent 70%);
+}
+.brand-logo-theme-new-year.brand-logo-speaking::before,
+.brand-logo-theme-new-year.brand-logo-speaking::after { border-color: rgba(246, 211, 101, 0.75); }
+.brand-logo-sparkles { position: absolute; inset: 0; pointer-events: none; }
+.brand-logo-sparkles i {
+  position: absolute; width: 5px; height: 5px; border-radius: 9999px;
+  background: var(--logo-spark, #f6d365);
+  box-shadow: 0 0 8px 2px rgba(246, 211, 101, 0.8), 0 0 14px 4px rgba(20, 184, 166, 0.35);
+  opacity: 0; animation: brand-logo-twinkle 3.6s ease-in-out infinite !important;
+}
+.brand-logo-sparkles i:nth-child(1) { top: 2%; left: 12%; }
+.brand-logo-sparkles i:nth-child(2) { top: 10%; right: 6%; animation-delay: 0.7s !important; background: #5eead4; }
+.brand-logo-sparkles i:nth-child(3) { bottom: 8%; left: 4%; animation-delay: 1.4s !important; }
+.brand-logo-sparkles i:nth-child(4) { bottom: 2%; right: 16%; animation-delay: 2.1s !important; background: #5eead4; }
+.brand-logo-sparkles i:nth-child(5) { top: -4%; left: 52%; animation-delay: 2.8s !important; }
+@keyframes brand-logo-twinkle {
+  0%, 100% { opacity: 0; transform: translateY(3px) scale(0.5); }
+  45%, 60% { opacity: 1; transform: translateY(-4px) scale(1.15); }
+}
+.brand-logo-speaking .brand-logo-sparkles i { animation-duration: 1.4s !important; }
+.brand-logo-theme-new-year.brand-logo-speaking::before {
+  inset: 0; background: none; animation: brand-logo-ring 1.6s ease-out infinite !important;
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
-  .brand-logo-live { animation: none !important; }
+  .brand-logo-live, .brand-logo-living, .brand-logo-speaking, .brand-logo-sparkles i, .brand-logo-theme-new-year.brand-logo-living::before,
+  .brand-logo-living .brand-logo-img, .brand-logo-shimmer,
+  .brand-logo-speaking::before, .brand-logo-speaking::after { animation: none !important; }
+  .brand-logo-speaking::before, .brand-logo-speaking::after { display: none; }
 }
