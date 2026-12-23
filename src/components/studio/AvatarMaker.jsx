@@ -4,6 +4,7 @@ import {Button} from '@/components/ui/button';
 import {cn} from '@/lib/utils';
 import {Upload,Loader2,Download,RefreshCw,Check} from 'lucide-react';
 import {AVATAR_STYLES,buildAvatarPrompt,friendlyAvatarError} from '@/lib/avatarPrompt';
+import {readAvatarUrl,setAvatarUrl} from '@/lib/avatarStorage';
 const chip=(a)=>cn('px-3 py-1.5 rounded-full border text-xs min-h-[36px]',a?'border-foreground bg-foreground text-background':'border-border text-muted-foreground hover:text-foreground');
 export default function AvatarMaker(){
  const [mode,setMode]=useState('description');
@@ -19,7 +20,7 @@ export default function AvatarMaker(){
  const [result,setResult]=useState('');
  const [error,setError]=useState('');
  const [saved,setSaved]=useState([]);
- const [chosen,setChosen]=useState(()=>localStorage.getItem('lbc_avatar_url')||'');
+ const [chosen,setChosen]=useState(()=>readAvatarUrl());
  const fileRef=useRef(null);
  const loadSaved=useCallback(async()=>{try{const r=await base44.functions.invoke('lbcTwinImage',{action:'get_saved_images'});const all=r?.data?.images||r?.images||[];setSaved(all.filter(x=>String(x.prompt||'').startsWith('[Avatar]')));}catch(_){setSaved([]);}},[]);
  useEffect(()=>{loadSaved();},[loadSaved]);
@@ -39,7 +40,7 @@ export default function AvatarMaker(){
    if(url){setResult(url);loadSaved();}else setError(friendlyAvatarError(d.error||'Avatar could not be created.'));
   }catch(e){setError(friendlyAvatarError(e));}finally{setBusy(false);}
  };
- const useAvatar=(url)=>{setChosen(url);localStorage.setItem('lbc_avatar_url',url);};
+ const useAvatar=(url)=>{setChosen(url);setAvatarUrl(url);}; // saves + notifies top-middle header immediately
  return(<div className="space-y-4">
   <p className="text-sm text-muted-foreground">Create your avatar from your photo or a description. Private to your account — nothing is shared publicly.</p>
   <div className="flex gap-2" role="group" aria-label="Avatar source">
