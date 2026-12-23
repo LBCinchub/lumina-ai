@@ -47,3 +47,15 @@ test('logo circle waves expand and fade continuously, stronger while speaking', 
   expect(css).toContain('.brand-logo-waves i');
   expect(css).toContain('.brand-logo-speaking .brand-logo-waves i');
 });
+
+test('premium living-space theme drifts behind app, landing and login', () => {
+  const css = read('src/index.css');
+  expect(css).toContain('@keyframes lbc-nebula-drift');
+  expect(css).toContain('@keyframes lbc-stars-drift');
+  expect(css).toContain('lbc-space-shell');
+  expect(css).toContain('lbc-space-surface');
+  expect(css).toContain("data-lbc-voice-speaking='true'");
+  expect(read('src/components/layout/AppShell.jsx')).toContain('lbc-space-shell');
+  expect(read('src/pages/Landing.jsx')).toContain('lbc-space-surface');
+  expect(read('src/pages/Login.jsx')).toContain('lbc-space-surface');
+});

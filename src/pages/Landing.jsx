@@ -9,14 +9,14 @@ import LandingFooter from '@/components/landing/LandingFooter';
 import EarlyAccessDialog from '@/components/landing/EarlyAccessDialog';
 
 // Public landing page for signed-out visitors at the app root.
-// Premium, restrained, dark — hot pink + purple LBC brand accents.
+// Premium living space — deep-space backdrop, gold/teal nebula glow.
 // Only the LBC brand appears here; the $LBC token on Solana is the single
 // external mention. Every claim is true today — no fabricated metrics.
 export default function Landing() {
   const [earlyAccessPlan, setEarlyAccessPlan] = useState(null);
 
   return (
-    <div className="lbc-dark-surface min-h-screen bg-zinc-950 text-zinc-100 font-sans antialiased selection:bg-pink-500/30">
+    <div className="lbc-dark-surface lbc-space-surface min-h-screen bg-zinc-950 text-zinc-100 font-sans antialiased selection:bg-pink-500/30">
       <LandingNavbar />
       <main>
         <LandingHero />

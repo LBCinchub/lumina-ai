@@ -35,7 +35,7 @@ export default function AppShell({ children }) {
   const isAdmin = user?.role === 'admin';
 
   return (
-    <div className="h-[100dvh] overflow-hidden bg-background text-foreground flex">
+    <div className="lbc-space-shell h-[100dvh] overflow-hidden bg-background text-foreground flex">
       <DeviceVerification />
 
       <aside className="hidden md:flex w-64 shrink-0 border-r border-sidebar-border bg-sidebar flex-col h-[100dvh] sticky top-0">
