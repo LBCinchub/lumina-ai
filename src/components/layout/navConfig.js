@@ -15,7 +15,6 @@ export const PRIMARY_NAV = [
 
 // Everything else lives once, grouped, under More (drawer / sidebar).
 export const NAV_GROUPS = [
-  { label: 'Main', items: PRIMARY_NAV },
   {
     label: 'More',
     items: [
