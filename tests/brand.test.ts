@@ -16,7 +16,7 @@ test('visible brand name is LBC Ultra AI with a prominent logo', () => {
 test('living logo moves gently and pulses while the voice speaks', () => {
   const logo = read('src/components/brand/BrandLogo.jsx');
   const css = read('src/index.css');
-  const voice = read('src/lib/humanVoice.js');
+  const voice = read('src/lib/lbcVoice.js');
   expect(logo).toContain('brand-logo-living');
   expect(logo).toContain('brand-logo-speaking');
   expect(logo).toContain('VOICE_SPEAKING_EVENT');

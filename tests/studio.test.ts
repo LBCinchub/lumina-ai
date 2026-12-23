@@ -1,9 +1,7 @@
 import { test, expect } from 'vitest';
-import { DEFAULT_OPTION, voicePlan } from '../src/lib/humanVoice.js';
-
-test('warm human voice is the default', () => {
-  expect(DEFAULT_OPTION.id).toBe('woman-warm');
-  const plan = voicePlan([], {});
-  expect(plan.pitch).toBe(DEFAULT_OPTION.pitch);
-  expect(plan.sample).toMatch(/LBC/);
+import { DEFAULT_VOICE, ALL_VOICES, VOICE_GROUPS } from '../src/lib/lbcVoice.js';
+test('warm lady voice nova is default, women/men groups exist', () => {
+  expect(DEFAULT_VOICE).toBe('nova');
+  expect(ALL_VOICES).toContain('onyx');
+  expect(VOICE_GROUPS.map(g=>g.label)).toEqual(['Women / Feminine','Men / Masculine','Neutral']);
 });

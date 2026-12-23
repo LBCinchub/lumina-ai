@@ -2,15 +2,12 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import DevicesSection from '@/components/settings/DevicesSection';
 import FaceIdSection from '@/components/biometric/FaceIdSection';
-import GmailSection from '@/components/settings/GmailSection';
 import MemorySection from '@/components/settings/MemorySection';
-import CalendarSection from '@/components/settings/CalendarSection';
 import AiModeSection from '@/components/settings/AiModeSection';
 import VoiceSection from '@/components/settings/VoiceSection';
 
-// Settings — grouped with a sticky section nav (phase 2 clean), so it is
-// not one giant scroll. Connected status lives once in Connected services;
-// the Gmail/Calendar cards below are live working checks that link there.
+// Settings — grouped. ALL connectors live in ONE spot only:
+// More -> Connected services (/services). No duplicate lists here.
 const SECTIONS = [
   { id: 'ai', label: 'AI' },
   { id: 'voice', label: 'Voice' },
@@ -63,17 +60,10 @@ export default function Settings() {
           <DevicesSection />
         </Group>
 
-        <Group id="connected" title="Connected accounts">
-          <p className="text-[12px] text-muted-foreground leading-relaxed">
-            Connection status lives in one place:{' '}
-            <Link to="/services" className="font-medium text-primary underline-offset-2 hover:underline">Connected services</Link>.
-            The Gmail and Calendar cards below check live that each one actually works.
-          </p>
-          <GmailSection />
-          <CalendarSection />
-          <Link to="/github" className="block rounded-xl border border-border bg-card px-5 py-4 text-sm hover:bg-accent/40 transition-colors">
-            <span className="font-medium">GitHub Connection</span>
-            <span className="block text-[12px] text-muted-foreground mt-0.5">Connect Or Check Your Own GitHub Account.</span>
+        <Group id="connected" title="Connected services">
+          <Link to="/services" className="block rounded-xl border border-border bg-card px-5 py-4 text-sm hover:bg-accent/40 transition-colors">
+            <span className="font-medium">Connected services</span>
+            <span className="block text-[12px] text-muted-foreground mt-0.5">All connectors in one place — Gmail, Calendar, GitHub, socials and more.</span>
           </Link>
         </Group>
 
