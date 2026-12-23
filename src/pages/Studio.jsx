@@ -3,9 +3,10 @@ import { base44 } from '@/api/base44Client';
 import PageHeader from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import VoiceSection from '@/components/settings/VoiceSection';
+import AvatarMaker from '@/components/studio/AvatarMaker';
 import VideoSegmentsPlayer from '@/components/chat/VideoSegmentsPlayer';
 import { cn } from '@/lib/utils';
-import { Image as ImageIcon, Clapperboard, Mic, Upload, Loader2, Download } from 'lucide-react';
+import { Image as ImageIcon, Clapperboard, Mic, Upload, CircleUserRound, Loader2, Download } from 'lucide-react';
 
 // LBC Studio — one home for creating: upgraded Image Studio, new Video
 // Studio (same verified video jobs as chat), and Voice direction (how the
@@ -265,6 +266,7 @@ const TABS = [
   { id: 'image', label: 'Image Studio', icon: ImageIcon },
   { id: 'video', label: 'Video Studio', icon: Clapperboard },
   { id: 'voice', label: 'Voice', icon: Mic },
+  { id: 'avatar', label: 'Avatar', icon: CircleUserRound },
 ];
 
 export default function Studio() {
@@ -285,6 +287,7 @@ export default function Studio() {
         {tab === 'image' && <ImageStudioTab />}
         {tab === 'video' && <VideoStudioTab />}
         {tab === 'voice' && <VoiceSection />}
+        {tab === 'avatar' && <AvatarMaker />}
       </div>
     </div>
   );
