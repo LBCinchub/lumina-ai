@@ -50,7 +50,16 @@ export function isEnglish(voice) {
 }
 
 export function englishVoices(voices) {
-  return (Array.isArray(voices) ? voices : []).filter((v) => v && v.name && isEnglish(v));
+  // Browsers often list the same voice twice (e.g. Samantha, Daniel) —
+  // one dropdown entry per name+language, preferring the default voice.
+  const byKey = new Map();
+  for (const v of Array.isArray(voices) ? voices : []) {
+    if (!v || !v.name || !isEnglish(v)) continue;
+    const key = `${v.name.trim().toLowerCase()}|${String(v.lang).toLowerCase()}`;
+    const prev = byKey.get(key);
+    if (!prev || (v.default && !prev.default)) byKey.set(key, v);
+  }
+  return [...byKey.values()];
 }
 
 export function loadVoicePrefs() {
