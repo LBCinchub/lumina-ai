@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Play, Square } from 'lucide-react';
 import {
-  englishVoices, loadVoicePrefs, saveVoicePrefs, voicePlan , RATE_MIN, RATE_MAX,
+  englishVoices, loadVoicePrefs, saveVoicePrefs, voicePlan, VOICE_PRESETS, presetVoice, RATE_MIN, RATE_MAX,
 } from '@/lib/voicePreferences';
 
 const SAMPLE = "I'm LBC AI. I keep the context that matters and think it through with you, so the next step is always clear.";
@@ -51,6 +51,10 @@ export default function VoiceSection() {
   };
 
   const changeVoice = (name) => setPrefs(saveVoicePrefs({ voiceName: name }));
+  const applyPreset = (preset) => {
+    const v = presetVoice(voices, preset);
+    setPrefs(saveVoicePrefs({ voiceName: v?.name || '', rate: preset.rate }));
+  };
   const changeRate = (rate) => setPrefs(saveVoicePrefs({ rate }));
 
   return (
@@ -69,6 +73,14 @@ export default function VoiceSection() {
       ) : (
         <div className="rounded-xl border border-border bg-card px-4 py-4 space-y-4">
           <div>
+            <div className="flex flex-wrap gap-2 mb-3">
+              {VOICE_PRESETS.map((preset) => (
+                <button key={preset.id} type="button" onClick={() => applyPreset(preset)}
+                  className="min-h-[40px] px-3 rounded-full border border-border text-[12.5px] hover:bg-accent">
+                  {preset.label}
+                </button>
+              ))}
+            </div>
             <label htmlFor="voice-choice" className="block text-[12px] font-medium mb-1.5">Voice</label>
             <select
               id="voice-choice"
