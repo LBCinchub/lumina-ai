@@ -60,16 +60,16 @@ export default function AppShell({ children }) {
       </header>
 
       <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
-        <SheetContent side="left" className="w-[86vw] max-w-[320px] p-0 bg-sidebar flex flex-col">
+        <SheetContent side="left" className="w-[86vw] max-w-[320px] h-[100dvh] max-h-[100dvh] overflow-hidden p-0 bg-sidebar flex flex-col">
           <SheetTitle className="sr-only">Navigation</SheetTitle>
           <SheetDescription className="sr-only">LBC Ultra AI Workspaces And Tools</SheetDescription>
-          <div className="px-5 h-16 flex items-center"><Brand /></div>
+          <div className="px-5 h-16 shrink-0 flex items-center"><Brand /></div>
           <NavSections isAdmin={isAdmin} onNavigate={() => setDrawerOpen(false)} />
           <AccountFooter user={user} showNotifications={false} />
         </SheetContent>
       </Sheet>
 
-      <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-x-hidden overflow-y-auto pt-[calc(3.5rem+env(safe-area-inset-top))] md:pt-0 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
+      <main className="relative z-10 flex-1 flex flex-col min-w-0 min-h-0 overflow-x-hidden overflow-y-auto pt-[calc(3.5rem+env(safe-area-inset-top))] md:pt-0 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
         {children ?? <Outlet />}
       </main>
 
