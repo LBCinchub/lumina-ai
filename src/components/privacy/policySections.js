@@ -1,5 +1,5 @@
 // Privacy policy content. Keep it in step with what the app actually does.
-export const LAST_UPDATED = 'November 2, 2026';
+export const LAST_UPDATED = 'December 24, 2026';
 
 // Where people send privacy requests.
 export const CONTACT_EMAIL = 'lbcnetworkteam@gmail.com';
@@ -122,7 +122,7 @@ export const POLICY_SECTIONS = [
   {
     title: 'LBC Ultra Browser Agent (Chrome Extension)',
     paragraphs: [
-      'This section applies to the LBC Ultra — Browser Agent Chrome extension. Effective date for this extension section: [TO CONFIRM before Chrome Web Store submission]. The extension lets you ask the LBC AI assistant to perform browsing tasks (open, search, read, click, type, scroll, fill forms) in your own Chrome, from the extension side panel/popup or from lbchub.site. It asks for your approval before risky actions such as submit, login, purchase, send, delete, book, pay, or confirm, and you can stop a task at any time.',
+      'This section applies to the LBC Ultra — Browser Agent Chrome extension. Effective date for this extension section: December 24, 2026. The extension lets you ask the LBC AI assistant to perform browsing tasks (open, search, read, click, type, scroll, fill forms) in your own Chrome, from the extension side panel/popup or from lbchub.site. It asks for your approval before risky actions such as submit, login, purchase, send, delete, book, pay, or confirm, and you can stop a task at any time.',
     ],
     points: [
       { label: 'Task Instructions', text: 'Text you type in the side panel (and transcripts of voice input) is sent over HTTPS to lbchub.site (/functions/lbcExtensionPlan, with your lbchub.site sign-in cookie) so the LBC AI service can plan the task, and is forwarded from there to the LBC AI API (lbc-ai-api.vercel.app) to generate the plan/reply. Tasks run from the toolbar popup, and tasks run while signed out or offline, are parsed locally in the extension and are not sent.' },
@@ -133,7 +133,7 @@ export const POLICY_SECTIONS = [
       { label: 'What We Do Not Do', text: 'We do not sell extension data, use it for advertising, or use it to determine creditworthiness, and we do not use task or page data for any purpose unrelated to carrying out the browser task you asked for. The extension contains no analytics or tracking code and does not collect your browsing history. It only accesses pages you direct it to, and page access on sites other than lbchub.site is optional, granted by you in Chrome, and revocable at any time in chrome://extensions. Only lbchub.site pages and the extension’s own popup/side panel can command the extension.' },
       { label: 'Limited Use', text: "LBC Ultra — Browser Agent's use of information received from Chrome APIs adheres to the Chrome Web Store User Data Policy, including the Limited Use requirements: data is collected and used only as necessary to provide the user-facing browser-task feature described above, is not transferred to third parties except as necessary to provide that feature (the LBC AI planning service named above), and is not used for advertising, sale to data brokers, or credit decisions." },
       { label: 'Your Choices', text: 'Decline or revoke “Grant page access” (the agent can still open and search tabs, but cannot click/type/read on other sites); use the Stop button to halt a task immediately; decline the approval dialog to prevent any risky action; sign out of lbchub.site to disable AI planning (simple tasks then run locally); or uninstall the extension at any time to remove it and its local log.' },
-      { label: 'Contact For Extension Privacy', text: '[TO CONFIRM — support/privacy contact email for the extension listing]. Until confirmed, use the contact email in “Contact Us” below.' },
+      { label: 'Contact For Extension Privacy', text: 'For extension privacy questions, contact LBC Network at Tarek@LBC.Network.' },
     ],
   },
   {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INTRO, POLICY_SECTIONS } from '../src/components/privacy/policySections.js';
+import { INTRO, LAST_UPDATED, POLICY_SECTIONS } from '../src/components/privacy/policySections.js';
 
 test('privacy policy covers the Chrome extension for store review', () => {
   assert.match(INTRO, /Browser Agent Chrome extension/);
@@ -15,6 +15,9 @@ test('privacy policy covers the Chrome extension for store review', () => {
     'does not record or store audio',
     'local extension storage',
     'revocable at any time',
-    '[TO CONFIRM',
+    'December 24, 2026',
+    'Tarek@LBC.Network',
   ]) assert.ok(text.includes(needle), `mentions ${needle}`);
+  assert.equal(LAST_UPDATED, 'December 24, 2026');
+  assert.ok(!text.includes('[TO CONFIRM'), 'no placeholders remain');
 });
