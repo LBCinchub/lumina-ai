@@ -4,16 +4,19 @@ import { Link } from 'react-router-dom';
 import BrandLogo from '@/components/brand/BrandLogo';
 import SuggestedPrompts from '@/components/chat/SuggestedPrompts';
 import WelcomeMoment from '@/components/chat/WelcomeMoment';
+import ExtensionStatus, { useExtensionStatus } from '@/components/chat/ExtensionStatus';
 
 const chip = 'inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl border border-border bg-card text-sm text-foreground/85 hover:bg-accent hover:text-accent-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 // Compact welcome with shortcuts to features that already exist.
 export default function ChatEmptyState({ opener, hasContext, onDeepSearch, onImage, onPrompt, onHandsFree }) {
+  const extState = useExtensionStatus();
   return (
     <div className="h-full flex flex-col items-center justify-center px-5 py-10 motion-safe:animate-fade-up">
       <BrandLogo size={64} alt="LBC Ultra AI" className="mb-5" />
       <h1 className="font-serif text-2xl md:text-3xl tracking-tight text-center mb-2 max-w-lg">{opener}</h1>
       <p className="text-sm text-muted-foreground text-center max-w-sm">Converse, Build, And Grow With LBC Ultra AI.</p>
+      <ExtensionStatus state={extState} className="mt-3 flex flex-col items-center" />
       <WelcomeMoment />
       <div className="grid sm:grid-cols-2 gap-3 w-full max-w-xl mt-6 text-left">
         <Link to="/build" className="rounded-2xl border border-primary/40 bg-primary/10 p-4 hover:bg-primary/15 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">

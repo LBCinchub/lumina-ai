@@ -1,0 +1,104 @@
+import test from 'node:test'; import assert from 'node:assert'; import fs from 'node:fs';
+import {
+  createExtensionClient, dispatchBrowserInput, extensionStatusLabel, extensionVersion,
+} from '../src/lib/chromeExtension.js';
+const read = p => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
+
+// Minimal window/document fakes: the fake extension answers postMessage
+// requests exactly like extensions/lbc-browser/content.js does.
+function fakeBrowser({ version = '2.0.0', answer = true } = {}) {
+  const listeners = new Set();
+  const sent = [];
+  const win = {
+    location: { origin: 'https://lbchub.site' },
+    addEventListener: (t, h) => listeners.add(h),
+    removeEventListener: (t, h) => listeners.delete(h),
+    postMessage: (msg) => {
+      sent.push(msg);
+      if (!answer || msg.type !== 'LBC_EXT_REQUEST') return;
+      const result = msg.action === 'ping'
+        ? { ok: true, version, running: false, log: [] }
+        : { ok: true, action: msg.action, payload: msg.payload, log: [{ status: 'done', message: 'ok' }] };
+      queueMicrotask(() => [...listeners].forEach(h => h({
+        data: { source: 'lbc-browser-extension', type: 'LBC_EXT_RESPONSE', id: msg.id, result },
+      })));
+    },
+  };
+  const doc = { documentElement: { dataset: version ? { lbcBrowserExtension: version } : {} } };
+  return { win, doc, sent, listeners };
+}
+
+test('detection: dataset flag + ping verifies connected with version', async () => {
+  const { win, doc, sent } = fakeBrowser();
+  const client = createExtensionClient({ win, doc });
+  assert.equal(extensionVersion(doc), '2.0.0');
+  const state = await client.probe({ detectTimeoutMs: 50, pingTimeoutMs: 200 });
+  assert.deepEqual({ status: state.status, version: state.version }, { status: 'connected', version: '2.0.0' });
+  assert.equal(sent[0].source, 'lbc-ai-app');
+  assert.equal(sent[0].action, 'ping');
+  assert.equal(extensionStatusLabel(state), 'Extension connected ✓ v2.0.0 — agent can use your Chrome');
+});
+
+test('detection: absent extension and unanswered ping are not "connected"', async () => {
+  const absent = fakeBrowser({ version: null });
+  const s1 = await createExtensionClient(absent).probe({ detectTimeoutMs: 20, pingTimeoutMs: 50 });
+  assert.equal(s1.status, 'absent');
+  assert.match(extensionStatusLabel(s1), /Extension not detected — install\/open LBC Ultra/);
+
+  const silent = fakeBrowser({ answer: false });
+  const s2 = await createExtensionClient(silent).probe({ detectTimeoutMs: 20, pingTimeoutMs: 30 });
+  assert.equal(s2.status, 'absent');
+  assert.match(s2.error, /timed out/);
+  assert.ok(extensionStatusLabel({ status: 'checking' }).length > 0, 'pill never empty');
+});
+
+test('request/response correlation, payload, timeout, cleanup', async () => {
+  const { win, doc, sent, listeners } = fakeBrowser();
+  const client = createExtensionClient({ win, doc });
+  const r = await client.request('runTask', { text: 'search LBC Network' }, 200);
+  assert.equal(r.ok, true);
+  assert.equal(sent[0].type, 'LBC_EXT_REQUEST');
+  assert.deepEqual(sent[0].payload, { text: 'search LBC Network' });
+  assert.ok(sent[0].id);
+  assert.equal(listeners.size, 0, 'listener cleaned up');
+
+  const silent = fakeBrowser({ answer: false });
+  const t = await createExtensionClient(silent).request('ping', {}, 30);
+  assert.deepEqual(t, { ok: false, error: 'Extension timed out.' });
+  assert.equal(silent.listeners.size, 0);
+});
+
+test('dispatch: connected extension gets task/search/open; absent gets preview', () => {
+  const url = 'https://www.google.com/search?q=LBC%20Network';
+  assert.deepEqual(
+    dispatchBrowserInput('Search for LBC Network', { connected: true, url }),
+    { kind: 'extension', action: 'search', payload: { query: 'LBC Network' } });
+  assert.deepEqual(
+    dispatchBrowserInput('LBC Network', { connected: true, url }),
+    { kind: 'extension', action: 'search', payload: { query: 'LBC Network' } });
+  assert.deepEqual(
+    dispatchBrowserInput('open hajwheels.com, then read the page', { connected: true, url: 'https://hajwheels.com' }),
+    { kind: 'extension', action: 'runTask', payload: { text: 'open hajwheels.com, then read the page' } });
+  assert.deepEqual(
+    dispatchBrowserInput('hajwheels.com', { connected: true, url: 'https://hajwheels.com' }),
+    { kind: 'extension', action: 'openTab', payload: { url: 'https://hajwheels.com' } });
+  assert.deepEqual(
+    dispatchBrowserInput('click submit', { connected: true, url }),
+    { kind: 'extension', action: 'runTask', payload: { text: 'click submit' } },
+    'risky tasks still go to the extension approval gate, never the preview');
+  assert.deepEqual(
+    dispatchBrowserInput('LBC Network', { connected: false, url }),
+    { kind: 'preview', url });
+  assert.deepEqual(dispatchBrowserInput('  ', { connected: true, url }), { kind: 'none' });
+});
+
+test('site wiring: home pill, /browser dispatch + stop/log, panel status', () => {
+  const home = read('src/components/chat/ChatEmptyState.jsx');
+  assert.ok(home.includes('ExtensionStatus'), 'home shows extension status pill');
+  const page = read('src/pages/WebBrowser.jsx');
+  for (const k of ['dispatchBrowserInput', 'ExtensionStatus', "extDo('stopTask'", "extDo('readPage'", 'Preview fallback', 'taskLog'])
+    assert.ok(page.includes(k), k);
+  assert.ok(!page.includes('browser engine is connected'), 'stale backend-ready footer removed');
+  const panel = read('src/components/chat/BrowserPanel.jsx');
+  assert.ok(panel.includes('useExtensionStatus') && panel.includes('extensionStatusLabel'));
+});
