@@ -4,7 +4,7 @@ export const LAST_UPDATED = 'November 2, 2026';
 // Where people send privacy requests.
 export const CONTACT_EMAIL = 'lbcnetworkteam@gmail.com';
 
-export const INTRO = 'This policy explains what information LBC AI collects, how it is used and shared, and the choices you have. It applies to the LBC AI app at lbchub.site.';
+export const INTRO = 'This policy explains what information LBC AI collects, how it is used and shared, and the choices you have. It applies to the LBC AI app at lbchub.site and to the LBC Ultra — Browser Agent Chrome extension (see “LBC Ultra Browser Agent (Chrome Extension)” below).';
 
 export const POLICY_SECTIONS = [
   {
@@ -118,6 +118,23 @@ export const POLICY_SECTIONS = [
   {
     title: 'Changes To This Policy',
     paragraphs: ['We may update this policy as LBC AI changes. We will change the date at the top, and we will tell you in the app or by email before significant changes take effect.'],
+  },
+  {
+    title: 'LBC Ultra Browser Agent (Chrome Extension)',
+    paragraphs: [
+      'This section applies to the LBC Ultra — Browser Agent Chrome extension. Effective date for this extension section: [TO CONFIRM before Chrome Web Store submission]. The extension lets you ask the LBC AI assistant to perform browsing tasks (open, search, read, click, type, scroll, fill forms) in your own Chrome, from the extension side panel/popup or from lbchub.site. It asks for your approval before risky actions such as submit, login, purchase, send, delete, book, pay, or confirm, and you can stop a task at any time.',
+    ],
+    points: [
+      { label: 'Task Instructions', text: 'Text you type in the side panel (and transcripts of voice input) is sent over HTTPS to lbchub.site (/functions/lbcExtensionPlan, with your lbchub.site sign-in cookie) so the LBC AI service can plan the task, and is forwarded from there to the LBC AI API (lbc-ai-api.vercel.app) to generate the plan/reply. Tasks run from the toolbar popup, and tasks run while signed out or offline, are parsed locally in the extension and are not sent.' },
+      { label: 'Page Content', text: 'When your task refers to the current page (for example “summarize this page”), the page title, URL, and up to about 6,000 characters of its visible text are included in the planning request above. When you use “Read page”, the page title, URL, and up to 8,000 characters of visible text are shown in the extension panel, or returned to your own lbchub.site chat if you requested it from there.' },
+      { label: 'Voice Input', text: "If you click Voice, Chrome's built-in speech recognition converts your speech to text; Chrome may process audio using Google's speech services depending on your Chrome version and settings. Only the resulting transcript is treated as a task instruction, as described above. The extension does not record or store audio." },
+      { label: 'Local Task Log', text: "The extension stores the last 60 task-log entries (timestamps, step descriptions, URLs opened, page titles read) and a running/stopped flag in Chrome's local extension storage on your device, so the popup/side panel can show progress. This log is not transmitted to us. Removing the extension deletes it." },
+      { label: 'Account Session', text: 'Planning requests include your lbchub.site sign-in cookie so the server can verify your account. The extension itself does not read, store, or send your password, and it contains no API keys.' },
+      { label: 'What We Do Not Do', text: 'We do not sell extension data, use it for advertising, or use it to determine creditworthiness, and we do not use task or page data for any purpose unrelated to carrying out the browser task you asked for. The extension contains no analytics or tracking code and does not collect your browsing history. It only accesses pages you direct it to, and page access on sites other than lbchub.site is optional, granted by you in Chrome, and revocable at any time in chrome://extensions. Only lbchub.site pages and the extension’s own popup/side panel can command the extension.' },
+      { label: 'Limited Use', text: "LBC Ultra — Browser Agent's use of information received from Chrome APIs adheres to the Chrome Web Store User Data Policy, including the Limited Use requirements: data is collected and used only as necessary to provide the user-facing browser-task feature described above, is not transferred to third parties except as necessary to provide that feature (the LBC AI planning service named above), and is not used for advertising, sale to data brokers, or credit decisions." },
+      { label: 'Your Choices', text: 'Decline or revoke “Grant page access” (the agent can still open and search tabs, but cannot click/type/read on other sites); use the Stop button to halt a task immediately; decline the approval dialog to prevent any risky action; sign out of lbchub.site to disable AI planning (simple tasks then run locally); or uninstall the extension at any time to remove it and its local log.' },
+      { label: 'Contact For Extension Privacy', text: '[TO CONFIRM — support/privacy contact email for the extension listing]. Until confirmed, use the contact email in “Contact Us” below.' },
+    ],
   },
   {
     title: 'Contact Us',
