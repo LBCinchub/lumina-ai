@@ -3,7 +3,7 @@ const read = p => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 test('manifest MV3 minimal, bridge only lbchub.site', () => {
   const m = JSON.parse(read('extensions/lbc-browser/manifest.json'));
   assert.equal(m.manifest_version, 3);
-  assert.deepEqual(m.permissions.sort(), ['activeTab', 'scripting', 'storage', 'tabs']);
+  assert.deepEqual(m.permissions.sort(), ['activeTab', 'scripting', 'sidePanel', 'storage', 'tabs']);
   assert.ok(m.content_scripts[0].matches.every(x => x.includes('lbchub.site')));
   assert.ok(!JSON.stringify(m).match(/api[_-]?key|secret/i));
 });

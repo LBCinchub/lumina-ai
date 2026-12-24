@@ -26,7 +26,7 @@ No secrets are stored or sent. Only lbchub.site pages can command it.
 - Status log shows every step; **Stop** ends the task.
 
 ## Permissions (minimal)
-`activeTab, tabs, scripting, storage` + host access only to lbchub.site.
+`activeTab, tabs, scripting, storage, sidePanel` + host access only to lbchub.site.
 Page access on other sites is optional and granted by you in the popup.
 
 ## LBC Ultra side panel (v2)
