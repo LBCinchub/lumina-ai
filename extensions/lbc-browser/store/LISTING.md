@@ -32,7 +32,9 @@ Chrome, under your control:
   you grant it, the agent can only open and search tabs.
 - No passwords or API keys are stored in or sent by the extension. Smart
   planning runs on lbchub.site after you sign in there; if you are signed
-  out or offline, simple tasks still run with a built-in local parser.
+  out or offline, the panel says so plainly and simple tasks still run
+  with built-in local browser control (known sites open directly;
+  search only when you ask to search).
 
 Examples: "open example.com, then read the page" · "search winter tires
 Ottawa, then summarize" · "open the booking page, then click Book

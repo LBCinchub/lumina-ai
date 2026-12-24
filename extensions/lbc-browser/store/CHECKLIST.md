@@ -8,7 +8,7 @@ decides. Official sources: developer.chrome.com/docs/webstore/prepare,
 
 ## Package
 
-- [x] Manifest V3, version 2.0.0, name 25/75 chars, description 75/132 chars
+- [x] Manifest V3, version 2.0.1 (supersedes 2.0.0 zip — upload 2.0.1), name 25/75 chars, description 75/132 chars
 - [x] Icons 16/32/48/128 PNG in `icons/` + `action.default_icon`
       (existing LBC brand mark from `public/brand/`)
 - [x] Submission zip: `manifest.json` at zip root, runtime files only
