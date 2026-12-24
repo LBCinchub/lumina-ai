@@ -1,7 +1,7 @@
 {
   "action": {
     "default_popup": "popup.html",
-    "default_title": "LBC Browser"
+    "default_title": "LBC Ultra"
   },
   "background": {
     "service_worker": "background.js",
@@ -19,13 +19,13 @@
       "run_at": "document_idle"
     }
   ],
-  "description": "Lets the LBC AI agent on lbchub.site open, search, read and do approved tasks in your Chrome.",
+  "description": "LBC Ultra side-panel agent: chat, voice, and approved tasks in your Chrome.",
   "host_permissions": [
     "https://lbchub.site/*",
     "https://www.lbchub.site/*"
   ],
   "manifest_version": 3,
-  "name": "LBC Browser \u2014 Agent for lbchub.site",
+  "name": "LBC Ultra \u2014 Browser Agent",
   "optional_host_permissions": [
     "https://*/*",
     "http://*/*"
@@ -34,7 +34,11 @@
     "activeTab",
     "tabs",
     "scripting",
-    "storage"
+    "storage",
+    "sidePanel"
   ],
-  "version": "1.0.0"
+  "version": "2.0.0",
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  }
 }

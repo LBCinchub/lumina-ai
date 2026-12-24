@@ -1,0 +1,17 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{font-family:system-ui;margin:0;background:#07131a;color:#eafffb;display:flex;flex-direction:column;height:100vh}
+header{padding:14px}h1{font-size:18px;margin:0}.sub{font-size:12px;opacity:.75}
+#chat{flex:1;overflow:auto;padding:0 14px}.msg{background:#0b2230;border-radius:12px;padding:10px;margin:8px 0;white-space:pre-wrap;font-size:14px}
+.me{background:#134e4a;margin-left:32px}.log{font-size:12px;opacity:.85}
+footer{padding:12px}textarea{width:100%;box-sizing:border-box;border-radius:12px;border:1px solid #155e56;background:#0b2230;color:#fff;padding:10px;min-height:64px}
+.row{display:flex;gap:8px;margin-top:8px}button{flex:1;min-height:44px;border:0;border-radius:12px;background:#0d9488;color:#fff;font-size:15px;cursor:pointer}
+button.alt{background:#134e4a}button.stop{background:#b91c1c}
+</style></head><body>
+<header><h1>✨ LBC Ultra</h1><div class="sub">Ask me to do tasks in your Chrome. I ask approval before submit / login / purchase / send.</div></header>
+<div id="chat"><div class="msg">Hi Mister T — try: “open hajwheels.com, then read the page” or “search winter tires Ottawa, then summarize”.</div></div>
+<footer>
+<textarea id="task" placeholder="Type or speak a task…"></textarea>
+<div class="row"><button id="run">▶ Do it</button><button id="voice" class="alt">🎤 Voice</button><button id="stop" class="stop">■ Stop</button></div>
+<div class="row"><button id="read" class="alt">Read this page</button><button id="grant" class="alt">Grant page access</button><button id="open" class="alt">lbchub.site</button></div>
+</footer>
+<script type="module" src="sidepanel.js"></script></body></html>

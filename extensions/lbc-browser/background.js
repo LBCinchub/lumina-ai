@@ -67,6 +67,7 @@ async function runTask(task, originTabId) {
         if (!tabId) tabId = (await activeTab())?.id;
         result = await readTab(tabId);
         note('done', 'Read: ' + (result?.title || result?.url || 'page'));
+      } else if (step.type === 'wait') { await sleep(1500); note('done','Waited');
       } else {
         if (!tabId) tabId = (await activeTab())?.id;
         if (risky && !(await approve(originTabId || tabId, step.label))) { note('blocked', 'You did not approve: ' + step.label); break; }
@@ -95,7 +96,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (!fromApp && !fromPopup) return sendResponse({ ok: false, error: 'Only lbchub.site can command LBC Browser.' });
     const p = msg.payload || {};
     try {
-      if (msg.action === 'ping') return sendResponse({ ok: true, version: '1.0.0', running, log });
+      if (msg.action === 'ping') return sendResponse({ ok: true, version: '2.0.0', running, log });
       if (msg.action === 'openTab' || msg.action === 'navigate' || msg.action === 'search') {
         const url = toUrl(p.url || p.query);
         if (RISKY.test(p.label || '') && !(await approve(sender.tab.id, p.label))) return sendResponse({ ok: false, error: 'Not approved.' });
