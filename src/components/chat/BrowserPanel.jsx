@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Globe, Search, ShieldCheck, ExternalLink, X } from 'lucide-react';
 import { toBrowserUrl, needsApproval } from '@/lib/webBrowser';
-import { onExtensionReady, extensionRequest, EXT_INSTALL_STEPS } from '@/lib/chromeExtension';
+import { extensionRequest, EXT_INSTALL_STEPS, extensionStatusLabel } from '@/lib/chromeExtension';
+import { useExtensionStatus } from '@/components/chat/ExtensionStatus';
 import { agentComputerStatus, agentComputerRun, agentComputerTask, agentComputerApprove, planSteps, AGENT_COMPUTER_SETUP } from '@/lib/agentComputer';
 
 // Embedded agent browser inside chat: preview, URL/search, status,
@@ -14,11 +15,11 @@ export default function BrowserPanel({ initialUrl, onClose }) {
   const [sources, setSources] = useState(initialUrl ? [initialUrl] : []);
   const [approved, setApproved] = useState(false);
   const risky = needsApproval(input);
-  const [ext, setExt] = useState(false);
+  const extState = useExtensionStatus();
+  const ext = extState.status === 'connected';
   const [task, setTask] = useState('');
   const [taskLog, setTaskLog] = useState([]);
   const [pageText, setPageText] = useState('');
-  useEffect(() => onExtensionReady(setExt), []);
   const [ac, setAc] = useState(null); const [acTask, setAcTask] = useState(null);
   useEffect(() => { agentComputerStatus().then(setAc).catch(() => setAc({ connected: false })); }, []);
   const acRun = async () => {
@@ -80,7 +81,7 @@ export default function BrowserPanel({ initialUrl, onClose }) {
             onLoad={() => setStatus('Preview loaded. If it looks blank, that site blocks previews — use New tab.')} />
         )}
         <div className="rounded-xl border border-teal-500/40 bg-teal-500/5 px-3 py-2 space-y-2">
-          <div className="text-sm font-medium">Chrome extension {ext ? 'connected ✓ — agent can use your Chrome' : 'not detected'}</div>
+          <div className="text-sm font-medium" role="status">{extensionStatusLabel(extState)}</div>
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={!url} onClick={() => extDo('openTab', { url })} className="min-h-[40px] px-3 rounded-lg bg-teal-600 text-white text-sm disabled:opacity-40">Open in Chrome</button>
             <button type="button" onClick={() => extDo('readPage', {})} className="min-h-[40px] px-3 rounded-lg border border-border text-sm">Read page</button>
