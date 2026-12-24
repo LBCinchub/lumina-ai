@@ -82,3 +82,11 @@ data brokers, or credit decisions.
 If our data practices change, we will update this policy and, where
 required, notify users through the extension listing or lbchub.site before
 the change takes effect.
+
+
+**Planner authentication (v2.0.1):** smart-planning requests are made
+from your open lbchub.site tab (content-script bridge) so your existing
+lbchub.site sign-in can authenticate them. Your session token is read
+transiently in that page context, sent only to lbchub.site, and is never
+stored in, or returned to, the extension. If no lbchub.site tab is open or
+you are signed out, the panel says so and built-in local control runs.

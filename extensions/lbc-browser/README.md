@@ -37,6 +37,18 @@ justifications, privacy policy draft, checklist) live in `store/`.
 `activeTab, tabs, scripting, storage, sidePanel` + host access only to lbchub.site.
 Page access on other sites is optional and granted by you in the popup.
 
+## What's new in 2.0.1 — real browser control
+Known sites open directly (“open GitHub”, even “OPEN GIT HUB”); “sign in to
+Gmail” opens the site and clicks Sign in after your approval (you type your
+own password); “connect my GitHub” opens it and explains the part only you
+can finish; “check my Gmail” opens + reads it; greetings get a reply.
+Search happens ONLY when you say search/find/google — unknown requests ask
+instead of silently Googling. Simple tasks run locally; complex tasks use
+AI planning via lbchub.site, and planner failures (signed out / offline /
+server) are shown with a next step, never hidden. Branded side panel +
+popup with status pills, quick actions, timestamped activity log, prominent
+Stop, and plain-language results.
+
 ## LBC Ultra side panel (v2)
 Click LBC icon → **Open LBC Ultra side panel**. Chat/voice tasks, planner via
 lbchub.site (sign in there first; no keys in extension), read/click/type/

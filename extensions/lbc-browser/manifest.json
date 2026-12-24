@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "LBC Ultra — Browser Agent",
   "short_name": "LBC Ultra",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "LBC Ultra side-panel agent: chat, voice, and approved tasks in your Chrome.",
   "homepage_url": "https://lbchub.site",
   "icons": {

@@ -31,4 +31,17 @@ test('background approval, stop, log; panel detects + install steps', () => {
   for (const k of ['Open in Chrome', 'Read page', 'Stop task', 'Install LBC Browser', 'extension connected'.slice(0, 9)]) assert.ok(panel.includes(k), k);
   assert.ok(read('extensions/lbc-browser/README.md').includes('Load unpacked'));
   assert.ok(read('extensions/lbc-browser/popup.html').includes('Run task'));
+  // v2.0.1 properness: version consistent everywhere, branded accessible UI,
+  // disclosure prominent, chips, aria-live log, planner errors visible.
+  const m2 = JSON.parse(read('extensions/lbc-browser/manifest.json'));
+  assert.equal(m2.version, '2.0.1');
+  assert.ok(read('extensions/lbc-browser/content.js').includes("VERSION = '2.0.1'"));
+  assert.ok(bg.includes("version: '2.0.1'"));
+  for (const f of ['sidepanel.html', 'popup.html']) {
+    const h = read('extensions/lbc-browser/' + f);
+    for (const k of ['ui.css', 'aria-live', 'Your data:', 'data-task=', 'Grant page access', 'id="stop"', 'v2.0.1']) assert.ok(h.includes(k), f + ' ' + k);
+  }
+  const sp = read('extensions/lbc-browser/sidepanel.js');
+  for (const k of ['Starting', 'plan.error', 'taskStatus', 'setBusy']) assert.ok(sp.includes(k), k);
+  assert.ok(!read('extensions/lbc-browser/planner.js').includes('catch {}'), 'no silent planner catch');
 });

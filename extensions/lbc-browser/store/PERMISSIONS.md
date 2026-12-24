@@ -1,7 +1,7 @@
 # Permission justifications & data-use disclosures
 
 Paste into the Developer Dashboard "Privacy practices" tab. Based on a code
-audit of `extensions/lbc-browser/` (v2.0.0) on 2026-12-24.
+audit of `extensions/lbc-browser/` (v2.0.1) on 2026-12-24.
 
 ## Permission justifications
 
@@ -100,3 +100,11 @@ and not used to determine creditworthiness.
   current-tab reading must work before/without that grant.
 - Reviewers need a working lbchub.site test account to verify AI planning;
   provide one in the dashboard notes (never in this repo).
+
+
+**Planner authentication (v2.0.1):** smart-planning requests are made
+from your open lbchub.site tab (content-script bridge) so your existing
+lbchub.site sign-in can authenticate them. Your session token is read
+transiently in that page context, sent only to lbchub.site, and is never
+stored in, or returned to, the extension. If no lbchub.site tab is open or
+you are signed out, the panel says so and built-in local control runs.

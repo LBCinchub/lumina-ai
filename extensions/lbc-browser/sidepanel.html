@@ -1,17 +1,40 @@
-<!doctype html><html><head><meta charset="utf-8"><style>
-body{font-family:system-ui;margin:0;background:#07131a;color:#eafffb;display:flex;flex-direction:column;height:100vh}
-header{padding:14px}h1{font-size:18px;margin:0}.sub{font-size:12px;opacity:.75}
-#chat{flex:1;overflow:auto;padding:0 14px}.msg{background:#0b2230;border-radius:12px;padding:10px;margin:8px 0;white-space:pre-wrap;font-size:14px}
-.me{background:#134e4a;margin-left:32px}.log{font-size:12px;opacity:.85}
-footer{padding:12px}textarea{width:100%;box-sizing:border-box;border-radius:12px;border:1px solid #155e56;background:#0b2230;color:#fff;padding:10px;min-height:64px}
-.row{display:flex;gap:8px;margin-top:8px}button{flex:1;min-height:44px;border:0;border-radius:12px;background:#0d9488;color:#fff;font-size:15px;cursor:pointer}
-button.alt{background:#134e4a}button.stop{background:#b91c1c}
-</style></head><body>
-<header><h1>✨ LBC Ultra</h1><div class="sub">Ask me to do tasks in your Chrome. I ask approval before submit / login / purchase / send. Tasks you send go to lbchub.site for AI planning; page text is included only when you ask about this page.</div></header>
-<div id="chat"><div class="msg">Hi — try: “open example.com, then read the page” or “search winter tires Ottawa, then summarize”.</div></div>
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>LBC Ultra — Browser Agent</title><link rel="stylesheet" href="ui.css">
+<style>body{display:flex;flex-direction:column;height:100vh}main{flex:1;overflow:auto}</style></head><body>
+<header>
+  <div class="brand"><img src="icons/icon48.png" alt=""><h1>LBC Ultra</h1></div>
+  <div class="sub">I control this Chrome for you — open sites, sign in, check pages, click, type, read. I always ask your approval before submit / login / purchase / send.</div>
+  <div class="pills" role="status" aria-live="polite">
+    <span class="pill" id="statusPill">Ready</span>
+    <span class="pill warn" id="accessPill">Page access: not granted yet</span>
+    <span class="pill" id="plannerPill">Smart planning: checking…</span><span class="pill" id="versionPill">v2.0.1</span>
+  </div>
+  <div class="disclosure"><strong>Your data:</strong> simple tasks (open / sign in / check a known site) run locally in this extension. Complex tasks go to lbchub.site for AI planning; page text is included only when you ask about this page. No passwords or keys are stored or sent.</div>
+</header>
+<main>
+  <div id="chat" aria-live="polite" aria-label="Conversation"></div>
+  <section id="log" aria-live="polite" aria-label="Task activity"><h2>Activity</h2><div id="logLines"><div class="empty">Nothing yet — give me a task below and every step will show here.</div></div></section>
+</main>
 <footer>
-<textarea id="task" placeholder="Type or speak a task…"></textarea>
-<div class="row"><button id="run">▶ Do it</button><button id="voice" class="alt">🎤 Voice</button><button id="stop" class="stop">■ Stop</button></div>
-<div class="row"><button id="read" class="alt">Read this page</button><button id="grant" class="alt">Grant page access</button><button id="open" class="alt">lbchub.site</button></div>
+  <div class="chips" aria-label="Quick actions">
+    <button class="chip" data-task="open GitHub">Open GitHub</button>
+    <button class="chip" data-task="check my Gmail">Check my Gmail</button>
+    <button class="chip" data-task="read this page">Read page</button>
+    <button class="chip" data-task="summarize this page">Summarize</button>
+    <button class="chip" data-task="search ">Search…</button>
+  </div>
+  <label for="task">What should I do in your Chrome?</label>
+  <textarea id="task" placeholder="e.g. open GitHub · sign in to Gmail · check my YouTube · search winter tires Ottawa" aria-describedby="hint"></textarea>
+  <div class="row">
+    <button id="run" class="primary">▶ Run task</button>
+    <button id="voice" aria-label="Speak a task">🎤 Voice</button>
+    <button id="stop" class="stop" hidden>■ Stop</button>
+  </div>
+  <div class="row">
+    <button id="read">Read this page</button>
+    <button id="grant">Grant page access</button>
+    <button id="open">lbchub.site</button>
+  </div>
+  <div class="hint" id="hint">Enter to run · Shift+Enter for a new line. “Grant page access” lets me click/type/read on sites you choose; without it I can still open and search.</div>
 </footer>
 <script type="module" src="sidepanel.js"></script></body></html>
