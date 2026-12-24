@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Globe, Search, ShieldCheck, ExternalLink, X } from 'lucide-react';
 import { toBrowserUrl, needsApproval } from '@/lib/webBrowser';
-import { extensionRequest, EXT_INSTALL_STEPS, extensionStatusLabel } from '@/lib/chromeExtension';
+import { extensionRequest, EXT_INSTALL_STEPS, extensionStatusLabel, summarizeExtensionResult, dispatchBrowserInput } from '@/lib/chromeExtension';
 import { useExtensionStatus } from '@/components/chat/ExtensionStatus';
 import { agentComputerStatus, agentComputerRun, agentComputerTask, agentComputerApprove, planSteps, AGENT_COMPUTER_SETUP } from '@/lib/agentComputer';
 
@@ -34,13 +34,26 @@ export default function BrowserPanel({ initialUrl, onClose }) {
       if (['queued','running'].includes(t.status)) setTimeout(poll, 1500); };
       setTimeout(poll, 1200); }
   };
+  const [extBusy, setExtBusy] = useState(false);
   const extDo = async (action, payload) => {
-    const r = await extensionRequest(action, payload);
-    if (r?.log) setTaskLog(r.log);
-    if (r?.page) setPageText((r.page.title || '') + '\n' + (r.page.text || '').slice(0, 1500));
-    if (r?.result?.text) setPageText((r.result.title || '') + '\n' + r.result.text.slice(0, 1500));
-    setStatus(r?.ok ? 'Chrome extension: done.' : 'Chrome extension: ' + (r?.error || 'failed'));
-    return r;
+    setExtBusy(true);
+    setStatus(action === 'stopTask' ? 'Sending Stop to your Chrome…' : 'Working in your Chrome…');
+    try {
+      const r = await extensionRequest(action, payload);
+      const sum = summarizeExtensionResult(r, { action });
+      if (r?.log) setTaskLog(r.log);
+      if (sum.page) setPageText((sum.page.title || '') + (sum.page.url ? '\n' + sum.page.url : '') + '\n\n' + sum.page.text.slice(0, 1500));
+      if (sum.opened.length) setSources(prev => [...sum.opened, ...prev.filter(x => !sum.opened.includes(x))].slice(0, 8));
+      // Status derives from the actual result/log — never the typed input.
+      setStatus(sum.text);
+      return r;
+    } finally { setExtBusy(false); }
+  };
+  const runChromeTask = (text) => {
+    const route = dispatchBrowserInput(text, { connected: ext, url: toBrowserUrl(text) });
+    if (route.kind === 'chat') { setStatus('Hey! Tell me what to do in Chrome — e.g. “open GitHub” or “check my GitHub”.'); return; }
+    if (route.kind === 'extension') extDo(route.action, route.payload);
+    else setStatus('Extension not detected — install/open LBC Ultra, then refresh. Preview above can only show pages.');
   };
   const open = (value = input) => {
     const next = toBrowserUrl(value);
@@ -55,7 +68,7 @@ export default function BrowserPanel({ initialUrl, onClose }) {
         <div className="flex items-center gap-2">
           <Globe className="w-4 h-4 shrink-0" />
           <span className="text-sm font-medium">Browser</span>
-          <span className="text-xs text-muted-foreground truncate" role="status">{status}{url ? ` · ${url}` : ''}</span>
+          <span className="text-xs text-muted-foreground truncate" role="status" aria-live="polite">{status}</span>
           <span className="flex-1" />
           {url && <a className="text-xs underline inline-flex items-center gap-1" href={url} target="_blank" rel="noreferrer"><ExternalLink className="w-3 h-3" /> New tab</a>}
           <button type="button" aria-label="Close browser" onClick={onClose} className="p-1"><X className="w-4 h-4" /></button>
@@ -83,18 +96,18 @@ export default function BrowserPanel({ initialUrl, onClose }) {
         <div className="rounded-xl border border-teal-500/40 bg-teal-500/5 px-3 py-2 space-y-2">
           <div className="text-sm font-medium" role="status">{extensionStatusLabel(extState)}</div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={!url} onClick={() => extDo('openTab', { url })} className="min-h-[40px] px-3 rounded-lg bg-teal-600 text-white text-sm disabled:opacity-40">Open in Chrome</button>
-            <button type="button" onClick={() => extDo('readPage', {})} className="min-h-[40px] px-3 rounded-lg border border-border text-sm">Read page</button>
+            <button type="button" disabled={!url || !ext || extBusy} onClick={() => extDo('openTab', { url })} className="min-h-[40px] px-3 rounded-lg bg-teal-600 text-white text-sm disabled:opacity-40">Open in Chrome</button>
+            <button type="button" disabled={!ext || extBusy} onClick={() => extDo('readPage', {})} className="min-h-[40px] px-3 rounded-lg border border-border text-sm disabled:opacity-40">Read page</button>
             <button type="button" onClick={() => extDo('stopTask', {})} className="min-h-[40px] px-3 rounded-lg bg-red-600 text-white text-sm">■ Stop task</button>
           </div>
           <div className="flex gap-2">
             <input className="flex-1 min-w-0 min-h-[44px] rounded-lg border border-border bg-transparent px-3 text-sm" value={task}
-              onChange={e => setTask(e.target.value)} onKeyDown={e => e.key === 'Enter' && task && extDo('runTask', { text: task })}
-              placeholder="Ask AI to do a task in Chrome… e.g. open hajwheels.com, then read the page" aria-label="Chrome task" />
-            <button type="button" onClick={() => task && extDo('runTask', { text: task })} className="min-h-[44px] px-4 rounded-lg bg-foreground text-background text-sm">Run</button>
+              onChange={e => setTask(e.target.value)} onKeyDown={e => e.key === 'Enter' && task && runChromeTask(task)}
+              placeholder="Tell AI what to do in Chrome… e.g. open GitHub, check my GitHub, scroll down" aria-label="Chrome task" />
+            <button type="button" disabled={extBusy || !task.trim()} onClick={() => task && runChromeTask(task)} className="min-h-[44px] px-4 rounded-lg bg-foreground text-background text-sm disabled:opacity-40">{extBusy ? 'Running…' : 'Run'}</button>
           </div>
           <div className="text-xs text-muted-foreground">Steps: open / search / click / type / scroll / read / summarize / fill form. Approval asked before submit, login, purchase or send.</div>
-          {taskLog.length > 0 && <div className="text-xs whitespace-pre-wrap max-h-32 overflow-auto rounded-lg bg-background/60 p-2">{taskLog.map((l, i) => <div key={i}>{l.status}: {l.message}</div>)}</div>}
+          {taskLog.length > 0 && <ol aria-label="Task steps" className="text-xs max-h-32 overflow-auto rounded-lg bg-background/60 p-2 space-y-1">{taskLog.map((l, i) => <li key={i} className={l.status === 'done' ? 'text-teal-700 dark:text-teal-300' : l.status === 'blocked' ? 'text-amber-700 dark:text-amber-300' : l.status === 'stopped' ? 'text-red-700 dark:text-red-300' : ''}>{l.status === 'done' ? '✓ ' : l.status === 'blocked' ? '⚠ ' : l.status === 'stopped' ? '■ ' : '• '}{l.message}</li>)}</ol>}
           {pageText && <div className="text-xs whitespace-pre-wrap max-h-32 overflow-auto rounded-lg bg-background/60 p-2">{pageText}</div>}
           {!ext && <details className="text-xs"><summary className="cursor-pointer underline">Install LBC Browser extension (2 min)</summary>
             <ol className="list-decimal ml-4 mt-1 space-y-1">{EXT_INSTALL_STEPS.map((s, i) => <li key={i}>{s}</li>)}</ol></details>}
