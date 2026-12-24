@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { base44 } from '@/api/base44Client';
 import PageHeader from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
-import VoiceSection from '@/components/settings/VoiceSection';
+import { Link } from 'react-router-dom';
 import AvatarMaker from '@/components/studio/AvatarMaker';
 import VideoSegmentsPlayer from '@/components/chat/VideoSegmentsPlayer';
 import { cn } from '@/lib/utils';
@@ -286,7 +286,7 @@ export default function Studio() {
         </div>
         {tab === 'image' && <ImageStudioTab />}
         {tab === 'video' && <VideoStudioTab />}
-        {tab === 'voice' && <VoiceSection />}
+        {tab === 'voice' && (<div className="rounded-xl border border-border bg-card px-5 py-4 text-sm"><p className="font-medium">Voice lives in Settings</p><p className="text-[12px] text-muted-foreground mt-0.5">One voice choice for the whole app — Women, Men, or Neutral. Nova by default.</p><Link to="/settings#voice" className="inline-flex mt-3 min-h-[44px] items-center px-4 rounded-full border border-border hover:bg-accent">Open Voice Settings</Link></div>)}
         {tab === 'avatar' && <AvatarMaker />}
       </div>
     </div>

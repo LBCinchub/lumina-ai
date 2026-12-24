@@ -34,7 +34,7 @@ export function saveVoice(v) {
   const clean = ALL_VOICES.includes(v) ? v : DEFAULT_VOICE;
   try { window.localStorage.setItem(KEY, clean); } catch { /* private */ }
   // clear old competing prefs
-  try { window.localStorage.removeItem('lbc.oldVoicePrefs'); } catch {}
+  for (const k of ['lbc.oldVoicePrefs','lbc_voice_id','voice','selectedVoice','humanVoice','lbc_human_voice']) { try { window.localStorage.removeItem(k); } catch {} }
   return clean;
 }
 export const VOICE_SPEAKING_EVENT = 'lbc:voice-speaking';
