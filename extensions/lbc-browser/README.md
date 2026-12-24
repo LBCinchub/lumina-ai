@@ -6,18 +6,26 @@ search, read pages, and do tasks you ask in plain words
 **Approval first** before submit / login / purchase / send. Stop button anytime.
 No secrets are stored or sent. Only lbchub.site pages can command it.
 
-## Install (2 minutes, no store needed)
+## Install (one click, once published)
+Install **LBC Ultra — Browser Agent** from the Chrome Web Store and click
+**Add to Chrome**. No Developer mode, no zip files. Then pin the LBC icon,
+open https://lbchub.site and sign in. The first time a task needs to click,
+type, or read on another site, click the LBC icon → **Grant page access** so
+Chrome allows the agent on the sites you approve.
+
+Chrome Web Store submission materials (listing copy, permission
+justifications, privacy policy draft, checklist) live in `store/`.
+
+## Install for development / testing (before store approval)
 1. Download this folder as a zip (GitHub: Code → Download ZIP, or zip just
    `extensions/lbc-browser/`), then unzip it.
-   Zip it yourself: `cd extensions && zip -r lbc-browser.zip lbc-browser`
 2. In Chrome open `chrome://extensions`
 3. Turn on **Developer mode** (top right)
 4. Click **Load unpacked** and choose the `lbc-browser` folder
    (the one containing `manifest.json`)
-5. Pin **LBC Browser** to the toolbar, open https://lbchub.site → Chat →
+5. Pin **LBC Ultra** to the toolbar, open https://lbchub.site → Chat →
    "open your browser" → you should see **Extension connected ✓**
-6. First click/type/read task: click the LBC icon → **Grant page access**
-   so Chrome allows the agent on the sites you approve.
+6. First click/type/read task: click the LBC icon → **Grant page access**.
 
 ## Use
 - In chat: "open hajwheels.com in Chrome", "read that page",
@@ -33,5 +41,5 @@ Page access on other sites is optional and granted by you in the popup.
 Click LBC icon → **Open LBC Ultra side panel**. Chat/voice tasks, planner via
 lbchub.site (sign in there first; no keys in extension), read/click/type/
 scroll/search/open, approval before submit/login/purchase/send, Stop + logs.
-Install zip: `cd extensions && zip -r lbc-ultra-browser.zip lbc-browser`
-then chrome://extensions → Developer mode → Load unpacked (unzipped folder).
+Store submission zip (manifest.json at zip root, runtime files only) is
+built from this folder; see `store/CHECKLIST.md`.

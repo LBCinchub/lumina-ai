@@ -1,12 +1,48 @@
 {
+  "manifest_version": 3,
+  "name": "LBC Ultra — Browser Agent",
+  "short_name": "LBC Ultra",
+  "version": "2.0.0",
+  "description": "LBC Ultra side-panel agent: chat, voice, and approved tasks in your Chrome.",
+  "homepage_url": "https://lbchub.site",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "LBC Ultra"
+    "default_title": "LBC Ultra",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
   },
   "background": {
     "service_worker": "background.js",
     "type": "module"
   },
+  "permissions": [
+    "activeTab",
+    "tabs",
+    "scripting",
+    "storage",
+    "sidePanel"
+  ],
+  "host_permissions": [
+    "https://lbchub.site/*",
+    "https://www.lbchub.site/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
   "content_scripts": [
     {
       "js": [
@@ -18,27 +54,5 @@
       ],
       "run_at": "document_idle"
     }
-  ],
-  "description": "LBC Ultra side-panel agent: chat, voice, and approved tasks in your Chrome.",
-  "host_permissions": [
-    "https://lbchub.site/*",
-    "https://www.lbchub.site/*"
-  ],
-  "manifest_version": 3,
-  "name": "LBC Ultra \u2014 Browser Agent",
-  "optional_host_permissions": [
-    "https://*/*",
-    "http://*/*"
-  ],
-  "permissions": [
-    "activeTab",
-    "tabs",
-    "scripting",
-    "storage",
-    "sidePanel"
-  ],
-  "version": "2.0.0",
-  "side_panel": {
-    "default_path": "sidepanel.html"
-  }
+  ]
 }
