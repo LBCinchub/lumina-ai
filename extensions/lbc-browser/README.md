@@ -28,3 +28,10 @@ No secrets are stored or sent. Only lbchub.site pages can command it.
 ## Permissions (minimal)
 `activeTab, tabs, scripting, storage` + host access only to lbchub.site.
 Page access on other sites is optional and granted by you in the popup.
+
+## LBC Ultra side panel (v2)
+Click LBC icon → **Open LBC Ultra side panel**. Chat/voice tasks, planner via
+lbchub.site (sign in there first; no keys in extension), read/click/type/
+scroll/search/open, approval before submit/login/purchase/send, Stop + logs.
+Install zip: `cd extensions && zip -r lbc-ultra-browser.zip lbc-browser`
+then chrome://extensions → Developer mode → Load unpacked (unzipped folder).

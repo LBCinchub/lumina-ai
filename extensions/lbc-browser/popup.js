@@ -10,3 +10,5 @@ document.getElementById('grant').onclick = async () => {
   logEl.textContent = ok ? 'Page access granted — agent can click/type/read on sites you approve.' : 'Not granted. Agent can still open/search tabs.';
 };
 send('taskStatus');
+
+document.getElementById('side').onclick=async()=>{const w=await chrome.windows.getCurrent();await chrome.sidePanel.open({windowId:w.id});};
