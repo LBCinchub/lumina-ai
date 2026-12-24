@@ -25,7 +25,7 @@ decides. Official sources: developer.chrome.com/docs/webstore/prepare,
       (2) popup, (3) approval dialog before a risky click, (4) lbchub.site
       chat showing "Extension connected". Do not use mockups.
 - [x] Small promo tile 440×280 PNG (optional)
-- [ ] Marquee promo tile 1400×560 (optional, only used if featured)
+- [x] Marquee promo tile 1400×560 PNG (optional, generated locally)
 - [x] Detailed description, summary, category, single-purpose statement
       (`LISTING.md`)
 
