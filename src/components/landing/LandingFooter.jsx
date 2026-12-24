@@ -35,6 +35,9 @@ export default function LandingFooter() {
             </a>
           ))}
         </nav>
+        <p className="text-xs text-zinc-400">
+          Contact: <a href="mailto:Tarek@LBC.Network" className="hover:text-pink-400 transition-colors">Tarek@LBC.Network</a>
+        </p>
         <p className="text-xs text-zinc-500">
           Powered By LBC Ultra AI — The $LBC Token Lives On Solana.
         </p>
