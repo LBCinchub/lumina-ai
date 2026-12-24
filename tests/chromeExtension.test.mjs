@@ -6,6 +6,12 @@ test('manifest MV3 minimal, bridge only lbchub.site', () => {
   assert.deepEqual(m.permissions.sort(), ['activeTab', 'scripting', 'sidePanel', 'storage', 'tabs']);
   assert.ok(m.content_scripts[0].matches.every(x => x.includes('lbchub.site')));
   assert.ok(!JSON.stringify(m).match(/api[_-]?key|secret/i));
+  // Chrome Web Store readiness: name/description limits + icon set declared.
+  assert.ok(m.name.length <= 75, 'name within store limit');
+  assert.ok(m.description.length <= 132, 'description within store limit');
+  assert.deepEqual(Object.keys(m.icons).sort(), ['128', '16', '32', '48']);
+  assert.deepEqual(Object.keys(m.action.default_icon).sort(), ['128', '16', '32', '48']);
+  for (const p of Object.values(m.icons)) assert.match(p, /^icons\/icon(16|32|48|128)\.png$/);
 });
 test('task parser steps + risky approval', async () => {
   const { parseTask } = await import('../extensions/lbc-browser/taskParser.js');
