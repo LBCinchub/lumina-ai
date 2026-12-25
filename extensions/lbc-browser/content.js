@@ -1,6 +1,6 @@
 // Bridge ONLY on lbchub.site (see manifest matches). No secrets ever pass here.
 (() => {
-  const VERSION = '2.6.0';
+  const VERSION = '2.7.0';
   // Programmatic re-injection (background fallback when a fresh background
   // tab has no content script yet) must not stack duplicate listeners.
   if (window.__lbcUltraBridge === VERSION) return;
