@@ -39,6 +39,19 @@ justifications, privacy policy draft, checklist) live in `store/`.
 `activeTab, tabs, scripting, storage, sidePanel` + host access only to lbchub.site.
 Page access on other sites is optional and granted by you in the side panel.
 
+## What's new in 2.5.0 — Facebook composer + screenshot permission
+
+- Screenshot (👁) requests `<all_urls>` on the eye tap: `captureVisibleTab`
+  requires that or a fresh `activeTab` toolbar click; `https://*/*` page
+  access alone does not satisfy Chrome. A failed capture never turns
+  vision off; the chat offers “Allow screenshots” once.
+- Facebook composer: scored element map (aria-labels, Professional
+  dashboard toolbar, already-open dialog textbox), click by tagged
+  selector + coordinates, type via insertText/paste/input events, and
+  VERIFY the draft is in the composer before the ready preview.
+  Hard cap 2 attempts, then an honest stop — no retry loop.
+- Say “yes post it” at the ready preview to approve in chat.
+
 ## What's new in 2.4.0 — real AI brain + opt-in tab vision
 - Every non-trivial request goes to the LBC AI planner FIRST (balanced
   tier), with conversation history, current-page text, and a visible-element

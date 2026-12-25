@@ -86,13 +86,14 @@ const CHAT = [
 // the draft text first, open the composer, type the draft, and ask approval
 // ONLY before the final Post/Submit click. Cancel leaves the draft unposted.
 export const ACCESS_GRANT = /^(i\s+)?(give|gave|grant|granted|allow|allowed)\b.*\b(access|permission)\b|^here (u|you) go[.!]*$|^(u|you) have (the )?access[.!]*$|^access granted[.!]*$/i;
-export function composeSteps(content, siteName = 'this page') {
+export function composeSteps(content, siteName = 'this page', mediaUrl = null) {
   const text = String(content || '').trim();
+  // One orchestrated draft step: background scores the element map
+  // (aria-labels, professional_dashboard toolbar, already-open dialog),
+  // clicks by selector+coordinates, types and VERIFIES — max 2 attempts.
   return [
-    { type: 'click', target: 'Create a post', targets: ['Create a post', "What's on your mind", 'Create post', 'Write something', 'Start a post'],
-      composeOpen: true, risky: false, label: `Open the post composer on ${siteName}` },
-    { type: 'type', target: '', value: text, compose: true, risky: false,
-      label: `Type your draft: “${text.slice(0, 80)}${text.length > 80 ? '…' : ''}”` },
+    { type: 'composeDraft', value: text, mediaUrl: mediaUrl || null, compose: true, composeOpen: true, risky: false,
+      label: `Draft your post on ${siteName}: “${text.slice(0, 80)}${text.length > 80 ? '…' : ''}”` },
     { type: 'click', target: 'Post', targets: ['Post', 'Publish', 'Share'], finalSubmit: true, risky: true,
       label: `Post it on ${siteName}: “${text.slice(0, 120)}${text.length > 120 ? '…' : ''}”` },
   ];
