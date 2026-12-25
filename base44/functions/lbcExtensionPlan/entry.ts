@@ -50,23 +50,43 @@ export default async function (req: Request) {
     const body = await req.json().catch(() => ({}));
     const text = String(body.text || '').trim().slice(0, 4000);
     if (!text) return json(req, { error: 'no_task', message: 'No task given.' }, 400);
-    const page = body.page ? `\nCurrent page: ${String(body.page.title || '').slice(0, 200)} ${String(body.page.url || '').slice(0, 500)}\n${String(body.page.text || '').slice(0, 6000)}` : '';
+    const elements = Array.isArray(body.page?.elements) ? body.page.elements.slice(0, 120)
+      .map((e: any) => `- "${String(e.label || '').slice(0, 120)}" role=${e.role || ''} type=${e.type || ''} at x=${e.x},y=${e.y}${e.disabled ? ' disabled' : ''}`).join('\n') : '';
+    const page = body.page ? `\nCurrent page: ${String(body.page.title || '').slice(0, 200)} ${String(body.page.url || '').slice(0, 500)}\n${String(body.page.text || '').slice(0, 6000)}${elements ? `\nVisible elements (x,y are 0-1000 relative coordinates — use target label and/or x,y in click/type steps):\n${elements}` : ''}` : '\nCurrent page: (unreadable — ask only if essential)';
+    const shot = typeof body.screenshot === 'string' && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(body.screenshot) && body.screenshot.length <= 2000000
+      ? body.screenshot : '';
+    const history = Array.isArray(body.history) ? body.history.slice(-12)
+      .filter((h: any) => h && ['user', 'assistant'].includes(h.role) && h.text)
+      .map((h: any) => `${h.role}: ${String(h.text).slice(0, 1000)}`).join('\n') : '';
+    const localHint = body.localHint ? `\nLocal parser hint (may be wrong — you decide): ${JSON.stringify(body.localHint).slice(0, 1500)}` : '';
+    const observation = body.observation ? `\nObservation after executing steps: ${JSON.stringify(body.observation).slice(0, 4000)}` : '';
+    const mode = body.mode === 'verify' ? 'verify' : 'plan';
     const key = await lbcApiKey();
     if (!key) return json(req, { error: 'planner_not_configured', message: 'Planner not set up on the server (LBC_API_KEY).' }, 503);
-    const prompt = `You are LBC Ultra, a browser agent controlling the user's real Chrome. Plan the task as JSON ONLY: {"reply":"short friendly reply in plain language","steps":[{"type":"open|search|click|type|fill|scroll|read|wait","url":"optional","query":"optional","target":"visible text/label","value":"text to type","direction":"down","label":"human step","risky":false}]}
-Rules: max 12 steps. You CONTROL the browser — never degrade a command into a web search. Only use a search step when the user explicitly asks to search/look up. Greetings, chat, and CONVERSATIONAL QUESTIONS (how/what/why, 'how can we improve X', 'what can we improve here', opinions, explanations): steps=[] and ANSWER the question in reply, using the Current page context when provided — concrete, specific suggestions, never refuse, never suggest Googling it. If asked to summarize/read the page, summarize the provided page text in reply (short bullets), steps=[]. Known sites open directly with their real URL (GitHub/git hub -> https://github.com, Gmail -> https://mail.google.com, YouTube -> https://www.youtube.com, LBC Ultra/LBC Hub/LBC AI -> https://lbchub.site, Facebook -> https://www.facebook.com). Tolerate typos (cab=can, chek=check, githb=github). "Check/connect/sign in to my <site>": open that site, then read the page and report what you see (signed in or not); mark any sign-in click risky=true. End with read when info is needed. Mark risky=true for submit/login/purchase/send/delete/book/pay. Never ask for passwords/payment.${page}
-Task: ${text}`;
-    const up = await fetch('https://lbc-ai-api.vercel.app/v1/chat', {
+    const prompt = `You are LBC Ultra, an intelligent browser agent controlling the user's real Chrome from a side-panel chat. Understand vague, typo-filled, spoken requests EXACTLY as intended, using conversation history and the current page. Resolve "this/that/it/my page/here" from context. Do what was asked — never substitute a web search, a generic answer, or a different task.
+Respond JSON ONLY: {"reply":"short plain-language reply","question":"","done":false,"steps":[{"type":"open|search|click|type|fill|scroll|read|wait","url":"optional","query":"optional","target":"visible text/label","selector":"optional CSS selector","x":0,"y":0,"value":"text to type","direction":"down","label":"human step","risky":false,"composeOpen":false,"compose":false,"finalSubmit":false}]}
+Rules: max 12 steps. Only search when explicitly asked. Conversational/opinion/improvement questions: steps=[], answer concretely in reply from page+history. Summarize/read: summarize provided page text in reply, steps=[]. Known sites open directly (GitHub https://github.com, Gmail https://mail.google.com, YouTube https://www.youtube.com, LBC Ultra/Hub/AI https://lbchub.site, Facebook https://www.facebook.com). Check a site: open then read, report signed-in state. Post/compose without content: propose a good draft yourself from context — steps: click composer (composeOpen=true, targets via target "Create a post"), type draft (compose=true), click Post (finalSubmit=true, risky=true); panel approval-gates only the final click. Clarification: set question ONLY when missing information truly changes the action and cannot be inferred; otherwise act on the reasonable interpretation and state it in reply. Prepare EVERYTHING autonomously (navigate, click, type, draft, select options) without asking approval per step; mark ONLY the final irreversible click finalSubmit=true risky=true (post/submit/send/purchase/book/delete, or login submit after user entered credentials). Panel shows a ready preview and asks ONE approval at the end. Browse human-paced: few steps, read before clicking, no rapid repeated searches. If a page shows CAPTCHA/rate-limit, stop and ask user — never bypass. Never ask for passwords/payment. ${mode === 'verify' ? 'VERIFY MODE: judge from the Observation + current page whether the original task actually completed. If done: done=true, steps=[], reply confirms exactly what happened with evidence from the page. If not done or wrong: done=false and give corrective steps (or question if user input is essential). Never claim success the observation does not support.' : 'PLAN MODE: give the steps that fully complete the task, ending with read when the result must be checked.'}${history ? `\nConversation history:\n${history}` : ''}${localHint}${observation}${page}
+${shot ? '\nA screenshot of the visible tab is attached — use it together with the element list to see layout, state, and exact targets.' : ''}\nTask: ${text}`;
+    // balanced, not fast: this is the agent's brain — vague requests need
+    // real reasoning, and 'fast' felt like dumb local rules to the user.
+    const callApi = (withShot: boolean) => fetch('https://lbc-ai-api.vercel.app/v1/chat', {
       method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ input: prompt, tier: 'fast' }), signal: AbortSignal.timeout(60000),
+      body: JSON.stringify({ input: prompt, tier: 'balanced',
+        ...(withShot && shot ? { image_base64: shot.split(',')[1], image_mime: shot.startsWith('data:image/png') ? 'image/png' : 'image/jpeg', images: [shot] } : {}) }),
+      signal: AbortSignal.timeout(60000),
     });
+    let up = await callApi(true);
+    let visionUsed = !!shot && up.ok;
+    if (!up.ok && shot) { up = await callApi(false); visionUsed = false; } // API may not accept images: elements+text still plan
     const data: any = await up.json().catch(() => ({}));
     if (!up.ok) return json(req, { error: 'planner_unavailable', message: 'Planner unavailable right now — simple steps can still run.' }, 502);
     const raw = String(data.text || '').replace(/```json|```/g, '').trim();
     try {
       const parsed = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1));
-      return json(req, { reply: String(parsed.reply || '').slice(0, 2000), steps: Array.isArray(parsed.steps) ? parsed.steps.slice(0, 12) : [] });
-    } catch { return json(req, { reply: raw.slice(0, 2000), steps: [] }); }
+      return json(req, { reply: String(parsed.reply || '').slice(0, 3000),
+        question: String(parsed.question || '').slice(0, 500), done: !!parsed.done,
+        visionUsed, steps: Array.isArray(parsed.steps) ? parsed.steps.slice(0, 12) : [] });
+    } catch { return json(req, { reply: raw.slice(0, 3000), question: '', done: false, visionUsed, steps: [] }); }
   } catch (_) {
     return json(req, { error: 'planner_failed', message: 'Planner failed — simple steps can still run.' }, 500);
   }

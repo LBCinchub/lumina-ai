@@ -2,16 +2,20 @@
 // stop only while running, approval inline in the chat. No button clutter:
 // actions (grant access, sign in, allow mic, approve post) appear inside
 // the message that needs them, only when needed.
-import { planTask, plannerStatus } from './planner.js';
+import { planTask, plannerStatus, routeRequest } from './planner.js';
 import { parseIntent, composeSteps, ACCESS_GRANT } from './taskParser.js';
 import { formatSummary, localAnswer } from './summary.js';
 const $ = id => document.getElementById(id);
 const chat = $('chat'), taskEl = $('task'), sendBtn = $('send'), stopBtn = $('stop');
-let busy = false, pendingCompose = null; // {site, awaitingContent}
+let busy = false, pendingCompose = null, pendingQuestion = null;
+let visionOn = false; // opt-in only: screenshot of the visible tab per request
+const history = []; // last turns, sent to AI planner for context
+const remember = (role, text) => { if (text) { history.push({ role, text: String(text).slice(0, 1000) }); if (history.length > 24) history.splice(0, history.length - 24); } };
 const send = (action, payload = {}) => chrome.runtime.sendMessage({ action, payload });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function add(text, cls = '') {
+  if (cls !== 'me') remember('assistant', text);
   const d = document.createElement('div'); d.className = 'msg ' + cls;
   d.append(document.createTextNode(text)); chat.appendChild(d);
   d.scrollIntoView({ block: 'end' }); return d;
@@ -33,7 +37,7 @@ async function refreshTabLine() {
   try {
     const [t] = await chrome.tabs.query({ active: true, currentWindow: true });
     let host = ''; try { host = new URL(t.url).hostname.replace(/^www\./, ''); } catch {}
-    $('tabLine').textContent = `LBC Ultra · ${t?.title || 'current tab'}${host ? ' — ' + host : ''}`;
+    $('tabLine').textContent = `LBC Ultra · ${t?.title || 'current tab'}${host ? ' — ' + host : ''}${visionOn ? ' · 👁 seeing this tab' : ''}`;
     return t || null;
   } catch { return null; }
 }
@@ -42,12 +46,22 @@ chrome.tabs.onUpdated.addListener((id, info, tab) => { if (tab?.active && (info.
 
 async function currentPage() {
   const t = await refreshTabLine();
+  let page = null;
   for (let i = 0; i < 2; i++) {
-    try { const p = (await send('readPage', { tabId: t?.id }))?.page; if (p?.text) return p; } catch {}
+    try { const p = (await send('readPage', { tabId: t?.id }))?.page; if (p?.text || p?.elements) { page = p; break; } } catch {}
     await sleep(600);
   }
-  // Still tell the truth about where we are, even if text was unreadable.
-  return t ? { title: t.title || '', url: t.url || '', text: '' } : null;
+  page = page || (t ? { title: t.title || '', url: t.url || '', text: '', elements: [] } : null);
+  if (page && visionOn) {
+    if (page.hasPassword) page.visionNote = 'Screenshot skipped: password field on this page.';
+    else {
+      try { const shot = await send('captureScreen', { tabId: t?.id });
+        if (shot?.screenshot) page.screenshot = shot.screenshot;
+        else if (shot?.error) page.visionNote = 'Screenshot failed: ' + shot.error;
+      } catch (e) { page.visionNote = 'Screenshot failed: ' + e.message; }
+    }
+  }
+  return page;
 }
 async function runSteps(text, steps, tabId) {
   return Promise.race([send('runTask', { text, steps, tabId }),
@@ -70,7 +84,7 @@ async function draftPost(content, site) {
     if (blocked && !/Draft typed/.test(r?.summary || '')) {
       add('✕ ' + blocked.message, 'warn'); pendingCompose = null; return;
     }
-    const m = add(`Draft typed on ${siteName} — not posted yet:\n\n“${content}”\n\nPost it?`);
+    const m = add(`✅ Ready preview — draft typed on ${siteName}, nothing posted yet:\n\n“${content}”\n\nApprove the final post?`);
     addActions(m, [
       ['Post it', async () => {
         setBusy(true);
@@ -88,11 +102,67 @@ async function draftPost(content, site) {
   finally { setBusy(false); }
 }
 
+function localHint(intent) {
+  return { kind: intent.kind, steps: (intent.steps || []).map(x => ({ type: x.type, url: x.url, target: x.target, label: x.label })) };
+}
+function signInAction(msgEl, kind) {
+  if (['no-site-tab', 'signed-out', 'session-expired'].includes(kind))
+    addActions(msgEl, [['Open lbchub.site to sign in', () => send('openSiteSignIn'), true]]);
+}
+// Execute AI steps, then READ the result and ask AI to verify (re-screenshot
+// too when vision is on). Corrective steps run once more. Final post/submit
+// steps are split out for inline approval first.
+async function executeAndVerify(originalText, steps, priorHistory) {
+  let current = steps;
+  for (let round = 0; round < 2; round++) {
+    const finalIdx = current.findIndex(x => x.finalSubmit);
+    if (finalIdx >= 0) {
+      const before = current.slice(0, finalIdx), finalStep = { ...current[finalIdx], approved: true };
+      const tab = await refreshTabLine();
+      if (before.length) {
+        const r = await runSteps(originalText, before, tab?.id);
+        const blocked = [...(r?.log || [])].reverse().find(l => l.status === 'blocked');
+        if (blocked) { add('✕ ' + blocked.message, 'warn'); return; }
+      }
+      const draft = before.find(x => x.compose)?.value || finalStep.label || '';
+      const m = add(`✅ Ready preview — everything prepared (${before.map(x => x.label).join(' → ') || 'draft in place'}), nothing submitted yet:\n\n“${draft}”\n\nApprove the final action?`);
+      addActions(m, [
+        ['Approve — post it', async () => { setBusy(true);
+          try { const r2 = await runSteps('Post draft', [finalStep], tab?.id);
+            add(/blocked/i.test(JSON.stringify(r2?.log?.slice(-2))) ? '✕ ' + (r2?.summary || 'Could not post — draft still there.') : '✓ Posted.'); }
+          catch (e) { add('✕ ' + e.message, 'warn'); } finally { setBusy(false); } }, true],
+        ['Cancel', () => add('Cancelled — draft left unposted.')],
+      ]);
+      return;
+    }
+    const tab = await refreshTabLine();
+    const r = await runSteps(originalText, current, tab?.id);
+    const resultPage = await currentPage().catch(() => r?.result || null);
+    const observation = { summary: r?.summary || '', log: (r?.log || []).slice(-8).map(l => l.status + ': ' + l.message),
+      resultTitle: r?.result?.title || '', visionNote: resultPage?.visionNote || '' };
+    const verify = await planTask(originalText, resultPage, { history: priorHistory, mode: 'verify',
+      observation, screenshot: resultPage?.screenshot || null });
+    if (verify.source === 'lbc-ai') {
+      if (verify.question && !verify.steps?.length) { pendingQuestion = { original: originalText }; add(verify.question); return; }
+      if (verify.steps?.length && round === 0) { if (verify.reply) add(verify.reply); current = verify.steps; continue; }
+      add((verify.done ? '✓ ' : '') + (verify.reply || r?.summary || 'Done.'));
+      return;
+    }
+    // Verify unavailable: report honestly from the page, don't fake AI.
+    if (r?.result?.text && r.result.title !== 'Note') add(formatSummary(r.result));
+    add((/blocked|stopped/i.test(r?.summary || '') ? '✕ ' : '✓ ') + (r?.summary || 'Done.'));
+    return;
+  }
+}
 async function run(text) {
   text = String(text || '').trim(); if (!text || busy) return;
   add(text, 'me');
-  // Waiting for post content: next message IS the draft — unless it's an
-  // access grant ("i give u the access") or a cancel.
+  const priorHistory = [...history];
+  remember('user', text);
+  if (/^(stop|stop seeing|stop sharing|turn off vision)[.!]*$/i.test(text) && visionOn) {
+    setVision(false); add('👁 Vision off — I can no longer see screenshots of your tab.'); return;
+  }
+  if (/\b(see|watch|share|look at)\b.*\b(my )?(screen|browser|tab)\b/i.test(text) && !visionOn) setVision(true);
   if (pendingCompose?.awaitingContent) {
     if (/^(cancel|never ?mind|stop|forget it)[.!]*$/i.test(text)) {
       pendingCompose = null; add('Okay, cancelled — nothing drafted or posted.'); return;
@@ -103,58 +173,74 @@ async function run(text) {
     const site = pendingCompose.site; pendingCompose = { site };
     return draftPost(text, site);
   }
-  const intent = parseIntent(text);
-  if (intent.kind === 'chat' || intent.kind === 'clarify') { add(intent.reply); return; }
-  if (intent.kind === 'access') {
-    setBusy(true);
-    const page = await currentPage(); setBusy(false);
-    add('Got it — access is on ✓ I can see this tab now.');
-    if (page?.text) add(formatSummary(page));
-    add('Tell me what to do here — e.g. “post for me on Facebook” and I’ll draft it, you approve before it posts.');
-    return;
-  }
-  if (intent.kind === 'compose') {
-    if (intent.needsContent) {
-      pendingCompose = { site: intent.site, awaitingContent: true };
-      add(`Sure — I’ll draft it on ${intent.site?.name || 'this page'} and ask before posting. What should the post say?`);
-      taskEl.focus(); return;
-    }
-    pendingCompose = { site: intent.site };
-    return draftPost(intent.content, intent.site);
-  }
-  setBusy(true);
-  try {
-    if (intent.kind === 'converse') {
-      const page = await currentPage();
-      const plan = await planTask(text, page);
-      if (plan.reply) add(plan.reply);
-      if (plan.steps?.length) {
-        const tab = await refreshTabLine();
-        const r = await runSteps(text, plan.steps, tab?.id);
-        if (r?.result?.text && r.result.title !== 'Note') add(formatSummary(r.result));
-        add('✓ ' + (r?.summary || 'Done.'));
-      } else if (!plan.reply) {
-        add(localAnswer(text, page));
-        if (plan.error) {
-          const m = add(plan.error.message, 'warn');
-          if (['no-site-tab', 'signed-out', 'session-expired'].includes(plan.error.kind))
-            addActions(m, [['Open lbchub.site to sign in', () => send('openTab', { url: 'https://lbchub.site' }), true]]);
-        }
-      }
+  let textForAI = text;
+  if (pendingQuestion) { textForAI = pendingQuestion.original + '\n(User answered your clarification: ' + text + ')'; pendingQuestion = null; }
+  const { intent, useAI } = routeRequest(textForAI);
+  if (!useAI) {
+    if (intent.kind === 'chat' || intent.kind === 'clarify') { add(intent.reply); return; }
+    if (intent.kind === 'access') {
+      setBusy(true); const page = await currentPage(); setBusy(false);
+      add('Got it — access is on ✓ I can see this tab now.');
+      if (page?.text) add(formatSummary(page));
+      add('Tell me what to do here — I’ll use AI planning for anything non-trivial.');
       return;
     }
+    if (intent.kind === 'compose') { pendingCompose = { site: intent.site }; return draftPost(intent.content, intent.site); }
+    setBusy(true);
+    try {
+      const tab = await refreshTabLine();
+      const r = await runSteps(text, intent.steps, tab?.id);
+      if (r?.result?.text && r.result.title !== 'Note') add(formatSummary(r.result));
+      add((/blocked|stopped/i.test(r?.summary || '') ? '✕ ' : '✓ ') + (r?.summary || 'Done.'));
+    } catch (e) { add('✕ ' + e.message, 'warn'); }
+    finally { setBusy(false); refreshTabLine(); }
+    return;
+  }
+  // Non-trivial: REAL AI first, with page + elements + screenshot (if
+  // vision on) + conversation history. Local parse is only a hint/fallback.
+  setBusy(true);
+  try {
+    const page = await currentPage();
+    if (page?.visionNote) add('👁 ' + page.visionNote, 'warn');
+    const plan = await planTask(textForAI, page, { history: priorHistory,
+      localHint: localHint(intent), screenshot: page?.screenshot || null });
+    if (plan.source === 'lbc-ai') {
+      if (plan.reply) add(plan.reply);
+      if (plan.question && !plan.steps?.length) { pendingQuestion = { original: textForAI }; add(plan.question); return; }
+      if (plan.steps?.length) { await executeAndVerify(textForAI, plan.steps, priorHistory); return; }
+      if (!plan.reply && !plan.question) add(localAnswer(text, page));
+      return;
+    }
+    // AI unavailable: say so plainly, then built-in fallback (never masked).
+    const m = add('⚠ AI planner unavailable — ' + (plan.error?.message || 'unknown reason'), 'warn');
+    signInAction(m, plan.error?.kind);
+    if (intent.kind === 'compose') {
+      pendingCompose = { site: intent.site, awaitingContent: true };
+      add(`Built-in fallback: I’ll draft it on ${intent.site?.name || 'this page'} and ask before posting. What should the post say?`);
+      taskEl.focus(); return;
+    }
+    if (intent.kind === 'converse' || !intent.steps?.length) { add(localAnswer(text, page)); return; }
     const tab = await refreshTabLine();
     const r = await runSteps(text, intent.steps, tab?.id);
     if (r?.result?.text && r.result.title !== 'Note') add(formatSummary(r.result));
-    add((/blocked|stopped/i.test(r?.summary || '') ? '✕ ' : '✓ ') + (r?.summary || 'Done.'));
+    add((/blocked|stopped/i.test(r?.summary || '') ? '✕ ' : '✓ ') + (r?.summary || 'Done.') + ' (built-in control, not AI)');
   } catch (e) { add('✕ ' + e.message, 'warn'); }
   finally { setBusy(false); refreshTabLine(); }
+}
+function setVision(on) {
+  visionOn = !!on;
+  const b = $('vision'); if (b) { b.textContent = visionOn ? '👁' : '🙈'; b.setAttribute('aria-pressed', String(visionOn));
+    b.title = visionOn ? 'Vision ON: screenshot of visible tab sent with each request. Tap to stop.' : 'Vision off. Tap to let LBC Ultra see this tab.'; }
+  refreshTabLine();
 }
 sendBtn.onclick = () => { const t = taskEl.value; taskEl.value = ''; taskEl.style.height = ''; run(t); };
 taskEl.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendBtn.click(); } });
 taskEl.addEventListener('input', () => { taskEl.style.height = ''; taskEl.style.height = Math.min(taskEl.scrollHeight, 120) + 'px'; });
-stopBtn.onclick = async () => { await send('stopTask'); pendingCompose = null; add('■ Stopped.', 'warn'); setBusy(false); };
+stopBtn.onclick = async () => { await send('stopTask'); pendingCompose = null; pendingQuestion = null; add('■ Stopped.', 'warn'); setBusy(false); };
 
+$('vision').onclick = () => { setVision(!visionOn);
+  add(visionOn ? '👁 Vision on — with each request I’ll screenshot the visible tab (browser tab only, not your whole computer) and send it + the page elements to LBC AI so I can see and verify. Screenshots are skipped on password pages. Tap 👁 or say “stop seeing” anytime.'
+               : '👁 Vision off — no screenshots will be taken.'); };
 // Voice: small button; blocked mic gets ONE inline Allow button (real
 // permission prompt first, Chrome mic settings as fallback), no loop.
 let rec = null, listening = false;
@@ -208,6 +294,6 @@ $('voice').onclick = () => {
       : 'Smart AI answers are unavailable right now. Browser control still works.';
     const m = add(why, 'warn');
     if (['no-site-tab', 'signed-out', 'session-expired'].includes(st))
-      addActions(m, [['Open lbchub.site to sign in', () => send('openTab', { url: 'https://lbchub.site' }), true]]);
+      addActions(m, [['Open lbchub.site to sign in', () => send('openSiteSignIn'), true]]);
   }
 })();

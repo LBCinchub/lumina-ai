@@ -29,7 +29,7 @@ test('parser intent table: real control, no silent search', () => {
   }
   assert.equal(parseIntent('OPEN GIT HUB').steps[0].url, 'https://github.com');
   const signin = parseIntent('sign in to my github');
-  assert.equal(signin.steps[1].target, 'Sign in'); assert.equal(signin.steps[1].risky, true);
+  assert.equal(signin.steps[1].target, 'Sign in'); assert.equal(signin.steps[1].risky, false); // sign-in click is preparation; approval at final login submit
   assert.match(parseIntent('CONNECT MY GITHUB').steps[1].label, /yours to finish/);
   assert.equal(resolveSite('GIT HUB').url, 'https://github.com');
   assert.deepEqual(parseTask('HEY'), []);

@@ -11,7 +11,8 @@
 // Server-side fix needed (site track): authenticate extension requests
 // (cookie session or page-bridge planner call) — do NOT copy the page token
 // into extension storage.
-import { parseIntent, RISKY } from './taskParser.js';
+import { parseIntent, routeRequest, RISKY, isFinalStep } from './taskParser.js';
+export { routeRequest };
 export const PLAN_URL = 'https://lbchub.site/functions/lbcExtensionPlan';
 const TYPES = ['open', 'search', 'click', 'type', 'fill', 'scroll', 'read', 'wait', 'note'];
 export function sanitizeSteps(raw) {
@@ -21,10 +22,13 @@ export function sanitizeSteps(raw) {
     url: typeof s.url === 'string' ? s.url.slice(0, 2000) : undefined,
     query: typeof s.query === 'string' ? s.query.slice(0, 500) : undefined,
     target: typeof s.target === 'string' ? s.target.slice(0, 300) : undefined,
+    selector: typeof s.selector === 'string' ? s.selector.slice(0, 300) : undefined,
+    x: Number.isFinite(s.x) ? Math.min(1000, Math.max(0, s.x)) : undefined,
+    y: Number.isFinite(s.y) ? Math.min(1000, Math.max(0, s.y)) : undefined,
     value: typeof s.value === 'string' ? s.value.slice(0, 2000) : undefined,
     direction: s.direction === 'up' ? 'up' : 'down',
     label: String(s.label || s.type).slice(0, 300),
-    risky: !!s.risky || RISKY.test(String(s.label || '') + ' ' + String(s.target || '')),
+    risky: isFinalStep(s), // approval only at the end, not per-step
     composeOpen: !!s.composeOpen, compose: !!s.compose, finalSubmit: !!s.finalSubmit,
     targets: Array.isArray(s.targets) ? s.targets.map(x => String(x).slice(0, 120)).slice(0, 6) : undefined,
   }));
@@ -32,7 +36,7 @@ export function sanitizeSteps(raw) {
 export function plannerError(kind, detail = '') {
   const map = {
     'signed-out': 'Smart planning needs you signed in at lbchub.site. Open lbchub.site, sign in, then retry — meanwhile I ran this with built-in browser control.',
-    'no-site-tab': 'Smart planning runs through your signed-in lbchub.site tab, and no lbchub.site tab is open right now. Tap “Open lbchub.site to sign in” below, sign in there (keep that tab open), then ask again — meanwhile I answered with built-in browser control.',
+    'no-site-tab': 'Smart AI could not reach lbchub.site (I tried opening it in the background). Tap “Open lbchub.site to sign in”, sign in there, then ask again — meanwhile I used built-in browser control, not AI.',
     'session-expired': 'Your lbchub.site sign-in looks expired (the site tab has a session token but lbchub.site rejected it). Open lbchub.site, sign in again, then retry — meanwhile I answered with built-in browser control.',
     'not-deployed': 'Smart planner endpoint not found on lbchub.site (function may not be deployed yet). I ran this with built-in browser control instead.',
     server: `Smart planner unavailable on lbchub.site${detail ? ' (' + detail + ')' : ''}. I ran this with built-in browser control instead — retry in a bit for AI planning.`,
@@ -47,21 +51,30 @@ export function plannerError(kind, detail = '') {
 // lives. The token is read transiently in that page context, sent only to
 // lbchub.site, and never stored in or returned to the extension. Direct
 // extension-origin fetch is the fallback (currently 401s: no session there).
-async function bridgePlan(text, page) {
+export function sanitizeScreenshot(shot) {
+  return typeof shot === 'string' && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(shot) && shot.length <= 2000000 ? shot : null;
+}
+export function sanitizeHistory(history) {
+  if (!Array.isArray(history)) return [];
+  return history.slice(-12).filter(h => h && ['user','assistant'].includes(h.role) && h.text)
+    .map(h => ({ role: h.role, text: String(h.text).slice(0, 1000) }));
+}
+async function bridgePlan(text, page, opts = {}) {
   const rt = globalThis.chrome?.runtime;
   if (!rt?.sendMessage) return null;
   try {
-    const r = await rt.sendMessage({ action: 'planViaSite', payload: { text: String(text).slice(0, 4000), page: page || null } });
-    // status 0 = bridge could not run (no lbchub.site tab / content script
-    // not answering). That is NOT "ready" — v2.2 read it as ready, showed
-    // "Smart planning: on", then fell through to a direct fetch that 401s.
+    const r = await rt.sendMessage({ action: 'planViaSite', payload: {
+      text: String(text).slice(0, 4000), page: page || null,
+      history: sanitizeHistory(opts.history), localHint: opts.localHint || null,
+      observation: opts.observation || null, mode: opts.mode || 'plan', screenshot: sanitizeScreenshot(opts.screenshot),
+      ensureSiteTab: !!opts.ensureSiteTab } });
     return r && typeof r.status === 'number' && r.status > 0 ? r : { status: 0, data: r?.data || { error: 'no_site_tab' } };
   } catch { return null; }
 }
 export async function plannerStatus(fetchFn = fetch) {
   // Empty body: auth is checked before body validation, so 401 = signed out,
   // 400 = signed in. No AI call is made either way.
-  const bridged = await bridgePlan('', null);
+  const bridged = await bridgePlan('', null, { ensureSiteTab: false });
   if (bridged?.status === 0) return 'no-site-tab';
   if (bridged) return bridged.status === 401 || bridged.status === 403
     ? (bridged.data?.hasToken ? 'session-expired' : 'signed-out') : 'ready';
@@ -72,13 +85,15 @@ export async function plannerStatus(fetchFn = fetch) {
     return 'ready';
   } catch { return 'unreachable'; }
 }
-export async function planTask(text, page, fetchFn = fetch) {
+export async function planTask(text, page, opts = {}) {
+  const fetchFn = typeof opts === 'function' ? opts : (opts.fetchFn || fetch);
+  if (typeof opts === 'function') opts = {};
   const local0 = parseIntent(text);
-  const bridged = fetchFn === fetch ? await bridgePlan(text, page) : null;
+  const bridged = fetchFn === fetch ? await bridgePlan(text, page, { ...opts, ensureSiteTab: true }) : null;
   if (bridged) {
     const d = bridged.data || {};
     if (bridged.status >= 200 && bridged.status < 300 && (d.reply || d.steps))
-      return { reply: d.reply || '', steps: sanitizeSteps(d.steps), source: 'lbc-ai', local: local0 };
+      return { reply: d.reply || '', question: d.question || '', done: !!d.done, steps: sanitizeSteps(d.steps), source: 'lbc-ai', local: local0 };
     if (bridged.status === 0)
       return { reply: '', steps: local0.steps, source: 'local', local: local0, error: plannerError('no-site-tab') };
     if (bridged.status === 401 || bridged.status === 403)
@@ -94,14 +109,14 @@ export async function planTask(text, page, fetchFn = fetch) {
     r = await fetchFn(PLAN_URL, {
       method: 'POST', credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: String(text).slice(0, 4000), page: page ? { title: page.title, url: page.url, text: String(page.text || '').slice(0, 6000) } : null }),
-      signal: AbortSignal.timeout(20000),
+      body: JSON.stringify({ text: String(text).slice(0, 4000), page: page ? { title: page.title, url: page.url, text: String(page.text || '').slice(0, 6000), elements: (page.elements || []).slice(0, 120) } : null, history: sanitizeHistory(opts.history), localHint: opts.localHint || null, observation: opts.observation || null, mode: opts.mode || 'plan', screenshot: sanitizeScreenshot(opts.screenshot) }),
+      signal: AbortSignal.timeout(65000),
     });
   } catch (e) {
     return fallback(plannerError(e?.name === 'TimeoutError' || e?.name === 'AbortError' ? 'timeout' : 'network'));
   }
   const d = await r.json().catch(() => null);
-  if (r.ok && d && (d.reply || d.steps)) return { reply: d.reply || '', steps: sanitizeSteps(d.steps), source: 'lbc-ai', local };
+  if (r.ok && d && (d.reply || d.steps || d.question)) return { reply: d.reply || '', question: d.question || '', done: !!d.done, steps: sanitizeSteps(d.steps), source: 'lbc-ai', local };
   if (r.status === 401 || r.status === 403) return fallback(plannerError('signed-out'));
   if (r.status === 404) return fallback(plannerError('not-deployed'));
   if (!r.ok) return fallback(plannerError('server', d?.error || ('HTTP ' + r.status)));

@@ -34,13 +34,13 @@ test('background approval, stop, log; panel detects + install steps', () => {
   // removed, live current tab, always-visible Stop, approval before
   // submit/post/login/purchase/send, no typing into secret fields.
   const m2 = JSON.parse(read('extensions/lbc-browser/manifest.json'));
-  assert.equal(m2.version, '2.3.0');
+  assert.equal(m2.version, '2.4.0');
   assert.equal(m2.action.default_popup, undefined, 'no duplicate popup UI');
   assert.equal(m2.side_panel.default_path, 'sidepanel.html');
   for (const f of ['popup.html', 'popup.js'])
     assert.equal(fs.existsSync(new URL('../extensions/lbc-browser/' + f, import.meta.url)), false, f + ' removed');
-  assert.ok(read('extensions/lbc-browser/content.js').includes("VERSION = '2.3.0'"));
-  assert.ok(bg.includes("VERSION = '2.3.0'"));
+  assert.ok(read('extensions/lbc-browser/content.js').includes("VERSION = '2.4.0'"));
+  assert.ok(bg.includes("VERSION = '2.4.0'"));
   for (const k of ['setPanelBehavior', 'openPanelOnActionClick: true', "setOptions({ path: 'sidepanel.html', enabled: true })",
                    'fromPanel', 'ALLOWED', 'needsApproval', "el.type === 'password'", "el.type === 'submit'", 'currentTab'])
     assert.ok(bg.includes(k), 'bg ' + k);
@@ -62,6 +62,6 @@ test('approval gate: post/submit/send risky, type/fill risky by target', async (
   for (const w of ['submit', 'post', 'publish', 'login', 'purchase', 'send']) assert.ok(RISKY.test(w), w);
   assert.ok(parseTask('click Post')[0].risky);
   assert.ok(parseTask('post this')[0].risky);
-  assert.ok(parseTask('fill send with hello')[0].risky);
+  assert.ok(!parseTask('fill send with hello')[0].risky, 'typing is preparation, approval at end');
   assert.ok(!parseTask('type "hello" into search')[0].risky);
 });
