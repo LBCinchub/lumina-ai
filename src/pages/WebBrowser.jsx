@@ -12,6 +12,7 @@ import {
   sanitizePlanSteps, EXT_INSTALL_STEPS,
 } from '@/lib/chromeExtension';
 import ExtensionStatus, { useExtensionStatus } from '@/components/chat/ExtensionStatus';
+import { parseGitHubIntent, formatGitHubSummary } from '@/lib/githubIntent';
 import { base44 } from '@/api/base44Client';
 
 // Agent Web Browser. Connected LBC Ultra extension = real control of the
@@ -121,6 +122,26 @@ export default function WebBrowser() {
     setInput(text);
     if (needsApproval(text) && !approved) {
       setStatus({ tone: 'warn', text: 'Approval needed first: this looks like submit / login / purchase. Tick approve below, then run — Chrome will ask again before the risky step.' });
+      return;
+    }
+    // GitHub intents first: answered from the user's connected GitHub
+    // account (server-side token), never degraded to a Google search.
+    const gh = parseGitHubIntent(text);
+    if (gh) {
+      setBusy(true); setStatus({ tone: 'info', text: 'Checking your GitHub…' });
+      try {
+        if (gh.action === 'connect') {
+          setStatus({ tone: 'info', text: 'Open the GitHub page to connect your account — one sign-in, then ask me to check it here.' });
+          setSources(prev => ['https://lbchub.site/github', ...prev].slice(0, 8));
+        } else {
+          const res = await base44.functions.invoke('githubOverview', {}).catch(() => null);
+          const data = res?.data || { connected: false, state: 'missing' };
+          setStatus({ tone: data.connected ? 'ok' : 'warn', text: formatGitHubSummary(data) });
+          const links = ['https://github.com', ...(data.prs || []).slice(0, 5).map(pr => pr.url)];
+          setSources(prev => [...links, ...prev.filter(x => !links.includes(x))].slice(0, 8));
+          if (connected && data.connected) await extDo('openTab', { url: 'https://github.com' });
+        }
+      } finally { setBusy(false); }
       return;
     }
     const route = dispatchBrowserInput(text, { connected, url: toBrowserUrl(text) });
