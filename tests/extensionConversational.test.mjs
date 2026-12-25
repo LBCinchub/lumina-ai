@@ -37,5 +37,5 @@ test('panel: converse via planner, summary display, mic no-loop', () => {
   assert.ok(!sp.includes("add('🎤 Mic blocked"), 'no generic blocked loop message');
   const fn = read('base44/functions/lbcExtensionPlan/entry.ts');
   assert.match(fn, /Conversational\/opinion/); assert.match(fn, /LBC Ultra\/Hub\/AI/);
-  assert.equal(JSON.parse(read('extensions/lbc-browser/manifest.json')).version, '2.5.0');
+  assert.equal(JSON.parse(read('extensions/lbc-browser/manifest.json')).version, '2.6.0');
 });

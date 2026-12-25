@@ -5,7 +5,7 @@ import { pickCandidate, verifyDraft, MAX_COMPOSE_ATTEMPTS } from './composer.js'
 // purchase/send. No secrets stored, sent, or typed into password/payment
 // fields. Only lbchub.site pages or this extension's own side panel may
 // command it (allowlist checked on every message below).
-const VERSION = '2.5.0';
+const VERSION = '2.6.0';
 const ALLOWED = /^https:\/\/(www\.)?lbchub\.site\//;
 // One global side panel (no tabId): it stays open beside the user on any
 // tab, and clicking the toolbar icon opens it. No duplicate popup UI.
@@ -190,41 +190,62 @@ async function domStep(tabId, step) {
         for (const t of ['mouseover', 'mousemove', 'mousedown', 'mouseup'])
           el.dispatchEvent(new MouseEvent(t, { bubbles: true, clientX: r0.left + r0.width / 2, clientY: r0.top + r0.height / 2, view: window }));
         el.click();
+        const wait = ms => new Promise(r => setTimeout(r, ms));
         const readBack = () => norm(el.innerText || el.textContent || el.value || '');
-        const verified = () => { const a = readBack(), e = norm(value);
-          return !!a && (a.includes(e.slice(0, Math.min(60, e.length))) && e.slice(0, 60).length >= 8 || a.includes(e)); };
+        const expected = norm(value);
+        const occurrences = (a) => { if (!expected) return 0; let n = 0, i = 0;
+          while ((i = a.indexOf(expected, i)) >= 0) { n++; i += expected.length; } return n; };
+        // Exact-once verification. v2.5.0 stacked insertText + paste +
+        // synthetic beforeinput/input(data) — Lexical (Facebook) treats
+        // EACH as an insertion, so the draft landed 5x and the old
+        // "includes" check still called it verified.
+        const verifiedOnce = () => { const a = readBack();
+          return !!a && occurrences(a) === 1 && a.length <= expected.length * 1.25 + 20; };
         if (el.isContentEditable || el.getAttribute('role') === 'textbox') {
-          document.execCommand('selectAll', false, null);
-          let okInsert = false;
-          try { okInsert = document.execCommand('insertText', false, value); } catch {}
-          if (!verified()) { // paste path: Lexical/Draft editors accept this
-            try {
-              const dt = new DataTransfer(); dt.setData('text/plain', value);
-              el.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }));
-            } catch {}
-          }
-          if (!verified()) { // beforeinput + input, then direct paragraph set
-            try { el.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType: 'insertText', data: value })); } catch {}
-            if (!verified()) {
+          const clearComposer = async () => {
+            el.focus();
+            try { document.execCommand('selectAll', false, null); } catch {}
+            try { document.execCommand('delete', false, null); } catch {}
+            await wait(250);
+            if (readBack()) { // last resort clear, then re-focus
               el.innerHTML = '';
-              const para = document.createElement('p'); para.textContent = value; el.appendChild(para);
-              el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: value }));
+              el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' }));
+              await wait(250);
             }
+            el.focus();
+            try { const sel = getSelection(); sel?.selectAllChildren(el); sel?.collapseToEnd(); } catch {}
+            return !readBack();
+          };
+          // ONE insertion method per round; check after each; clear before
+          // any retry so methods never stack into duplicates.
+          const methods = [
+            () => { try { return document.execCommand('insertText', false, value); } catch { return false; } },
+            () => { try { const dt = new DataTransfer(); dt.setData('text/plain', value);
+              return el.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt })); } catch { return false; } },
+            () => { const para = document.createElement('p'); para.textContent = value;
+              el.appendChild(para);
+              el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }));
+              return true; },
+          ];
+          for (const method of methods) {
+            await clearComposer();
+            method();
+            await wait(400); // Lexical applies async
+            if (verifiedOnce()) break;
+            // Duplicate/partial: loop clears first, then tries ONE other way.
           }
-          el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: value }));
-          for (const ch of value.slice(0, 40))
-            el.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: ch }));
         } else {
           const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')?.set;
           if (setter) setter.call(el, value); else el.value = value;
           el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+          await wait(200);
         }
         const actual = readBack();
-        if (s.compose && !verified())
-          return { ok: false, verified: false, actual: actual.slice(0, 120),
-            detail: 'Typed, but the draft is NOT visible in the composer (it shows: “' + (actual.slice(0, 80) || 'empty') + '”). I stopped — nothing posted.' };
-        return { ok: true, verified: true, actual: actual.slice(0, 120),
-          detail: s.compose ? 'Draft typed and verified in the composer (not posted yet)' : 'Filled ' + (s.target || 'field') };
+        if (s.compose && !verifiedOnce())
+          return { ok: false, verified: false, actual: actual.slice(0, 2000),
+            detail: 'Draft is NOT exactly once in the composer (it shows: “' + (actual.slice(0, 80) || 'empty') + '”). I stopped — nothing posted.' };
+        return { ok: true, verified: true, actual: actual.slice(0, 2000),
+          detail: s.compose ? 'Draft typed once and verified in the composer (not posted yet)' : 'Filled ' + (s.target || 'field') };
       }
       if (s.type === 'attach') {
         const input = document.querySelector('input[type=file][accept*="image" i],input[type=file][accept*="video" i],input[type=file]');
@@ -396,33 +417,74 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         return sendResponse({ ok: true, tabId: t.id });
       }
       if (msg.action === 'planViaSite') {
-        // Existing auth bridge only — no new connection. If no lbchub.site
-        // tab is open, open one INACTIVE (never steal focus) and reuse it:
-        // the signed-in session in that tab is what authorizes the planner.
+        // Existing auth bridge only — no new connection. v2.5.0 failure:
+        // no lbchub tab open -> background tab opened, then status 0
+        // ("could not reach") with no reason. Causes: fresh tab's content
+        // script not injected yet / extension just reloaded, SPA token
+        // written after load, or the tab redirected off lbchub.site
+        // (login). Now: wait + poll URL, PING, programmatically inject
+        // content.js (host permission already granted for lbchub.site),
+        // retry, and return diagnostics (hosts/counts only, never token).
+        const diag = { tabsFound: 0, createdTab: false, attempts: 0, finalHost: '', redirectedOffSite: false };
         let tabs = await chrome.tabs.query({ url: ['https://lbchub.site/*', 'https://www.lbchub.site/*'] });
         if (!tabs.length && p.ensureSiteTab) {
-          const t = await chrome.tabs.create({ url: 'https://lbchub.site', active: false });
-          await waitLoad(t.id); tabs = [t];
-        }
-        if (!tabs.length) return sendResponse({ status: 0, data: { error: 'no_site_tab', hasToken: false } });
-        let best = null;
-        for (const t of tabs) {
-          // Content script may still be injecting on a fresh tab: retry.
-          for (let attempt = 0; attempt < 8; attempt++) {
-            try {
-              const r = await chrome.tabs.sendMessage(t.id, { type: 'LBC_PLAN', text: p.text, page: p.page,
-                history: p.history || [], localHint: p.localHint || null,
-                observation: p.observation || null, mode: p.mode || 'plan', screenshot: p.screenshot || null, profile: p.profile || null, action: p.action || null, mediaType: p.mediaType || null, mediaPrompt: p.mediaPrompt || null, requestId: p.requestId || null });
-              if (r && r.status >= 200 && r.status < 300) return sendResponse(r);
-              if (r && (!best || (r.data?.hasToken && !best.data?.hasToken))) best = r;
-              break;
-            } catch (e) {
-              best = best || { status: 0, data: { error: String(e?.message || e), hasToken: false } };
-              await sleep(700);
+          const t = await chrome.tabs.create({ url: 'https://lbchub.site/', active: false });
+          diag.createdTab = true;
+          await waitLoad(t.id);
+          // Poll: SPA/redirects settle after 'complete'.
+          for (let i = 0; i < 12; i++) {
+            const cur = await chrome.tabs.get(t.id).catch(() => null);
+            if (!cur) break;
+            try { diag.finalHost = new URL(cur.url).hostname; } catch {}
+            if (cur.status === 'complete' && /lbchub\.site$/.test(diag.finalHost)) { tabs = [cur]; break; }
+            if (cur.status === 'complete' && diag.finalHost && !/lbchub\.site$/.test(diag.finalHost)) {
+              diag.redirectedOffSite = true; tabs = []; break;
             }
+            await sleep(500);
+          }
+          if (!tabs.length && !diag.redirectedOffSite) {
+            const cur = await chrome.tabs.get(t.id).catch(() => null);
+            if (cur && /lbchub\.site/.test(cur.url || '')) tabs = [cur];
           }
         }
-        return sendResponse(best || { status: 0, data: { error: 'no_site_tab', hasToken: false } });
+        diag.tabsFound = tabs.length;
+        if (!tabs.length)
+          return sendResponse({ status: 0, data: { error: diag.redirectedOffSite ? 'redirected_off_site' : 'no_site_tab', hasToken: false, diag } });
+        const planMsg = { type: 'LBC_PLAN', text: p.text, page: p.page,
+          history: p.history || [], localHint: p.localHint || null,
+          observation: p.observation || null, mode: p.mode || 'plan', screenshot: p.screenshot || null, profile: p.profile || null, action: p.action || null, mediaType: p.mediaType || null, mediaPrompt: p.mediaPrompt || null, requestId: p.requestId || null };
+        let best = null;
+        const rank = r => !r ? -1 : (r.status >= 200 && r.status < 300) ? 4
+          : (r.data?.hasToken ? 3 : r.status === 401 || r.status === 403 ? 2 : r.status > 0 ? 1 : 0);
+        for (const t of tabs) {
+          for (let round = 0; round < 3; round++) {
+            diag.attempts++;
+            try {
+              const ping = await chrome.tabs.sendMessage(t.id, { type: 'LBC_PING' }).catch(() => null);
+              if (!ping?.ok) {
+                // No listener: inject the bridge (guarded against doubles).
+                await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['content.js'] });
+                await sleep(400);
+              }
+              const r = await chrome.tabs.sendMessage(t.id, planMsg);
+              if (r && typeof r.status === 'number') {
+                r.data = { ...(r.data || {}), diag: { ...diag, ...(r.data?.diag || {}) } };
+                if (r.status >= 200 && r.status < 300) return sendResponse(r);
+                if (!best || rank(r) > rank(best)) best = r;
+                // Retry only transient states: fetch failed (0) or a fresh
+                // tab whose token had not landed yet (401 + no token).
+                if (!(r.status === 0 || ((r.status === 401 || r.status === 403) && !r.data?.hasToken && diag.createdTab))) break;
+              }
+            } catch (e) {
+              const r = { status: 0, data: { error: 'bridge_unreachable: ' + String(e?.message || e), hasToken: false, diag: { ...diag } } };
+              if (!best || rank(r) > rank(best)) best = r;
+              try { await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['content.js'] }); } catch {}
+            }
+            await sleep(700);
+          }
+          if (best && rank(best) >= 3) break; // signed-in tab answered; stop
+        }
+        return sendResponse(best || { status: 0, data: { error: 'no_site_tab', hasToken: false, diag } });
       }
       if (msg.action === 'taskStatus')      if (msg.action === 'taskStatus') return sendResponse({ ok: true, running, queued: queue.length, log });
       return sendResponse({ ok: false, error: 'Unknown action ' + msg.action });

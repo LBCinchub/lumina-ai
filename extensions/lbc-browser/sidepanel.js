@@ -3,7 +3,7 @@
 // actions (grant access, sign in, allow mic, approve post) appear inside
 // the message that needs them, only when needed.
 import { planTask, plannerStatus, routeRequest, generateMedia, mediaStatus } from './planner.js';
-import { PROFILE_KEY, parseProfileCommand, mergeProfile, formatProfile, detectMediaPost } from './profile.js';
+import { PROFILE_KEY, parseProfileCommand, mergeProfile, formatProfile, detectMediaPost, resolveDraftContent, fallbackCaption, isInstructionOrQuestion } from './profile.js';
 import { parseIntent, composeSteps, ACCESS_GRANT } from './taskParser.js';
 import { stepSignature, MAX_COMPOSE_ATTEMPTS } from './composer.js';
 import { formatSummary, localAnswer } from './summary.js';
@@ -141,7 +141,7 @@ function localHint(intent) {
   return { kind: intent.kind, steps: (intent.steps || []).map(x => ({ type: x.type, url: x.url, target: x.target, label: x.label })) };
 }
 function signInAction(msgEl, kind) {
-  if (['no-site-tab', 'signed-out', 'session-expired'].includes(kind))
+  if (['no-site-tab', 'signed-out', 'session-expired', 'bridge-unreachable'].includes(kind))
     addActions(msgEl, [['Open lbchub.site to sign in', () => send('openSiteSignIn'), true]]);
 }
 // Execute AI steps, then READ the result and ask AI to verify (re-screenshot
@@ -209,7 +209,12 @@ async function mediaPostFlow(text, media, priorHistory) {
   const caption = plan.caption || plan.reply || '';
   const mediaPrompt = plan.mediaPrompt || text;
   if (plan.source !== 'lbc-ai' || !caption) {
-    add('⚠ AI planner unavailable — ' + (plan.error?.message || 'no caption returned'), 'warn'); return;
+    add('⚠ AI planner unavailable — ' + (plan.error?.message || 'no caption returned') + ' Using a built-in caption instead.', 'warn');
+    const fb = fallbackCaption({ profile: businessProfile, topic: text, history: priorHistory, page });
+    const site2 = /facebook|my page/i.test(text) || /facebook/.test(page?.url || '')
+      ? { name: 'Facebook', url: 'https://www.facebook.com' } : null;
+    pendingCompose = { site: site2 };
+    return draftPost(fb, site2);
   }
   add(`🎨 Generating ${media}…\nCaption draft: “${caption}”`);
   let mediaUrl = null;
@@ -267,8 +272,12 @@ async function run(text) {
     if (ACCESS_GRANT.test(text)) {
       add('Got it — access is on ✓ What should the post say? Type it exactly how you want it.'); return;
     }
-    const site = pendingCompose.site; pendingCompose = { site };
-    return draftPost(text, site);
+    const site = pendingCompose.site, topic = pendingCompose.topic || '';
+    pendingCompose = { site };
+    await loadProfile();
+    const resolved = resolveDraftContent(text, { profile: businessProfile, topic, history: priorHistory });
+    if (resolved.generated) add('✍️ Drafting that for you:\n\n“' + resolved.content + '”');
+    return draftPost(resolved.content, site);
   }
   const profileCmd = parseProfileCommand(text);
   if (profileCmd?.action === 'show') { await loadProfile(); add(formatProfile(businessProfile)); return; }
@@ -323,7 +332,12 @@ async function run(text) {
     if (plan.source === 'lbc-ai') {
       if (plan.reply) add(plan.reply);
       if (plan.question && !plan.steps?.length) { pendingQuestion = { original: textForAI }; add(plan.question); return; }
-      if (plan.steps?.length) { await executeAndVerify(textForAI, plan.steps, priorHistory); return; }
+      if (plan.steps?.length) {
+        for (const st of plan.steps) if (st.compose && st.value && isInstructionOrQuestion(st.value)) {
+          await loadProfile();
+          st.value = fallbackCaption({ profile: businessProfile, topic: textForAI, history: priorHistory, page });
+        }
+        await executeAndVerify(textForAI, plan.steps, priorHistory); return; }
       if (!plan.reply && !plan.question) add(localAnswer(text, page));
       return;
     }
@@ -331,9 +345,13 @@ async function run(text) {
     const m = add('⚠ AI planner unavailable — ' + (plan.error?.message || 'unknown reason'), 'warn');
     signInAction(m, plan.error?.kind);
     if (intent.kind === 'compose') {
-      pendingCompose = { site: intent.site, awaitingContent: true };
-      add(`Built-in fallback: I’ll draft it on ${intent.site?.name || 'this page'} and ask before posting. What should the post say?`);
-      taskEl.focus(); return;
+      // Fallback still WRITES the caption (profile + LBC Ultra update
+      // context) — never ask, then type the user's instruction verbatim.
+      await loadProfile();
+      const caption = fallbackCaption({ profile: businessProfile, topic: text, history: priorHistory, page });
+      pendingCompose = { site: intent.site };
+      add('✍️ Built-in fallback caption (AI planner unavailable):\n\n“' + caption + '”');
+      return draftPost(caption, intent.site);
     }
     if (intent.kind === 'converse' || !intent.steps?.length) { add(localAnswer(text, page)); return; }
     const tab = await refreshTabLine();
@@ -408,7 +426,7 @@ $('voice').onclick = () => {
   } catch {}
   const st = await plannerStatus().catch(() => 'unreachable');
   if (st !== 'ready') {
-    const why = st === 'no-site-tab' ? 'Smart AI answers run through your signed-in lbchub.site tab — none is open right now. Browser control still works.'
+    const why = st === 'no-site-tab' ? 'Smart AI answers run through your signed-in lbchub.site tab — none is open right now; I’ll open one in the background when you ask. Browser control still works.'
       : st === 'session-expired' ? 'Your lbchub.site sign-in looks expired. Browser control still works.'
       : st === 'signed-out' ? 'Smart AI answers need you signed in at lbchub.site. Browser control still works.'
       : 'Smart AI answers are unavailable right now. Browser control still works.';
