@@ -30,12 +30,12 @@ test('read summarizes instead of dumping raw GitHub text', () => {
 test('panel: converse via planner, summary display, mic no-loop', () => {
   const sp = read('extensions/lbc-browser/sidepanel.js');
   for (const k of ["intent.kind === 'converse'", 'planTask(text, page)', 'localAnswer(text, page)',
-                   'formatSummary(r.result)', 'formatSummary(p)', 'micBlocked', 'MIC_HELP',
+                   'formatSummary(r.result)', 'formatSummary(page)', 'Allow microphone', 'allowMic',
                    'chrome://settings/content/microphone', "e.error === 'no-speech'", 'listening'])
     assert.ok(sp.includes(k), k);
   assert.ok(!sp.includes('p.text.slice(0, 2000)'), 'no raw dump');
   assert.ok(!sp.includes("add('🎤 Mic blocked"), 'no generic blocked loop message');
   const fn = read('base44/functions/lbcExtensionPlan/entry.ts');
   assert.match(fn, /CONVERSATIONAL QUESTIONS/); assert.match(fn, /LBC Ultra\/LBC Hub/);
-  assert.equal(JSON.parse(read('extensions/lbc-browser/manifest.json')).version, '2.2.0');
+  assert.equal(JSON.parse(read('extensions/lbc-browser/manifest.json')).version, '2.3.0');
 });
