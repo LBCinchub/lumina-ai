@@ -21,12 +21,12 @@ Chrome, under your control:
 
 - Open and search websites, read and summarize pages
 - Click, type, fill forms, and scroll, step by step
-- Works from the side panel, the toolbar popup, or your LBC chat on lbchub.site
+- Works from the side panel (click the toolbar icon; it stays with you on any tab) or your LBC chat on lbchub.site
 - Approval first: LBC Ultra always asks before anything risky — submit,
   login, purchase, send, delete, book, pay, or confirm
 - A visible status log shows every step, and the Stop button ends a task
   immediately
-- Only lbchub.site (or the extension's own popup/side panel) can command the
+- Only lbchub.site (or the extension's own side panel) can command the
   extension. Other websites cannot.
 - Page access on other sites is optional and granted by you in Chrome. Until
   you grant it, the agent can only open and search tabs.
@@ -47,7 +47,7 @@ open/search/read tasks work without signing in.
 
 LBC Ultra — Browser Agent has a single purpose: letting the user ask the
 LBC AI assistant to perform browsing tasks (open, search, read, click, type,
-scroll, fill) in the user's own Chrome, from the extension side panel/popup
+scroll, fill) in the user's own Chrome, from the extension side panel
 or from lbchub.site, with explicit user approval before risky actions.
 Every permission and feature exists only to carry out those user-requested
 browser tasks and show their status.
@@ -60,7 +60,7 @@ browser tasks and show their status.
    the page` and press "Do it". A tab opens and the page title/text appear
    in the panel log. Press Stop during a task to see it halt.
 4. Click/type/read on other sites needs page access: click "Grant page
-   access" in the popup or side panel and approve Chrome's permission
+   access" in the side panel and approve Chrome's permission
    prompt, then try `open example.com, then click More information, then
    read the page`.
 5. AI planning test: sign in at https://lbchub.site with the test account

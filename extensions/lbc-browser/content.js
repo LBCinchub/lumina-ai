@@ -1,6 +1,6 @@
 // Bridge ONLY on lbchub.site (see manifest matches). No secrets ever pass here.
 (() => {
-  const VERSION = '2.0.1';
+  const VERSION = '2.1.0';
   document.documentElement.dataset.lbcBrowserExtension = VERSION;
   const announce = () => window.postMessage({ source: 'lbc-browser-extension', type: 'LBC_EXT_READY', version: VERSION }, location.origin);
   announce(); setTimeout(announce, 500);

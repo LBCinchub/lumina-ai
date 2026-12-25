@@ -1,12 +1,12 @@
 # Permission justifications & data-use disclosures
 
 Paste into the Developer Dashboard "Privacy practices" tab. Based on a code
-audit of `extensions/lbc-browser/` (v2.0.1) on 2026-12-24.
+audit of `extensions/lbc-browser/` (v2.1.0) on 2026-12-24.
 
 ## Permission justifications
 
 - **activeTab** — Lets the agent read/act on the tab the user is currently
-  viewing when the user invokes the extension (popup/side panel), e.g.
+  viewing when the user invokes the extension (side panel), e.g.
   "read this page", without standing access to all tabs.
 - **tabs** — The agent opens new tabs for user-requested sites/searches,
   navigates the task tab, waits for pages to finish loading, and finds the
@@ -19,7 +19,7 @@ audit of `extensions/lbc-browser/` (v2.0.1) on 2026-12-24.
   from the network.
 - **storage** — Stores only the local task status log (last 60 entries:
   timestamps, step labels, URLs opened, page titles read) and a
-  running/stopped flag in `chrome.storage.local`, so the popup/side panel
+  running/stopped flag in `chrome.storage.local`, so the side panel
   can show task progress. Nothing is synced or sent anywhere by this
   storage.
 - **sidePanel** — The main interface is a Chrome side panel where the user
@@ -54,12 +54,12 @@ Data the extension handles, and where it goes:
 1. **Task text** the user types/speaks in the side panel is sent (max 4,000
    chars, with the user's lbchub.site sign-in cookie) to
    `https://lbchub.site/functions/lbcExtensionPlan` to plan the task, and
-   from there to the LBC AI API for the model response. Popup tasks and
+   from there to the LBC AI API for the model response. Side-panel tasks and
    signed-out/offline tasks are parsed locally and send nothing.
 2. **Page content** (title, URL, up to ~6,000 chars of visible text) is
    included in that planning request only when the user's task refers to
    the current page ("this page", "here", "summarize"). "Read page" results
-   (title, URL, up to 8,000 chars) are returned to the side panel/popup, or
+   (title, URL, up to 8,000 chars) are returned to the side panel, or
    to the user's own lbchub.site chat when requested from there.
 3. **Voice input** uses Chrome's built-in Web Speech API
    (`SpeechRecognition`, en-CA) when the user clicks Voice; audio handling

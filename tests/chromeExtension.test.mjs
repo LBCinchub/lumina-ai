@@ -30,18 +30,36 @@ test('background approval, stop, log; panel detects + install steps', () => {
   const panel = read('src/components/chat/BrowserPanel.jsx');
   for (const k of ['Open in Chrome', 'Read page', 'Stop task', 'Install LBC Browser', 'extension connected'.slice(0, 9)]) assert.ok(panel.includes(k), k);
   assert.ok(read('extensions/lbc-browser/README.md').includes('Load unpacked'));
-  assert.ok(read('extensions/lbc-browser/popup.html').includes('Run task'));
-  // v2.0.1 properness: version consistent everywhere, branded accessible UI,
-  // disclosure prominent, chips, aria-live log, planner errors visible.
+  // v2.1.0: one global side panel that stays on any tab, duplicate popup
+  // removed, live current tab, always-visible Stop, approval before
+  // submit/post/login/purchase/send, no typing into secret fields.
   const m2 = JSON.parse(read('extensions/lbc-browser/manifest.json'));
-  assert.equal(m2.version, '2.0.1');
-  assert.ok(read('extensions/lbc-browser/content.js').includes("VERSION = '2.0.1'"));
-  assert.ok(bg.includes("version: '2.0.1'"));
-  for (const f of ['sidepanel.html', 'popup.html']) {
-    const h = read('extensions/lbc-browser/' + f);
-    for (const k of ['ui.css', 'aria-live', 'Your data:', 'data-task=', 'Grant page access', 'id="stop"', 'v2.0.1']) assert.ok(h.includes(k), f + ' ' + k);
-  }
+  assert.equal(m2.version, '2.1.0');
+  assert.equal(m2.action.default_popup, undefined, 'no duplicate popup UI');
+  assert.equal(m2.side_panel.default_path, 'sidepanel.html');
+  for (const f of ['popup.html', 'popup.js'])
+    assert.equal(fs.existsSync(new URL('../extensions/lbc-browser/' + f, import.meta.url)), false, f + ' removed');
+  assert.ok(read('extensions/lbc-browser/content.js').includes("VERSION = '2.1.0'"));
+  assert.ok(bg.includes("VERSION = '2.1.0'"));
+  for (const k of ['setPanelBehavior', 'openPanelOnActionClick: true', "setOptions({ path: 'sidepanel.html', enabled: true })",
+                   'fromPanel', 'ALLOWED', 'needsApproval', "el.type === 'password'", "el.type === 'submit'", 'currentTab'])
+    assert.ok(bg.includes(k), 'bg ' + k);
+  const h = read('extensions/lbc-browser/sidepanel.html');
+  for (const k of ['ui.css', 'aria-live', 'Your data:', 'data-task=', 'Grant page access', 'id="stop"', 'v2.1.0',
+                   'id="tabTitle"', 'id="tabUrl"', 'Current tab', 'stay with you on any tab'])
+    assert.ok(h.includes(k), 'sidepanel.html ' + k);
+  assert.ok(!h.includes('id="stop" class="stop" hidden'), 'Stop always visible');
   const sp = read('extensions/lbc-browser/sidepanel.js');
-  for (const k of ['Starting', 'plan.error', 'taskStatus', 'setBusy']) assert.ok(sp.includes(k), k);
+  for (const k of ['Starting', 'plan.error', 'taskStatus', 'setBusy', 'refreshCurrentTab',
+                   'chrome.tabs.onActivated', 'chrome.tabs.onUpdated', 'tabTitle', 'tabUrl', 'stopBtn.disabled'])
+    assert.ok(sp.includes(k), 'sidepanel.js ' + k);
   assert.ok(!read('extensions/lbc-browser/planner.js').includes('catch {}'), 'no silent planner catch');
+});
+test('approval gate: post/submit/send risky, type/fill risky by target', async () => {
+  const { parseTask, RISKY } = await import('../extensions/lbc-browser/taskParser.js');
+  for (const w of ['submit', 'post', 'publish', 'login', 'purchase', 'send']) assert.ok(RISKY.test(w), w);
+  assert.ok(parseTask('click Post')[0].risky);
+  assert.ok(parseTask('post this')[0].risky);
+  assert.ok(parseTask('fill send with hello')[0].risky);
+  assert.ok(!parseTask('type "hello" into search')[0].risky);
 });

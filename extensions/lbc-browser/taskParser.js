@@ -2,7 +2,7 @@
 // known sites open directly, sign-in/connect/check are real browser steps,
 // greetings are chat, and ONLY an explicit search/find/google searches.
 // Unknown requests clarify instead of silently becoming a Google search.
-export const RISKY = /\b(submit|log ?in|sign ?in|purchase|buy|pay|checkout|send|delete|book|order|confirm)\b/i;
+export const RISKY = /\b(submit|post|publish|log ?in|sign ?in|purchase|buy|pay|checkout|send|delete|book|order|confirm)\b/i;
 
 export const SITES = {
   github: ['GitHub', 'https://github.com'], gmail: ['Gmail', 'https://mail.google.com'],
@@ -76,14 +76,14 @@ function clauseSteps(p) {
   if ((m = p.match(/^click(?:\s+on)?\s+["“']?(.+?)["”']?$/i)))
     return [{ type: 'click', target: m[1], label: `Click “${m[1]}”`, risky: RISKY.test(m[1]) }];
   if ((m = p.match(/^type\s+["“'](.+?)["”'](?:\s+(?:in|into)\s+(.+))?$/i)))
-    return [{ type: 'type', value: m[1], target: m[2] || '', label: `Type “${m[1]}”${m[2] ? ' into ' + m[2] : ''}` }];
+    return [{ type: 'type', value: m[1], target: m[2] || '', label: `Type “${m[1]}”${m[2] ? ' into ' + m[2] : ''}`, risky: RISKY.test(m[2] || '') }];
   if ((m = p.match(/^fill\s+(.+?)\s+with\s+["“']?(.+?)["”']?$/i)))
-    return [{ type: 'fill', target: m[1], value: m[2], label: `Fill ${m[1]} with “${m[2]}”` }];
+    return [{ type: 'fill', target: m[1], value: m[2], label: `Fill ${m[1]} with “${m[2]}”`, risky: RISKY.test(m[1]) }];
   if (/^scroll\s+up/i.test(p)) return [{ type: 'scroll', direction: 'up', label: 'Scroll up' }];
   if (/^scroll/i.test(p)) return [{ type: 'scroll', direction: 'down', label: 'Scroll down' }];
   if (/^(read|summari[sz]e|tell me what)/i.test(p))
     return [{ type: 'read', summarize: /summari/i.test(p), label: /summari/i.test(p) ? 'Read and summarize this page' : 'Read this page' }];
-  if (/^(submit|send|buy|pay|checkout|book|order|confirm)\b/i.test(p))
+  if (/^(submit|send|post|publish|buy|pay|checkout|book|order|confirm)\b/i.test(p))
     return [{ type: 'click', target: p, label: p, risky: true }];
   // Bare known site name: "github", "GIT HUB", "my gmail"
   const bare = resolveSite(p.replace(/^my\s+/i, ''));

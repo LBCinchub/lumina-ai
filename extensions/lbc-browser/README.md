@@ -3,7 +3,8 @@
 Gives the LBC AI agent on **lbchub.site** access to your Chrome: open tabs,
 search, read pages, and do tasks you ask in plain words
 (open / search / click / type / scroll / read / summarize / fill form).
-**Approval first** before submit / login / purchase / send. Stop button anytime.
+**Approval first** before submit / post / login / purchase / send. Stop button anytime.
+It never types into password, payment, or one-time-code fields.
 No secrets are stored or sent. Only lbchub.site pages can command it.
 
 ## Install (one click, once published)
@@ -30,12 +31,22 @@ justifications, privacy policy draft, checklist) live in `store/`.
 ## Use
 - In chat: "open hajwheels.com in Chrome", "read that page",
   "open hajwheels.com, then click Book Appointment, then read the page"
-- Or click the extension icon and type the task in the popup.
+- Or click the LBC icon: the side panel opens and **stays with you on any
+  tab**, showing the current tab's title/URL live. Type the task there.
 - Status log shows every step; **Stop** ends the task.
 
 ## Permissions (minimal)
 `activeTab, tabs, scripting, storage, sidePanel` + host access only to lbchub.site.
-Page access on other sites is optional and granted by you in the popup.
+Page access on other sites is optional and granted by you in the side panel.
+
+## What's new in 2.1.0 — side panel stays with you
+One UI only (duplicate toolbar popup removed): clicking the LBC icon opens
+the global side panel, which stays open as you switch tabs and shows the
+current tab title/URL live. Read page / click / type act on the tab you are
+looking at. Approval is required before submit/post/login/purchase/send —
+including real submit buttons — and typing into password/payment/code
+fields is refused. Stop is always visible. Only lbchub.site or this side
+panel can command the extension.
 
 ## What's new in 2.0.1 — real browser control
 Known sites open directly (“open GitHub”, even “OPEN GIT HUB”); “sign in to
@@ -45,12 +56,11 @@ can finish; “check my Gmail” opens + reads it; greetings get a reply.
 Search happens ONLY when you say search/find/google — unknown requests ask
 instead of silently Googling. Simple tasks run locally; complex tasks use
 AI planning via lbchub.site, and planner failures (signed out / offline /
-server) are shown with a next step, never hidden. Branded side panel +
-popup with status pills, quick actions, timestamped activity log, prominent
+server) are shown with a next step, never hidden. Branded side panel with status pills, quick actions, timestamped activity log, prominent
 Stop, and plain-language results.
 
 ## LBC Ultra side panel (v2)
-Click LBC icon → **Open LBC Ultra side panel**. Chat/voice tasks, planner via
+Click the LBC icon — the side panel opens. Chat/voice tasks, planner via
 lbchub.site (sign in there first; no keys in extension), read/click/type/
 scroll/search/open, approval before submit/login/purchase/send, Stop + logs.
 Store submission zip (manifest.json at zip root, runtime files only) is

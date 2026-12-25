@@ -3,15 +3,20 @@
 <style>body{display:flex;flex-direction:column;height:100vh}main{flex:1;overflow:auto}</style></head><body>
 <header>
   <div class="brand"><img src="icons/icon48.png" alt=""><h1>LBC Ultra</h1></div>
-  <div class="sub">I control this Chrome for you — open sites, sign in, check pages, click, type, read. I always ask your approval before submit / login / purchase / send.</div>
+  <div class="sub">I stay with you on any tab and control this Chrome for you — open sites, sign in, check pages, click, type, read. I always ask your approval before submit / post / login / purchase / send.</div>
   <div class="pills" role="status" aria-live="polite">
     <span class="pill" id="statusPill">Ready</span>
     <span class="pill warn" id="accessPill">Page access: not granted yet</span>
-    <span class="pill" id="plannerPill">Smart planning: checking…</span><span class="pill" id="versionPill">v2.0.1</span>
+    <span class="pill" id="plannerPill">Smart planning: checking…</span><span class="pill" id="versionPill">v2.1.0</span>
   </div>
   <div class="disclosure"><strong>Your data:</strong> simple tasks (open / sign in / check a known site) run locally in this extension. Complex tasks go to lbchub.site for AI planning; page text is included only when you ask about this page. No passwords or keys are stored or sent.</div>
 </header>
 <main>
+  <section class="tabcard" aria-live="polite" aria-label="Current tab">
+    <div class="tablabel">Current tab <span class="live">● live</span></div>
+    <div id="tabTitle" class="tabtitle">Checking current tab…</div>
+    <div id="tabUrl" class="taburl"></div>
+  </section>
   <div id="chat" aria-live="polite" aria-label="Conversation"></div>
   <section id="log" aria-live="polite" aria-label="Task activity"><h2>Activity</h2><div id="logLines"><div class="empty">Nothing yet — give me a task below and every step will show here.</div></div></section>
 </main>
@@ -28,7 +33,7 @@
   <div class="row">
     <button id="run" class="primary">▶ Run task</button>
     <button id="voice" aria-label="Speak a task">🎤 Voice</button>
-    <button id="stop" class="stop" hidden>■ Stop</button>
+    <button id="stop" class="stop" disabled title="Stop the running task">■ Stop</button>
   </div>
   <div class="row">
     <button id="read">Read this page</button>

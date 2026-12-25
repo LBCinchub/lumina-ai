@@ -8,7 +8,7 @@ decides. Official sources: developer.chrome.com/docs/webstore/prepare,
 
 ## Package
 
-- [x] Manifest V3, version 2.0.1 (supersedes 2.0.0 zip — upload 2.0.1), name 25/75 chars, description 75/132 chars
+- [x] Manifest V3, version 2.1.0 (supersedes 2.0.1 zip — upload 2.1.0), name 25/75 chars, description 75/132 chars
 - [x] Icons 16/32/48/128 PNG in `icons/` + `action.default_icon`
       (existing LBC brand mark from `public/brand/`)
 - [x] Submission zip: `manifest.json` at zip root, runtime files only
@@ -22,7 +22,7 @@ decides. Official sources: developer.chrome.com/docs/webstore/prepare,
 - [ ] Screenshots (required, 1–5): 1280×800 or 640×400, square corners,
       full bleed, showing the real UI. Capture from Julia's Chrome after
       loading the extension: (1) side panel with a completed task + log,
-      (2) popup, (3) approval dialog before a risky click, (4) lbchub.site
+      (2) side panel showing the live current tab, (3) approval dialog before a risky click, (4) lbchub.site
       chat showing "Extension connected". Do not use mockups.
 - [x] Small promo tile 440×280 PNG (optional)
 - [x] Marquee promo tile 1400×560 PNG (optional, generated locally)

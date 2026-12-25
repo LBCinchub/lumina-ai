@@ -11,7 +11,7 @@ Contact: [TO CONFIRM — support email]
 
 LBC Ultra — Browser Agent lets you ask the LBC AI assistant to perform
 browsing tasks (open, search, read, click, type, scroll, fill forms) in your
-own Chrome, from the extension side panel/popup or from lbchub.site. It asks
+own Chrome, from the extension side panel or from lbchub.site. It asks
 for your approval before risky actions such as submit, login, purchase,
 send, delete, book, pay, or confirm, and you can stop a task at any time.
 
@@ -22,7 +22,7 @@ send, delete, book, pay, or confirm, and you can stop a task at any time.
   (`/functions/lbcExtensionPlan`, with your lbchub.site sign-in cookie) so
   the LBC AI service can plan the task, and is forwarded from there to the
   LBC AI API (`lbc-ai-api.vercel.app`) to generate the plan/reply. Tasks run
-  from the toolbar popup, and tasks run while signed out or offline, are
+  from the side panel, and tasks run while signed out or offline, are
   parsed locally in the extension and are not sent.
 - **Page content.** When your task refers to the current page (for example
   "summarize this page"), the page title, URL, and up to about 6,000
@@ -38,7 +38,7 @@ send, delete, book, pay, or confirm, and you can stop a task at any time.
 - **Local task log.** The extension stores the last 60 task-log entries
   (timestamps, step descriptions, URLs opened, page titles read) and a
   running/stopped flag in Chrome's local extension storage on your device,
-  so the popup/side panel can show progress. This log is not transmitted
+  so the side panel can show progress. This log is not transmitted
   to us. Removing the extension deletes it.
 - **Account session.** Planning requests include your lbchub.site sign-in
   cookie so the server can verify your account. The extension itself does
@@ -54,7 +54,7 @@ send, delete, book, pay, or confirm, and you can stop a task at any time.
   collect your browsing history. It only accesses pages you direct it to,
   and page access on sites other than lbchub.site is optional, granted by
   you in Chrome, and revocable at any time in `chrome://extensions`.
-- Only lbchub.site pages and the extension's own popup/side panel can
+- Only lbchub.site pages and the extension's own side panel can
   command the extension.
 
 ## Limited Use
