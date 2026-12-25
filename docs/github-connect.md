@@ -49,3 +49,39 @@ approval, never auto-merge, base branch never written directly).
 - Chat (non-/browser) dispatch and AI-generated code fixes still need the
   chat tool layer to call `githubOverview`/`githubRelease`; not in this PR.
 - Live proof requires Base44 deploy + owner OAuth connect (above).
+
+
+## High-level fix (post-live-test)
+Live test found: `/github` said "Connected (GitHub Did Not Confirm The
+Account)" with no repos, `/browser` said not connected. Root causes fixed:
+- `githubConnectionStatus` counted any stored token as connected.
+  Now connected=true ONLY when GitHub confirms the account — same truth
+  as `githubOverview`, so pages cannot disagree.
+- OAuth authorize scope was a repo URL => public-data-only grant.
+  `githubOverview` now reads `X-OAuth-Scopes`; no `repo` scope =>
+  `needs_reconnect (missing_repo_scope)`, never fake-connected.
+- Clients masked function errors as "not connected"
+  (`.catch(() => null)`). Now payloads are extracted and shown honestly.
+- "Open GitHub" now opens github.com; "check/fix" go to the account.
+  Chat (Converse) and chat BrowserPanel dispatch GitHub intents too.
+  Every /browser GitHub attempt is recorded in the task log.
+- `/github` uses the shared `appUserConnect` handoff; Reconnect drops
+  the old grant first so scope upgrades actually re-ask.
+
+### Removed old duplicates (don't mix old with new)
+- `src/components/github/PullRequestList.jsx` (unused, zero imports)
+  and its sole backend `base44/functions/githubListPRs` — superseded
+  by `githubOverview`.
+- `base44/functions/luminaPushCode` — byte-duplicate of
+  `githubPushCode` minus comments, no callers in repo.
+- Duplicate connector-ID copies in `githubOverview`/`githubGetFile`
+  now import the one server home (`base44/shared/security.ts`).
+
+### Owner step that code cannot do (exact)
+Base44 Dashboard -> Integrations/Connectors -> GitHub connector
+`69e9a63841ece86c3a6ac789` -> set OAuth scopes to exactly:
+`repo read:user` (NOT a repo URL). Callback URL on the GitHub OAuth
+app must stay `https://lbchub.site/api/external-auth/callback`.
+Then deploy, open lbchub.site/github, tap **Reconnect GitHub**,
+approve. Verify: page shows "Connected as <login> — confirmed by
+GitHub" with repos/PRs, and /browser "check my github" lists them.

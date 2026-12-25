@@ -1,6 +1,5 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.25';
-
-const CONNECTOR_ID = '69e9a63841ece86c3a6ac789';
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
+import { GITHUB_CONNECTOR_ID as CONNECTOR_ID, isAllowedRepo, isSafePath, isSafeBranch } from '../../shared/security.ts';
 
 Deno.serve(async (req) => {
   try {
@@ -10,10 +9,11 @@ Deno.serve(async (req) => {
 
     const { repo, path, branch = 'main' } = await req.json();
     if (!repo || !path) return Response.json({ error: 'Missing repo or path' }, { status: 400 });
+    if (!isAllowedRepo(repo) || !isSafePath(path) || !isSafeBranch(branch)) return Response.json({ error: 'Repo, path, or branch not allowed' }, { status: 403 });
 
     const { accessToken } = await base44.asServiceRole.connectors.getCurrentAppUserConnection(CONNECTOR_ID);
 
-    const res = await fetch(`https://api.github.com/repos/${repo}/contents/${path}?ref=${branch}`, {
+    const res = await fetch(`https://api.github.com/repos/${repo}/contents/${String(path).split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(branch)}`, {
       headers: {
         'Authorization': `Bearer ${accessToken}`,
         'Accept': 'application/vnd.github+json',
