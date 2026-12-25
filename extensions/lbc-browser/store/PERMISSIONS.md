@@ -29,6 +29,12 @@ audit of `extensions/lbc-browser/` (v2.1.0) on 2026-12-24.
   chat there can send tasks to the extension and receive results, and the
   planner request is sent to lbchub.site. No other site can command the
   extension.
+- **Optional host permission: <all_urls>** — Only requested at runtime when
+  the user taps the 👁 vision toggle, because Chrome's `captureVisibleTab`
+  screenshot API requires `<all_urls>` (or a fresh activeTab toolbar click);
+  `https://*/*` alone does not satisfy it. Used only to screenshot the
+  visible tab the user asked the agent to see; never the desktop/other apps,
+  skipped on password pages, revocable anytime.
 - **Optional host permissions: https://\*/\* and http://\*/\*** — Only
   requested at runtime, from a user click on "Grant page access", and only
   so the agent can click/type/read on the arbitrary websites the user asks

@@ -8,13 +8,11 @@ test('post for me: compose intent, asks content, no approval-first click', () =>
   assert.equal(i.site.name, 'Facebook'); assert.deepEqual(i.steps, []);
   const j = parseIntent('post on facebook saying LBC Network is live');
   assert.equal(j.kind, 'compose'); assert.equal(j.content, 'LBC Network is live');
-  assert.deepEqual(j.steps.map(s => s.type), ['click', 'type', 'click']);
+  assert.deepEqual(j.steps.map(s => s.type), ['composeDraft', 'click']);
   assert.equal(j.steps[0].composeOpen, true); assert.equal(j.steps[0].risky, false);
-  assert.ok(j.steps[0].targets.includes('Create a post'));
-  assert.equal(j.steps[1].compose, true); assert.equal(j.steps[1].risky, false);
-  assert.equal(j.steps[1].value, 'LBC Network is live');
-  assert.equal(j.steps[2].finalSubmit, true); assert.equal(j.steps[2].risky, true);
-  assert.equal(j.steps[2].target, 'Post');
+  assert.equal(j.steps[0].compose, true); assert.equal(j.steps[0].value, 'LBC Network is live');
+  assert.equal(j.steps[1].finalSubmit, true); assert.equal(j.steps[1].risky, true);
+  assert.equal(j.steps[1].target, 'Post');
   const k = parseIntent('write a post saying hello fam');
   assert.equal(k.kind, 'compose'); assert.equal(k.content, 'hello fam');
   assert.ok(parseIntent('post this')[0] === undefined); // bare final post stays task
@@ -50,5 +48,5 @@ test('panel: plain chat, inline approval/mic/sign-in, stop hidden', () => {
                    'Post it', 'Cancel', 'Allow microphone', 'getUserMedia',
                    'Open lbchub.site to sign in', 'ACCESS_GRANT'])
     assert.ok(sp.includes(k), k);
-  assert.equal(JSON.parse(read('extensions/lbc-browser/manifest.json')).version, '2.4.0');
+  assert.equal(JSON.parse(read('extensions/lbc-browser/manifest.json')).version, '2.5.0');
 });

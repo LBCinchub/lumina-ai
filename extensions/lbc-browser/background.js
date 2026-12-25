@@ -1,10 +1,11 @@
 import { parseTask, parseIntent, toUrl, RISKY, isFinalStep } from './taskParser.js';
+import { pickCandidate, verifyDraft, MAX_COMPOSE_ATTEMPTS } from './composer.js';
 // LBC Browser background: open/navigate/search/read + task queue.
 // Approval (confirm dialog in the target tab) before submit/post/login/
 // purchase/send. No secrets stored, sent, or typed into password/payment
 // fields. Only lbchub.site pages or this extension's own side panel may
 // command it (allowlist checked on every message below).
-const VERSION = '2.4.0';
+const VERSION = '2.5.0';
 const ALLOWED = /^https:\/\/(www\.)?lbchub\.site\//;
 // One global side panel (no tabId): it stays open beside the user on any
 // tab, and clicking the toolbar icon opens it. No duplicate popup UI.
@@ -40,17 +41,35 @@ async function waitLoad(tabId) {
 }
 async function readTab(tabId) {
   const [r] = await chrome.scripting.executeScript({ target: { tabId }, func: () => {
-    const els = [...document.querySelectorAll('a,button,input,textarea,select,[role=button],[role=textbox],[role=link],[contenteditable="true"]')]
-      .filter(e => { const r = e.getBoundingClientRect(); const st = getComputedStyle(e);
-        return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && st.visibility !== 'hidden' && st.display !== 'none'; })
-      .slice(0, 120)
-      .map(e => { const r = e.getBoundingClientRect();
-        const label = (e.innerText || e.placeholder || e.getAttribute('aria-label') || e.name || e.id || '').replace(/\s+/g, ' ').trim().slice(0, 120);
-        return { label, role: e.getAttribute('role') || e.tagName.toLowerCase(), type: e.type || '',
-          placeholder: (e.placeholder || '').slice(0, 80),
+    const all = [...document.querySelectorAll('a,button,input,textarea,select,[role=button],[role=textbox],[role=link],[contenteditable="true"]')];
+    const els = all
+      .map((e, i) => { const r = e.getBoundingClientRect(); const st = getComputedStyle(e);
+        const visible = r.width > 0 && r.height > 0 && st.visibility !== 'hidden' && st.display !== 'none' && e.getAttribute('aria-hidden') !== 'true';
+        if (!visible) return null;
+        e.setAttribute('data-lbc-idx', String(i)); // click/type by tagged selector later
+        const text = (e.innerText || e.value || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+        const ariaLabel = (e.getAttribute('aria-label') || '').slice(0, 120);
+        return { idx: i, selector: '[data-lbc-idx="' + i + '"]',
+          label: text || ariaLabel || (e.placeholder || '') || e.name || e.id || '',
+          text, ariaLabel, title: (e.title || '').slice(0, 80),
+          role: e.getAttribute('role') || e.tagName.toLowerCase(), tag: e.tagName.toLowerCase(),
+          type: e.type || '', placeholder: (e.placeholder || '').slice(0, 80),
+          contentEditable: !!e.isContentEditable,
+          inDialog: !!e.closest('[role="dialog"],[aria-modal="true"]'),
+          inToolbar: !!e.closest('[role="toolbar"],header,nav'),
+          inDashboard: /professional_dashboard|business/.test(location.pathname + location.hostname),
+          width: Math.round(r.width), height: Math.round(r.height),
           x: Math.round((r.left + r.width / 2) / innerWidth * 1000),
           y: Math.round((r.top + r.height / 2) / innerHeight * 1000),
-          disabled: !!e.disabled }; });
+          disabled: !!e.disabled || e.getAttribute('aria-disabled') === 'true' }; })
+      .filter(Boolean)
+      // Composer-relevant + on-screen first, cap for planner payload.
+      .sort((a, b) => {
+        const rel = e => /create|post|mind|write|share/i.test(e.label + ' ' + e.ariaLabel) || e.inDialog ? 0 : 1;
+        const on = e => (e.y >= 0 && e.y <= 1000 ? 0 : 1);
+        return rel(a) - rel(b) || on(a) - on(b);
+      })
+      .slice(0, 160);
     return { title: document.title, url: location.href,
       text: (document.body?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 8000),
       elements: els, hasPassword: !!document.querySelector('input[type=password]'),
@@ -59,29 +78,57 @@ async function readTab(tabId) {
   return r?.result;
 }
 async function captureScreen(tabId) {
+  // captureVisibleTab needs the activeTab grant (toolbar-icon click, lost on
+  // tab switch/navigation) OR <all_urls> host access. https://*/* +
+  // http://*/* optional hosts do NOT satisfy it — that was the v2.4.0
+  // "Either the '<all_urls>' or 'activeTab' permission is required" failure.
+  // The panel now requests <all_urls> on the eye-tap gesture; here we check
+  // first and return a structured error the panel can act on (grant button),
+  // and retry once for tab-activation races. Vision is NOT turned off.
   const tab = await chrome.tabs.get(tabId);
-  if (!tab.active) throw new Error('tab is not the visible tab');
-  const raw = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 55 });
-  try { // downscale to <=1280 wide so the planner payload stays small
-    const bmp = await createImageBitmap(await (await fetch(raw)).blob());
-    const scale = Math.min(1, 1280 / bmp.width);
-    if (scale >= 1 && raw.length <= 1500000) return raw;
-    const canvas = new OffscreenCanvas(Math.round(bmp.width * scale), Math.round(bmp.height * scale));
-    canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.6 });
-    const buf = new Uint8Array(await blob.arrayBuffer());
-    let bin = ''; for (let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode(...buf.subarray(i, i + 32768));
-    const out = 'data:image/jpeg;base64,' + btoa(bin);
-    return out.length <= 2000000 ? out : null;
-  } catch { return raw.length <= 2000000 ? raw : null; }
+  if (!tab.active) { const e = new Error('That tab is not the visible tab — switch to it, then ask again. Vision stays on.'); e.code = 'vision-not-visible'; throw e; }
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const raw = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 55 });
+      try { // downscale to <=1280 wide so the planner payload stays small
+        const bmp = await createImageBitmap(await (await fetch(raw)).blob());
+        const scale = Math.min(1, 1280 / bmp.width);
+        if (scale >= 1 && raw.length <= 1500000) return raw;
+        const canvas = new OffscreenCanvas(Math.round(bmp.width * scale), Math.round(bmp.height * scale));
+        canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+        const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.6 });
+        const buf = new Uint8Array(await blob.arrayBuffer());
+        let bin = ''; for (let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode(...buf.subarray(i, i + 32768));
+        const out = 'data:image/jpeg;base64,' + btoa(bin);
+        return out.length <= 2000000 ? out : null;
+      } catch { return raw.length <= 2000000 ? raw : null; }
+    } catch (e) {
+      lastErr = e;
+      if (/permission|activeTab|all_urls/i.test(String(e?.message || e))) {
+        let granted = false;
+        try { granted = await chrome.permissions.contains({ origins: ['<all_urls>'] }); } catch {}
+        const err = new Error(granted
+          ? 'Screenshot blocked even with access granted — click the LBC Ultra toolbar icon on this tab once (that grants activeTab), then ask again. Vision stays on.'
+          : 'Screenshot needs screenshot access (<all_urls>) — tap “Allow screenshots” in the chat and approve Chrome’s prompt. Vision stays on.');
+        err.code = 'vision-permission'; throw err;
+      }
+      await sleep(500);
+    }
+  }
+  throw lastErr || new Error('Screenshot failed. Vision stays on.');
 }
 async function domStep(tabId, step) {
   const [r] = await chrome.scripting.executeScript({
     target: { tabId }, args: [step],
     func: async (s) => {
       const norm = x => (x || '').toLowerCase().replace(/\s+/g, ' ').trim();
-      const els = [...document.querySelectorAll('a,button,input,textarea,select,[role=button],[role=textbox],[contenteditable="true"]')];
-      const labelOf = e => norm(e.innerText || e.value || e.placeholder || e.getAttribute('aria-label') || e.name || e.id);
+      const isVis = e => { const r = e.getBoundingClientRect(); const st = getComputedStyle(e);
+        return r.width > 0 && r.height > 0 && st.visibility !== 'hidden' && st.display !== 'none'
+          && e.getAttribute('aria-hidden') !== 'true' && !e.disabled && e.getAttribute('aria-disabled') !== 'true'; };
+      const els = [...document.querySelectorAll('a,button,input,textarea,select,[role=button],[role=textbox],[contenteditable="true"]')].filter(isVis);
+      // Icon buttons have no innerText — label from every source, combined.
+      const labelOf = e => norm([e.innerText, e.value, e.placeholder, e.getAttribute('aria-label'), e.title, e.name, e.id].filter(Boolean).join(' '));
       const find = (q) => {
         q = norm(q); if (!q) return document.activeElement;
         // Exact label first (final "Post" must not match "Create a post"),
@@ -103,13 +150,15 @@ async function domStep(tabId, step) {
           el = document.elementFromPoint(s.x / 1000 * innerWidth, s.y / 1000 * innerHeight)?.closest('a,button,input,textarea,select,[role=button],[role=textbox],[contenteditable="true"]')
             || document.elementFromPoint(s.x / 1000 * innerWidth, s.y / 1000 * innerHeight);
         if (!el) el = findAny(s.targets?.length ? s.targets : [s.target]);
-        if (!el) return { ok: false, detail: 'Not found: ' + (s.targets || [s.target]).join(' / ') + ' — open the composer yourself, then tell me the draft text.' };
+        if (!el) return { ok: false, detail: 'Not found on this page: ' + (s.targets || [s.target]).filter(Boolean).join(' / ') + '. I stopped instead of guessing — tell me what you see, or open it yourself and say “try now”.' };
         const text = norm(el.innerText || el.value || el.getAttribute('aria-label') || '');
         // Opening a composer / typing a draft is NOT risky — approval is
         // only for the final Post/Submit click (s.finalSubmit).
         const finalRe = /^(post|publish|share now|submit|send|pay|pay now|buy|buy now|purchase|checkout|place order|confirm order|confirm|book|book now|delete|remove)$/;
         if (!s.approved && !s.composeOpen && (s.finalSubmit || el.type === 'submit' || finalRe.test(text)))
           return { ok: false, needsApproval: true, detail: 'Ready — approval needed for final action: ' + (s.label || ('Click ' + s.target)) };
+        if (el.disabled || el.getAttribute('aria-disabled') === 'true')
+          return { ok: false, detail: '“' + (s.target || text) + '” is disabled — the draft may be empty or media still uploading. Nothing submitted.' };
         el.scrollIntoView({ block: 'center', behavior: 'smooth' });
         const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
         for (const t of ['mouseover', 'mousemove', 'mousedown', 'mouseup'])
@@ -117,29 +166,65 @@ async function domStep(tabId, step) {
         el.click(); return { ok: true, detail: 'Clicked ' + s.target };
       }
       if (s.type === 'type' || s.type === 'fill') {
-        // Facebook composer is a contenteditable [role=textbox], not a textarea.
-        const el = (s.compose && document.querySelector('[role="dialog"] [contenteditable="true"],[role="dialog"] [role="textbox"],[contenteditable="true"][aria-label*="mind" i],[role="textbox"][aria-label*="mind" i]'))
-          || find(s.target) || document.querySelector('textarea,[contenteditable="true"],input:not([type=hidden]):not([type=password])');
-        if (!el) return { ok: false, detail: 'No field found for ' + (s.target || 'typing') };
+        // Facebook composer is a contenteditable [role=textbox] in a dialog,
+        // aria-label "Write something…" / "What's on your mind?" — not a
+        // textarea. Prefer the tagged selector from the element map.
+        let el = null;
+        if (s.selector) { try { el = document.querySelector(s.selector); } catch {} }
+        if (!el && s.compose) el = document.querySelector(
+          '[role="dialog"] [contenteditable="true"],[role="dialog"] [role="textbox"],'
+          + '[contenteditable="true"][aria-label*="mind" i],[role="textbox"][aria-label*="mind" i],'
+          + '[contenteditable="true"][aria-label*="write" i],[role="textbox"][aria-label*="write" i],'
+          + '[contenteditable="true"][aria-label*="post" i],[role="textbox"][aria-label*="post" i]');
+        if (!el) el = find(s.target) || document.querySelector('textarea,[contenteditable="true"],input:not([type=hidden]):not([type=password])');
+        if (!el) return { ok: false, detail: 'No text box found for ' + (s.target || 'typing') + ' — the composer may not be open yet.' };
         const meta = norm([el.type, el.name, el.id, el.placeholder, el.getAttribute('autocomplete'), el.getAttribute('aria-label')].join(' '));
         if (el.type === 'password' || /password|passcode|one[- ]?time|otp|card|cvc|cvv|secret|cc-/.test(meta))
           return { ok: false, detail: 'I will not type into password, payment, or one-time-code fields — please enter that yourself. Nothing was typed.' };
         // Typing/drafting is preparation — no approval. Secret fields above
         // are refused outright; approval comes once, at final submit.
+        const value = String(s.value || '');
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
         el.focus();
-        el.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, view: window }));
-        for (const ch of String(s.value || '').slice(0, 200))
-          el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: ch }));
+        const r0 = el.getBoundingClientRect();
+        for (const t of ['mouseover', 'mousemove', 'mousedown', 'mouseup'])
+          el.dispatchEvent(new MouseEvent(t, { bubbles: true, clientX: r0.left + r0.width / 2, clientY: r0.top + r0.height / 2, view: window }));
+        el.click();
+        const readBack = () => norm(el.innerText || el.textContent || el.value || '');
+        const verified = () => { const a = readBack(), e = norm(value);
+          return !!a && (a.includes(e.slice(0, Math.min(60, e.length))) && e.slice(0, 60).length >= 8 || a.includes(e)); };
         if (el.isContentEditable || el.getAttribute('role') === 'textbox') {
           document.execCommand('selectAll', false, null);
-          if (!document.execCommand('insertText', false, s.value)) el.textContent = s.value;
-          el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: s.value }));
+          let okInsert = false;
+          try { okInsert = document.execCommand('insertText', false, value); } catch {}
+          if (!verified()) { // paste path: Lexical/Draft editors accept this
+            try {
+              const dt = new DataTransfer(); dt.setData('text/plain', value);
+              el.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }));
+            } catch {}
+          }
+          if (!verified()) { // beforeinput + input, then direct paragraph set
+            try { el.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType: 'insertText', data: value })); } catch {}
+            if (!verified()) {
+              el.innerHTML = '';
+              const para = document.createElement('p'); para.textContent = value; el.appendChild(para);
+              el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: value }));
+            }
+          }
+          el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: value }));
+          for (const ch of value.slice(0, 40))
+            el.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: ch }));
         } else {
           const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')?.set;
-          if (setter) setter.call(el, s.value); else el.value = s.value;
+          if (setter) setter.call(el, value); else el.value = value;
           el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
         }
-        return { ok: true, detail: s.compose ? 'Draft typed (not posted yet)' : 'Filled ' + (s.target || 'field') };
+        const actual = readBack();
+        if (s.compose && !verified())
+          return { ok: false, verified: false, actual: actual.slice(0, 120),
+            detail: 'Typed, but the draft is NOT visible in the composer (it shows: “' + (actual.slice(0, 80) || 'empty') + '”). I stopped — nothing posted.' };
+        return { ok: true, verified: true, actual: actual.slice(0, 120),
+          detail: s.compose ? 'Draft typed and verified in the composer (not posted yet)' : 'Filled ' + (s.target || 'field') };
       }
       if (s.type === 'attach') {
         const input = document.querySelector('input[type=file][accept*="image" i],input[type=file][accept*="video" i],input[type=file]');
@@ -157,6 +242,52 @@ async function domStep(tabId, step) {
     },
   });
   return r?.result || { ok: false, detail: 'No result (page may block scripting — click the LBC icon and grant page access)' };
+}
+// Draft a post end-to-end: find opener (scored element map, aria-labels,
+// professional_dashboard toolbar) or an already-open composer textbox,
+// click by tagged selector + coordinates, attach media, type, VERIFY the
+// text is in the composer. Hard cap: MAX_COMPOSE_ATTEMPTS rounds, then an
+// honest stop — never the v2.4.0 retry loop. Final Post is a separate step.
+async function composeDraft(tabId, step) {
+  const value = String(step.value || '');
+  let lastDetail = 'Composer not found.';
+  for (let attempt = 1; attempt <= MAX_COMPOSE_ATTEMPTS && !stopFlag; attempt++) {
+    let page = await withTimeout(readTab(tabId), 15000, 'Reading the page');
+    let textbox = pickCandidate(page?.elements || [], 'textbox');
+    if (!textbox) {
+      const opener = pickCandidate(page?.elements || [], 'opener');
+      if (!opener) {
+        lastDetail = 'No “Create post” control or open composer found on this page ('
+          + (page?.title || page?.url || 'unknown page') + '). If this is Facebook, open your Page / Professional dashboard, '
+          + 'or click “Create post” yourself, then say “try now” — I will type the draft. Nothing posted.';
+        if (attempt < MAX_COMPOSE_ATTEMPTS) { await humanDelay(800, 1500); continue; }
+        break;
+      }
+      note('step', 'Opening composer: ' + (opener.label || opener.ariaLabel || 'Create post'));
+      const clicked = await withTimeout(domStep(tabId, { type: 'click', target: opener.label || opener.ariaLabel,
+        selector: opener.selector, x: opener.x, y: opener.y, composeOpen: true, label: 'Open the post composer' }),
+        15000, 'Opening the composer');
+      if (!clicked?.ok) { lastDetail = clicked?.detail || 'Could not open the composer.'; continue; }
+      await humanDelay(900, 1700); await waitLoad(tabId);
+      page = await withTimeout(readTab(tabId), 15000, 'Reading the composer');
+      textbox = pickCandidate(page?.elements || [], 'textbox');
+      if (!textbox) { lastDetail = 'Composer opened but no text box appeared — Facebook may still be loading. Nothing posted.'; continue; }
+    }
+    if (step.mediaUrl) {
+      const attached = await withTimeout(domStep(tabId, { type: 'attach', value: step.mediaUrl, label: 'Attach media' }), 20000, 'Attaching media');
+      note(attached?.ok ? 'done' : 'info', attached?.detail || 'Attach skipped');
+      await humanDelay(800, 1500);
+      page = await withTimeout(readTab(tabId), 15000, 'Reading the composer');
+      textbox = pickCandidate(page?.elements || [], 'textbox') || textbox;
+    }
+    const typed = await withTimeout(domStep(tabId, { type: 'type', target: '', value, compose: true,
+      selector: textbox.selector, x: textbox.x, y: textbox.y, label: 'Type draft' }), 15000, 'Typing the draft');
+    if (typed?.ok && verifyDraft(typed.actual, value))
+      return { ok: true, verified: true, detail: 'Draft typed and verified in the composer (not posted yet)' };
+    lastDetail = typed?.detail || 'Draft could not be verified in the composer. Nothing posted.';
+    await humanDelay(600, 1200);
+  }
+  return { ok: false, verified: false, detail: lastDetail + ' (tried ' + MAX_COMPOSE_ATTEMPTS + ' times, then stopped)' };
 }
 async function runTask(task, originTabId) {
   // Panel sends its active tab; lbchub.site sends its own. Never reuse a
@@ -195,7 +326,9 @@ async function runTask(task, originTabId) {
           if (stopFlag) { note('stopped', 'Stopped by you.'); break; }
           approved = true;
         }
-        let r = await withTimeout(domStep(tabId, { ...step, approved }), 15000, step.label || 'That step');
+        let r = step.type === 'composeDraft'
+          ? await withTimeout(composeDraft(tabId, step), 60000, step.label || 'Drafting the post')
+          : await withTimeout(domStep(tabId, { ...step, approved }), 15000, step.label || 'That step');
         if (r.needsApproval) { // e.g. the real button is type=submit / says Post
           if (!(await approve(tabId, step.label || r.detail))) { note('blocked', 'Cancelled — nothing was posted/submitted: ' + (step.label || r.detail)); break; }
           if (stopFlag) { note('stopped', 'Stopped by you.'); break; }
@@ -243,7 +376,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         // only — captureVisibleTab cannot see other apps or the desktop.
         const tabId = p.tabId || (await activeTab())?.id;
         try { return sendResponse({ ok: true, screenshot: await captureScreen(tabId) }); }
-        catch (e) { return sendResponse({ ok: false, error: String(e?.message || e) }); }
+        catch (e) { return sendResponse({ ok: false, error: String(e?.message || e), code: e?.code || 'vision-failed' }); }
       }
       if (msg.action === 'readPage') {
         const tabId = p.tabId || (await activeTab())?.id;

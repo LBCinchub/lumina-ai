@@ -5,11 +5,13 @@
 import { planTask, plannerStatus, routeRequest, generateMedia, mediaStatus } from './planner.js';
 import { PROFILE_KEY, parseProfileCommand, mergeProfile, formatProfile, detectMediaPost } from './profile.js';
 import { parseIntent, composeSteps, ACCESS_GRANT } from './taskParser.js';
+import { stepSignature, MAX_COMPOSE_ATTEMPTS } from './composer.js';
 import { formatSummary, localAnswer } from './summary.js';
 const $ = id => document.getElementById(id);
 const chat = $('chat'), taskEl = $('task'), sendBtn = $('send'), stopBtn = $('stop');
 let busy = false, pendingCompose = null, pendingQuestion = null;
-let visionOn = false, businessProfile = null, pendingProfileFor = null; // opt-in only: screenshot of the visible tab per request
+let visionOn = false, businessProfile = null, pendingProfileFor = null;
+let pendingReady = null, pendingDraft = null, visionGrantOffered = false; // opt-in only: screenshot of the visible tab per request
 const history = []; // last turns, sent to AI planner for context
 const remember = (role, text) => { if (text) { history.push({ role, text: String(text).slice(0, 1000) }); if (history.length > 24) history.splice(0, history.length - 24); } };
 const send = (action, payload = {}) => chrome.runtime.sendMessage({ action, payload });
@@ -61,11 +63,33 @@ async function currentPage() {
     else {
       try { const shot = await send('captureScreen', { tabId: t?.id });
         if (shot?.screenshot) page.screenshot = shot.screenshot;
-        else if (shot?.error) page.visionNote = 'Screenshot failed: ' + shot.error;
-      } catch (e) { page.visionNote = 'Screenshot failed: ' + e.message; }
+        else if (shot?.error) { page.visionNote = shot.error; page.visionCode = shot.code || ''; }
+      } catch (e) { page.visionNote = 'Screenshot failed: ' + e.message + ' Vision stays on.'; }
     }
   }
   return page;
+}
+// captureVisibleTab needs <all_urls> (or a fresh activeTab toolbar click).
+// Request it on the eye-tap user gesture — https://*/* page access alone
+// does NOT satisfy Chrome, which was the v2.4.0 screenshot failure.
+async function ensureVisionPermission() {
+  try {
+    if (await chrome.permissions.contains({ origins: ['<all_urls>'] })) return true;
+    return await chrome.permissions.request({ origins: ['<all_urls>'] });
+  } catch { return false; }
+}
+function noteVisionFailure(page) {
+  if (!page?.visionNote) return;
+  const m = add('👁 ' + page.visionNote, 'warn'); // vision stays ON
+  if (page.visionCode === 'vision-permission' && !visionGrantOffered) {
+    visionGrantOffered = true;
+    addActions(m, [['Allow screenshots', async () => {
+      const ok = await ensureVisionPermission();
+      add(ok ? '✓ Screenshot access granted — ask again and I’ll see the tab.'
+             : 'No problem — vision stays on, I’ll use the page text/elements. Tap 👁 off/on anytime to retry the grant.', ok ? '' : 'warn');
+      if (ok) visionGrantOffered = false;
+    }, true]]);
+  }
 }
 async function runSteps(text, steps, tabId) {
   return Promise.race([send('runTask', { text, steps, tabId }),
@@ -73,11 +97,11 @@ async function runSteps(text, steps, tabId) {
 }
 
 // ---- Compose flow: draft first, approval ONLY before final Post click ----
-async function draftPost(content, site) {
+async function draftPost(content, site, attempt = 1) {
   const tab = await refreshTabLine();
   const siteName = site?.name || 'this page';
   const steps = composeSteps(content, siteName);
-  let draftSteps = steps.slice(0, 2), finalStep = { ...steps[2], approved: true };
+  let draftSteps = [steps[0]], finalStep = { ...steps[1], approved: true };
   let host = ''; try { host = new URL(tab?.url).hostname; } catch {}
   if (site && !host.endsWith(new URL(site.url).hostname.replace(/^www\./, '')))
     draftSteps = [{ type: 'open', url: site.url, label: `Open ${siteName}` }, ...draftSteps];
@@ -85,27 +109,34 @@ async function draftPost(content, site) {
   try {
     const r = await runSteps('Draft post: ' + content, draftSteps, tab?.id);
     const blocked = [...(r?.log || [])].reverse().find(l => l.status === 'blocked');
-    if (blocked && !/Draft typed/.test(r?.summary || '')) {
-      add('✕ ' + blocked.message, 'warn'); pendingCompose = null; return;
+    if (blocked && !/verified in the composer/.test(r?.summary || '')) {
+      add('✕ ' + blocked.message, 'warn');
+      pendingDraft = attempt < MAX_COMPOSE_ATTEMPTS ? { content, site, attempts: attempt } : null;
+      if (pendingDraft) add('Open the composer yourself if needed, then say “try now” — one more try, then I stop.');
+      pendingCompose = null; return;
     }
-    const m = add(`✅ Ready preview — draft typed on ${siteName}, nothing posted yet:\n\n“${content}”\n\nApprove the final post?`);
+    pendingDraft = null;
+    pendingReady = { content, finalStep, tabId: tab?.id };
+    const m = add(`✅ Ready preview — draft typed and verified on ${siteName}, nothing posted yet:\n\n“${content}”\n\nApprove the final post? (or say “yes post it”)`);
     addActions(m, [
-      ['Post it', async () => {
-        setBusy(true);
-        try {
-          const r2 = await runSteps('Post draft', [finalStep], tab?.id);
-          add(/blocked/i.test(JSON.stringify(r2?.log?.slice(-2))) && !/Clicked/.test(r2?.summary || '')
-            ? '✕ ' + (r2?.summary || 'Could not click Post — check the tab, the draft is still there.')
-            : '✓ Posted.');
-        } catch (e) { add('✕ ' + e.message, 'warn'); }
-        finally { setBusy(false); pendingCompose = null; }
-      }, true],
-      ['Cancel', () => { pendingCompose = null; add('Cancelled — draft left unposted in the composer. Delete it there if you don’t want it.'); }],
+      ['Post it', () => approveReadyPost(), true],
+      ['Cancel', () => { pendingReady = null; pendingCompose = null; add('Cancelled — draft left unposted in the composer. Delete it there if you don’t want it.'); }],
     ]);
   } catch (e) { add('✕ ' + e.message, 'warn'); pendingCompose = null; }
   finally { setBusy(false); }
 }
-
+async function approveReadyPost() {
+  if (!pendingReady) return;
+  const { finalStep, tabId } = pendingReady; pendingReady = null; pendingCompose = null;
+  setBusy(true);
+  try {
+    const r2 = await runSteps('Post draft', [finalStep], tabId);
+    add(/blocked/i.test(JSON.stringify(r2?.log?.slice(-2))) && !/Clicked/.test(r2?.summary || '')
+      ? '✕ ' + (r2?.summary || 'Could not click Post — check the tab, the draft is still there.')
+      : '✓ Posted.');
+  } catch (e) { add('✕ ' + e.message, 'warn'); }
+  finally { setBusy(false); }
+}
 function localHint(intent) {
   return { kind: intent.kind, steps: (intent.steps || []).map(x => ({ type: x.type, url: x.url, target: x.target, label: x.label })) };
 }
@@ -118,6 +149,7 @@ function signInAction(msgEl, kind) {
 // steps are split out for inline approval first.
 async function executeAndVerify(originalText, steps, priorHistory) {
   let current = steps;
+  const seenSignatures = new Set([stepSignature(steps)]);
   for (let round = 0; round < 2; round++) {
     const finalIdx = current.findIndex(x => x.finalSubmit);
     if (finalIdx >= 0) {
@@ -129,26 +161,32 @@ async function executeAndVerify(originalText, steps, priorHistory) {
         if (blocked) { add('✕ ' + blocked.message, 'warn'); return; }
       }
       const draft = before.find(x => x.compose)?.value || finalStep.label || '';
-      const m = add(`✅ Ready preview — everything prepared (${before.map(x => x.label).join(' → ') || 'draft in place'}), nothing submitted yet:\n\n“${draft}”\n\nApprove the final action?`);
+      pendingReady = { content: draft, finalStep, tabId: tab?.id };
+      const m = add(`✅ Ready preview — everything prepared and verified (${before.map(x => x.label).join(' → ') || 'draft in place'}), nothing submitted yet:\n\n“${draft}”\n\nApprove the final action? (or say “yes post it”)`);
       addActions(m, [
-        ['Approve — post it', async () => { setBusy(true);
-          try { const r2 = await runSteps('Post draft', [finalStep], tab?.id);
-            add(/blocked/i.test(JSON.stringify(r2?.log?.slice(-2))) ? '✕ ' + (r2?.summary || 'Could not post — draft still there.') : '✓ Posted.'); }
-          catch (e) { add('✕ ' + e.message, 'warn'); } finally { setBusy(false); } }, true],
-        ['Cancel', () => add('Cancelled — draft left unposted.')],
+        ['Approve — post it', () => approveReadyPost(), true],
+        ['Cancel', () => { pendingReady = null; add('Cancelled — draft left unposted.'); }],
       ]);
       return;
     }
     const tab = await refreshTabLine();
     const r = await runSteps(originalText, current, tab?.id);
+    const blockedStep = [...(r?.log || [])].reverse().find(l => l.status === 'blocked');
+    if (blockedStep) { add('✕ ' + blockedStep.message, 'warn'); return; } // honest stop, no retry loop
     const resultPage = await currentPage().catch(() => r?.result || null);
+    if (resultPage?.visionNote) noteVisionFailure(resultPage);
     const observation = { summary: r?.summary || '', log: (r?.log || []).slice(-8).map(l => l.status + ': ' + l.message),
       resultTitle: r?.result?.title || '', visionNote: resultPage?.visionNote || '' };
     const verify = await planTask(originalText, resultPage, { history: priorHistory, mode: 'verify',
       observation, screenshot: resultPage?.screenshot || null, profile: businessProfile });
     if (verify.source === 'lbc-ai') {
       if (verify.question && !verify.steps?.length) { pendingQuestion = { original: originalText }; add(verify.question); return; }
-      if (verify.steps?.length && round === 0) { if (verify.reply) add(verify.reply); current = verify.steps; continue; }
+      if (verify.steps?.length && round === 0) {
+        if (seenSignatures.has(stepSignature(verify.steps))) {
+          add('✕ I already tried that exact step and it did not verify — stopping instead of looping. Tell me what you see on the page.', 'warn'); return;
+        }
+        seenSignatures.add(stepSignature(verify.steps));
+        if (verify.reply) add(verify.reply); current = verify.steps; continue; }
       add((verify.done ? '✓ ' : '') + (verify.reply || r?.summary || 'Done.'));
       return;
     }
@@ -192,10 +230,8 @@ async function mediaPostFlow(text, media, priorHistory) {
   const site = /facebook|my page/i.test(text) || /facebook/.test(page?.url || '')
     ? { name: 'Facebook', url: 'https://www.facebook.com' } : null;
   const steps = [
-    { type: 'click', target: 'Create a post', targets: ['Create a post', "What's on your mind", 'Create post', 'Write something'],
-      composeOpen: true, label: 'Open the post composer' },
-    ...(mediaUrl ? [{ type: 'attach', value: mediaUrl, label: `Attach generated ${media}` }] : []),
-    { type: 'type', target: '', value: caption, compose: true, label: 'Type caption draft' },
+    { type: 'composeDraft', value: caption, mediaUrl: mediaUrl || null, compose: true, composeOpen: true,
+      label: `Draft post with ${media} on Facebook` },
     { type: 'click', target: 'Post', targets: ['Post', 'Publish', 'Share'], finalSubmit: true, risky: true, label: `Post update with ${media}` },
   ];
   if (site && !/facebook/.test(page?.url || '')) steps.unshift({ type: 'open', url: site.url, label: 'Open Facebook' });
@@ -209,7 +245,21 @@ async function run(text) {
   if (/^(stop|stop seeing|stop sharing|turn off vision)[.!]*$/i.test(text) && visionOn) {
     setVision(false); add('👁 Vision off — I can no longer see screenshots of your tab.'); return;
   }
-  if (/\b(see|watch|share|look at)\b.*\b(my )?(screen|browser|tab)\b/i.test(text) && !visionOn) setVision(true);
+  if (/\b(see|watch|share|look at)\b.*\b(my )?(screen|browser|tab)\b/i.test(text) && !visionOn) {
+    setVision(true);
+    const ok = await ensureVisionPermission();
+    add(ok ? '👁 Vision on with screenshot access ✓' : '👁 Vision on — screenshot access not granted yet, I’ll offer “Allow screenshots” if a capture fails. Vision stays on.');
+  }
+  if (pendingReady && /^(yes|yeah|yep|ok|okay|approve|approved|post it|yes post it|post it rn|post it now|go ahead|do it)[.! ]*$/i.test(text)) {
+    return approveReadyPost();
+  }
+  if (pendingReady && /^(cancel|no|never ?mind|stop|don'?t post)[.! ]*$/i.test(text)) {
+    pendingReady = null; add('Cancelled — draft left unposted.'); return;
+  }
+  if (pendingDraft && /^(try now|try again|retry|here post for me|post for me here)[.! ]*$/i.test(text)) {
+    const d = pendingDraft; pendingDraft = null;
+    return draftPost(d.content, d.site, d.attempts + 1);
+  }
   if (pendingCompose?.awaitingContent) {
     if (/^(cancel|never ?mind|stop|forget it)[.!]*$/i.test(text)) {
       pendingCompose = null; add('Okay, cancelled — nothing drafted or posted.'); return;
@@ -267,7 +317,7 @@ async function run(text) {
   setBusy(true);
   try {
     const page = await currentPage();
-    if (page?.visionNote) add('👁 ' + page.visionNote, 'warn');
+    noteVisionFailure(page);
     const plan = await planTask(textForAI, page, { history: priorHistory,
       localHint: localHint(intent), screenshot: page?.screenshot || null, profile: await loadProfile() });
     if (plan.source === 'lbc-ai') {
@@ -304,9 +354,13 @@ taskEl.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) 
 taskEl.addEventListener('input', () => { taskEl.style.height = ''; taskEl.style.height = Math.min(taskEl.scrollHeight, 120) + 'px'; });
 stopBtn.onclick = async () => { await send('stopTask'); pendingCompose = null; pendingQuestion = null; add('■ Stopped.', 'warn'); setBusy(false); };
 
-$('vision').onclick = () => { setVision(!visionOn);
-  add(visionOn ? '👁 Vision on — with each request I’ll screenshot the visible tab (browser tab only, not your whole computer) and send it + the page elements to LBC AI so I can see and verify. Screenshots are skipped on password pages. Tap 👁 or say “stop seeing” anytime.'
-               : '👁 Vision off — no screenshots will be taken.'); };
+$('vision').onclick = async () => {
+  if (visionOn) { setVision(false); add('👁 Vision off — no screenshots will be taken.'); return; }
+  setVision(true);
+  const ok = await ensureVisionPermission(); // user gesture: Chrome prompt
+  add('👁 Vision on — with each request I’ll screenshot the visible tab (browser tab only, not your whole computer) and send it + the page elements to LBC AI so I can see and verify. Screenshots are skipped on password pages. Tap 👁 or say “stop seeing” anytime.'
+    + (ok ? ' Screenshot access granted ✓' : ' Screenshot access was not granted — vision stays on using page text/elements; tap 👁 off/on to retry the grant.'));
+};
 // Voice: small button; blocked mic gets ONE inline Allow button (real
 // permission prompt first, Chrome mic settings as fallback), no loop.
 let rec = null, listening = false;
