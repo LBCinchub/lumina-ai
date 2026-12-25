@@ -4,17 +4,22 @@ import { base44 } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
 import { Github, Loader2 } from 'lucide-react';
 
-const CONNECTOR_ID = '69e9a63841ece86c3a6ac789';
+import { GITHUB_CONNECTOR_ID as CONNECTOR_ID, formatGitHubSummary } from '@/lib/githubIntent';
 
 // Public-safe GitHub connection screen: the signed-in user's own connection only.
 export default function GitHub() {
   const [state, setState] = useState({ loading: true });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [overview, setOverview] = useState(null);
 
   const check = useCallback(async () => {
     const res = await base44.functions.invoke('githubConnectionStatus', {}).catch(() => null);
     setState(res?.data ? { ...res.data, loading: false } : { loading: false, failed: true });
+    if (res?.data?.connected) {
+      const ov = await base44.functions.invoke('githubOverview', {}).catch(() => null);
+      if (ov?.data) setOverview(ov.data);
+    } else setOverview(null);
   }, []);
   useEffect(() => { check(); }, [check]);
 
@@ -48,6 +53,14 @@ export default function GitHub() {
             : 'Not Connected.'}</p>
         )}
         {error && <p className="text-sm text-destructive">{error}</p>}
+        {overview?.connected && (
+          <div className="text-sm space-y-2">
+            <p>{formatGitHubSummary(overview)}</p>
+            {(overview.prs || []).slice(0, 10).map(pr => (
+              <p key={pr.url}><a className="text-primary underline" href={pr.url} target="_blank" rel="noreferrer">{pr.repo} #{pr.number} — {pr.title}</a></p>
+            ))}
+          </div>
+        )}
         {!state.loading && (state.connected
           ? <Button variant="outline" onClick={disconnect} disabled={busy}>Disconnect</Button>
           : <Button onClick={connect} disabled={busy}>{busy ? 'Connecting…' : 'Connect GitHub'}</Button>)}
