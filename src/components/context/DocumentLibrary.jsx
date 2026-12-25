@@ -115,7 +115,7 @@ export default function DocumentLibrary() {
           <div className="flex flex-col items-center gap-2">
             <Upload className="w-6 h-6 text-muted-foreground" strokeWidth={1.5} />
             <p className="text-sm text-foreground/70">Drop PDFs here or <span className="underline underline-offset-2">browse</span></p>
-            <p className="text-xs text-muted-foreground">Lumina will read and remember these documents</p>
+            <p className="text-xs text-muted-foreground">LBC Ultra will read and remember these documents</p>
           </div>
         )}
       </div>

@@ -19,7 +19,7 @@
     },
     "context": {
       "type": "string",
-      "description": "Additional personal/professional context Lumina should know"
+      "description": "Additional personal/professional context LBC Ultra should know"
     },
     "communication_style": {
       "type": "string",

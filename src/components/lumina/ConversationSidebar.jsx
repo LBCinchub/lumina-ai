@@ -42,7 +42,7 @@ export default function ConversationSidebar({ conversations, activeId, onSelect,
       <div className="flex items-center justify-between px-4 py-4 border-b border-border">
         <div className="flex items-center gap-2">
           <LuminaOrb size="sm" />
-          <span className="font-playfair text-sm font-semibold text-foreground tracking-wide">Lumina</span>
+          <span className="font-playfair text-sm font-semibold text-foreground tracking-wide">LBC Ultra</span>
         </div>
         <button onClick={onToggle} className="p-1 rounded hover:bg-secondary transition-colors text-muted-foreground">
           <ChevronLeft className="w-4 h-4" />
@@ -65,7 +65,7 @@ export default function ConversationSidebar({ conversations, activeId, onSelect,
       <div className="flex-1 overflow-y-auto px-2 pb-4 space-y-0.5">
         {conversations.length === 0 && (
           <p className="text-xs text-muted-foreground text-center py-6 px-4">
-            Start your first conversation with Lumina.
+            Start your first conversation with LBC Ultra.
           </p>
         )}
         {conversations.map(conv => (

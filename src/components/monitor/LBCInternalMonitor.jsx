@@ -62,7 +62,7 @@ export default function LBCInternalMonitor() {
             <div className="absolute inset-0 bg-emerald-400 blur-sm opacity-20 animate-pulse"></div>
           </div>
           <div>
-            <h2 className="text-emerald-50 font-bold text-sm tracking-tight leading-none">LUMINA_CORE_PERSISTENCE</h2>
+            <h2 className="text-emerald-50 font-bold text-sm tracking-tight leading-none">LBC_CORE_PERSISTENCE</h2>
             <span className="text-[10px] text-emerald-500/60 font-mono uppercase">lbchub.site // instance_alpha</span>
           </div>
         </div>

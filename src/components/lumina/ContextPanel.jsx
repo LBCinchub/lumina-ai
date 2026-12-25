@@ -48,7 +48,7 @@ export default function ContextPanel({ profile, onSave, onClose }) {
       </div>
 
       <p className="px-5 py-3 text-xs text-muted-foreground border-b border-border leading-relaxed">
-        Lumina uses this to personalize every response. The more context you share, the more precise the insights.
+        LBC Ultra uses this to personalize every response. The more context you share, the more precise the insights.
       </p>
 
       {/* Form */}
@@ -58,7 +58,7 @@ export default function ContextPanel({ profile, onSave, onClose }) {
           <Input
             value={form.name}
             onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
-            placeholder="How should Lumina address you?"
+            placeholder="How should LBC Ultra address you?"
             className="bg-secondary/50 border-border text-sm h-9"
           />
         </div>
@@ -115,7 +115,7 @@ export default function ContextPanel({ profile, onSave, onClose }) {
           <Textarea
             value={form.context}
             onChange={e => setForm(f => ({ ...f, context: e.target.value }))}
-            placeholder="Anything else Lumina should know about you, your work, or your goals..."
+            placeholder="Anything else LBC Ultra should know about you, your work, or your goals..."
             className="bg-secondary/50 border-border text-sm resize-none"
             rows={4}
           />

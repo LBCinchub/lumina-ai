@@ -40,7 +40,7 @@ export default function LBCNeuralInterface() {
             <Sparkles size={16} className="text-white" />
           </div>
           <div>
-            <h3 className="text-sm font-semibold text-white tracking-wide">Lumina Neural Link</h3>
+            <h3 className="text-sm font-semibold text-white tracking-wide">LBC Neural Link</h3>
             <p className="text-[10px] text-emerald-400 font-mono flex items-center gap-1">
               <span className="w-1 h-1 bg-emerald-400 rounded-full animate-pulse" /> Direct Architect Access
             </p>

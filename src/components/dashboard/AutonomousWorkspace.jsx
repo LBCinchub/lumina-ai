@@ -87,7 +87,7 @@ export default function AutonomousWorkspace() {
       <div className="mt-8 flex items-center gap-3 p-4 bg-emerald-500/5 rounded-2xl border border-emerald-500/10">
         <Zap className="text-emerald-500/40 w-4 h-4 shrink-0" />
         <p className="text-[10px] text-emerald-200/40 leading-relaxed font-mono">
-          PROACTIVE_MODE_ACTIVE: Lumina is monitoring Protocol Guard and Sister Hub synchronization in background cycles.
+          PROACTIVE_MODE_ACTIVE: LBC Ultra is monitoring Protocol Guard and Sister Hub synchronization in background cycles.
         </p>
       </div>
     </div>
