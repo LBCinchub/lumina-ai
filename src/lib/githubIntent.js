@@ -1,36 +1,63 @@
-// Single GitHub intent path for LBC Ultra chat/browser.
-// Replaces the old behaviour where "check my github" could degrade into a
-// Google search (preview toBrowserUrl fallback / planner search step).
-// GitHub intents are answered from the user's own connected GitHub account
-// via the githubOverview Base44 function — token stays server-side, never
-// in the browser or extension. Writes (branch/commit/PR/merge) are NOT
-// dispatched from here; they stay in the existing governed release flow
-// with explicit user approval.
+// Single GitHub intent + state path for LBC Ultra chat/browser.
+// One truth everywhere: "connected" means GitHub itself confirmed the
+// account (server probe of /user). A stored token alone, a public-data-only
+// grant, or a failed probe is NEVER reported as connected — it is
+// needs_reconnect with the exact next step. Token stays server-side.
 export const GITHUB_CONNECTOR_ID = '69e9a63841ece86c3a6ac789';
+// Scopes the Base44 GitHub connector must request (connector settings in
+// Base44, not code): repo = read/write repos + PRs (fix flow), read:user =
+// confirm account. A repo URL in the scope field grants public data only.
+export const GITHUB_REQUIRED_SCOPES = ['repo', 'read:user'];
 
 const REPO_RE = /\b([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\b/;
 export function parseGitHubIntent(input = '') {
   const text = String(input).trim().replace(/\s+/g, ' ');
   if (!/\bgit\s?hub\b/i.test(text) && !REPO_RE.test(text)) return null;
-  // Explicit web search about GitHub stays a search.
   if (/^(search|google|look up)\b/i.test(text)) return null;
   const repoMatch = text.match(REPO_RE);
   const repo = repoMatch && !/github\.com/i.test(repoMatch[0]) ? `${repoMatch[1]}/${repoMatch[2]}` : null;
-  if (/\b(connect|link|sign ?in|log ?in|authorize)\b/i.test(text)) return { kind: 'github', action: 'connect', repo };
+  if (/\b(connect|link|sign ?in|log ?in|authorize|reconnect)\b/i.test(text)) return { kind: 'github', action: 'connect', repo };
+  if (/^(open|go to|launch|show me)\s+(my\s+)?git\s?hub\.?(com)?$/i.test(text)) return { kind: 'github', action: 'open', repo };
+  if (/\b(fix|repair|edit|change|update|push|commit)\b/i.test(text)) return { kind: 'github', action: 'fix', repo };
   if (/\b(pull requests?|prs?)\b/i.test(text)) return { kind: 'github', action: 'prs', repo };
   if (/\bissues?\b/i.test(text)) return { kind: 'github', action: 'issues', repo };
   if (/\b(repos?|repositories|projects)\b/i.test(text)) return { kind: 'github', action: 'repos', repo };
-  if (/\b(check|status|open|show|list|what|my|fix)\b/i.test(text) || repo) return { kind: 'github', action: 'check', repo };
   return { kind: 'github', action: 'check', repo };
 }
 
-export function formatGitHubSummary(data = {}) {
-  if (data.state === 'missing' || data.connected === false) {
-    return 'GitHub is not connected yet. Open the GitHub page and tap Connect GitHub — one sign-in, then I can check your repos and pull requests here.';
+// Extract a function payload even when Base44 invoke rejects on non-2xx,
+// so needs_reconnect/unknown is shown honestly, not masked as missing.
+export function functionData(res, err) {
+  return res?.data || err?.response?.data || err?.data || null;
+}
+export async function invokeGitHubOverview(invoke) {
+  try {
+    const res = await invoke('githubOverview', {});
+    return functionData(res) || { connected: false, state: 'unknown', error: 'empty response' };
+  } catch (err) {
+    return functionData(null, err) || { connected: false, state: 'unknown', error: String(err?.message || err).slice(0, 200) };
   }
-  const lines = [`GitHub connected${data.login ? ` as ${data.login}` : ''}.`];
+}
+
+export function githubStateMessage(data = {}) {
+  if (data.state === 'signed_out') return 'Sign in at lbchub.site first, then I can check your GitHub.';
+  if (data.state === 'missing') return 'GitHub is not connected yet. Open the GitHub page and tap Connect GitHub — one sign-in, then I can check your repos and pull requests here.';
+  if (data.state === 'needs_reconnect') {
+    return `GitHub needs reconnecting${data.reason ? ` (${data.reason})` : ''}: the saved grant could not be confirmed${Array.isArray(data.scopes) && !data.scopes.length ? ' — it only has public-data access, no repo scope' : ''}. Open the GitHub page, tap Reconnect GitHub and approve repo access, then ask me again.`;
+  }
+  if (!data.connected) return `I could not confirm your GitHub connection${data.error ? ` (${data.error})` : ''}. Nothing was searched or changed — try again, or reconnect on the GitHub page.`;
+  return null;
+}
+
+export function formatGitHubSummary(data = {}) {
+  const stateMsg = githubStateMessage(data);
+  if (stateMsg) return stateMsg;
+  const lines = [`GitHub connected${data.login ? ` as ${data.login}` : ''} (confirmed by GitHub).`];
+  if (data.can_write === false) lines.push('Read-only grant: reconnect with repo scope before I can push fixes or open pull requests.');
+  if (data.warning) lines.push(data.warning);
   const repos = Array.isArray(data.repos) ? data.repos : [];
   if (repos.length) lines.push(`Recent repos: ${repos.slice(0, 8).map(r => r.full_name).join(', ')}.`);
+  else if (!data.warning) lines.push('No repositories returned for this account.');
   const prs = Array.isArray(data.prs) ? data.prs : [];
   lines.push(prs.length
     ? `Open pull requests (${prs.length}): ${prs.slice(0, 8).map(p => `${p.repo} #${p.number} ${p.title}`).join(' · ')}`

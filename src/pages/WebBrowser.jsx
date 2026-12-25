@@ -12,7 +12,7 @@ import {
   sanitizePlanSteps, EXT_INSTALL_STEPS,
 } from '@/lib/chromeExtension';
 import ExtensionStatus, { useExtensionStatus } from '@/components/chat/ExtensionStatus';
-import { parseGitHubIntent, formatGitHubSummary } from '@/lib/githubIntent';
+import { parseGitHubIntent, formatGitHubSummary, invokeGitHubOverview } from '@/lib/githubIntent';
 import { base44 } from '@/api/base44Client';
 
 // Agent Web Browser. Connected LBC Ultra extension = real control of the
@@ -128,18 +128,34 @@ export default function WebBrowser() {
     // account (server-side token), never degraded to a Google search.
     const gh = parseGitHubIntent(text);
     if (gh) {
+      // Every GitHub attempt is recorded in the log — success or blocked.
+      const logGh = (status, message) => setTaskLog(prev => [...prev, { status, message }].slice(-30));
+      if (gh.action === 'open') {
+        logGh('step', 'Opening github.com in your Chrome…');
+        if (connected) { await extDo('openTab', { url: 'https://github.com' }); }
+        else { setPreviewUrl('https://github.com'); setStatus({ tone: 'warn', text: 'Preview only — extension not detected. Connect LBC Ultra for real Chrome control.' }); logGh('blocked', 'Extension not detected — preview only.'); }
+        return;
+      }
       setBusy(true); setStatus({ tone: 'info', text: 'Checking your GitHub…' });
       try {
         if (gh.action === 'connect') {
           setStatus({ tone: 'info', text: 'Open the GitHub page to connect your account — one sign-in, then ask me to check it here.' });
           setSources(prev => ['https://lbchub.site/github', ...prev].slice(0, 8));
+          logGh('blocked', 'GitHub connect needed — open lbchub.site/github.');
         } else {
-          const res = await base44.functions.invoke('githubOverview', {}).catch(() => null);
-          const data = res?.data || { connected: false, state: 'missing' };
-          setStatus({ tone: data.connected ? 'ok' : 'warn', text: formatGitHubSummary(data) });
-          const links = ['https://github.com', ...(data.prs || []).slice(0, 5).map(pr => pr.url)];
-          setSources(prev => [...links, ...prev.filter(x => !links.includes(x))].slice(0, 8));
-          if (connected && data.connected) await extDo('openTab', { url: 'https://github.com' });
+          const data = await invokeGitHubOverview((n, p) => base44.functions.invoke(n, p));
+          const summary = formatGitHubSummary(data);
+          const fixNote = gh.action === 'fix' && data.connected
+            ? ' Tell me the exact fix and repo; I will prepare a branch + pull request for your approval — nothing merges without you.' : '';
+          setStatus({ tone: data.connected ? 'ok' : 'warn', text: summary + fixNote });
+          logGh(data.connected ? 'done' : 'blocked', summary);
+          if (data.connected) {
+            const links = ['https://github.com', ...(data.prs || []).slice(0, 5).map(pr => pr.url)];
+            setSources(prev => [...links, ...prev.filter(x => !links.includes(x))].slice(0, 8));
+            if (connected) await extDo('openTab', { url: 'https://github.com' });
+          } else {
+            setSources(prev => ['https://lbchub.site/github', ...prev].slice(0, 8));
+          }
         }
       } finally { setBusy(false); }
       return;

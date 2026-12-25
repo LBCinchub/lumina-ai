@@ -31,6 +31,7 @@ import { takeConnectReturn } from '@/lib/connectorHandoff';
 import { shouldLaugh } from '@/lib/avatarMood';
 import BrowserPanel from '@/components/chat/BrowserPanel';
 import { parseBrowserIntent } from '@/lib/webBrowser';
+import { parseGitHubIntent, formatGitHubSummary, invokeGitHubOverview } from '@/lib/githubIntent';
 
 const OPENERS = [
   "What are you circling right now?",
@@ -236,6 +237,27 @@ export default function Converse() {
     if (isSendingRef.current) return;
 
     if (speaking) stopSpeaking();
+
+    // GitHub intent answered from the user's connected account — never a
+    // Google search, never "I can't". Fix requests get the governed
+    // branch+PR path explained; writes need explicit approval.
+    const ghIntent = !attachments.length && parseGitHubIntent(text);
+    if (ghIntent && ghIntent.action !== 'open') {
+      const now = Date.now();
+      setMessages(prev => [...prev,
+        { id: 'tmp-' + now, role: 'user', content: text, conversation_id: activeIdRef.current, fresh: true },
+        { id: 'assistant-' + now, role: 'assistant', fresh: true, conversation_id: activeIdRef.current, content: 'Checking your GitHub…' },
+      ]);
+      pin();
+      const data = ghIntent.action === 'connect'
+        ? { connected: false, state: 'missing' }
+        : await invokeGitHubOverview((n, p) => base44.functions.invoke(n, p));
+      const reply = formatGitHubSummary(data) + (ghIntent.action === 'fix' && data.connected
+        ? ' Tell me the exact fix and repo — I will prepare a branch + pull request for your approval, and nothing merges without you.' : '');
+      setMessages(prev => prev.map(m => m.id === 'assistant-' + now ? { ...m, content: reply } : m));
+      pin();
+      return;
+    }
 
     // Browser intent opens the embedded browser panel right in chat —
     // the agent has a browser and never says it can't open one.

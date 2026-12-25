@@ -3,6 +3,8 @@ import { Globe, Search, ShieldCheck, ExternalLink, X } from 'lucide-react';
 import { toBrowserUrl, needsApproval } from '@/lib/webBrowser';
 import { extensionRequest, EXT_INSTALL_STEPS, extensionStatusLabel, summarizeExtensionResult, dispatchBrowserInput } from '@/lib/chromeExtension';
 import { useExtensionStatus } from '@/components/chat/ExtensionStatus';
+import { parseGitHubIntent, formatGitHubSummary, invokeGitHubOverview } from '@/lib/githubIntent';
+import { base44 } from '@/api/base44Client';
 import { agentComputerStatus, agentComputerRun, agentComputerTask, agentComputerApprove, planSteps, AGENT_COMPUTER_SETUP } from '@/lib/agentComputer';
 
 // Embedded agent browser inside chat: preview, URL/search, status,
@@ -49,7 +51,19 @@ export default function BrowserPanel({ initialUrl, onClose }) {
       return r;
     } finally { setExtBusy(false); }
   };
-  const runChromeTask = (text) => {
+  const runChromeTask = async (text) => {
+    const gh = parseGitHubIntent(text);
+    if (gh && gh.action !== 'open') {
+      setStatus('Checking your GitHub…');
+      const data = gh.action === 'connect'
+        ? { connected: false, state: 'missing' }
+        : await invokeGitHubOverview((n, p) => base44.functions.invoke(n, p));
+      const summary = formatGitHubSummary(data);
+      setStatus(summary);
+      setTaskLog(prev => [...prev, { status: data.connected ? 'done' : 'blocked', message: summary }].slice(-30));
+      if (data.connected) setSources(prev => ['https://github.com', ...prev].slice(0, 8));
+      return;
+    }
     const route = dispatchBrowserInput(text, { connected: ext, url: toBrowserUrl(text) });
     if (route.kind === 'chat') { setStatus('Hey! Tell me what to do in Chrome — e.g. “open GitHub” or “check my GitHub”.'); return; }
     if (route.kind === 'extension') extDo(route.action, route.payload);
