@@ -39,6 +39,18 @@ justifications, privacy policy draft, checklist) live in `store/`.
 `activeTab, tabs, scripting, storage, sidePanel` + host access only to lbchub.site.
 Page access on other sites is optional and granted by you in the side panel.
 
+## What's new in 2.7.0 — autonomous goal loop
+
+- One goal, no step-by-step: plan → execute → observe (DOM + screenshot
+  when 👁 vision is on) → replan, round after round, until the goal is
+  done, ready for the single final approval, or blocked on essential info
+  only you have (CAPTCHA/login/payment/permission).
+- Progress updates in the chat; ordinary blocked steps are replanned
+  around automatically instead of handed back to you.
+- Safety budgets (rounds/steps/time), no-progress loop detection, Stop
+  anytime, and the goal is saved — say "continue" (or reopen the panel)
+  to resume exactly where it stopped.
+
 ## What's new in 2.6.0 — planner bridge + caption fallback + type-once
 
 - Planner bridge: background lbchub.site tab is polled, pinged, and the

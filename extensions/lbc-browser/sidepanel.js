@@ -7,15 +7,20 @@ import { PROFILE_KEY, parseProfileCommand, mergeProfile, formatProfile, detectMe
 import { parseIntent, composeSteps, ACCESS_GRANT } from './taskParser.js';
 import { stepSignature, MAX_COMPOSE_ATTEMPTS } from './composer.js';
 import { formatSummary, localAnswer } from './summary.js';
+import { runGoalLoop, createGoal, goalSnapshot, resumableGoal, GOAL_KEY } from './goalLoop.js';
 const $ = id => document.getElementById(id);
 const chat = $('chat'), taskEl = $('task'), sendBtn = $('send'), stopBtn = $('stop');
 let busy = false, pendingCompose = null, pendingQuestion = null;
 let visionOn = false, businessProfile = null, pendingProfileFor = null;
-let pendingReady = null, pendingDraft = null, visionGrantOffered = false; // opt-in only: screenshot of the visible tab per request
+let pendingReady = null, pendingDraft = null, visionGrantOffered = false;
+let pendingGoal = null, stopRequested = false; // autonomous goal loop state (resumable) // opt-in only: screenshot of the visible tab per request
 const history = []; // last turns, sent to AI planner for context
 const remember = (role, text) => { if (text) { history.push({ role, text: String(text).slice(0, 1000) }); if (history.length > 24) history.splice(0, history.length - 24); } };
 const send = (action, payload = {}) => chrome.runtime.sendMessage({ action, payload });
 async function loadProfile() { try { businessProfile = (await chrome.storage.local.get(PROFILE_KEY))[PROFILE_KEY] || null; } catch {} return businessProfile; }
+async function saveGoal(state) { pendingGoal = state && state.status !== 'done' ? state : null;
+  try { if (pendingGoal) await chrome.storage.local.set({ [GOAL_KEY]: goalSnapshot(state) });
+        else await chrome.storage.local.remove(GOAL_KEY); } catch {} }
 async function saveProfile(text) { businessProfile = mergeProfile(businessProfile, text);
   try { await chrome.storage.local.set({ [PROFILE_KEY]: businessProfile }); } catch {} return businessProfile; }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -127,15 +132,18 @@ async function draftPost(content, site, attempt = 1) {
 }
 async function approveReadyPost() {
   if (!pendingReady) return;
-  const { finalStep, tabId } = pendingReady; pendingReady = null; pendingCompose = null;
+  const { finalStep, tabId, goal } = pendingReady; pendingReady = null; pendingCompose = null;
   setBusy(true);
   try {
     const r2 = await runSteps('Post draft', [finalStep], tabId);
-    add(/blocked/i.test(JSON.stringify(r2?.log?.slice(-2))) && !/Clicked/.test(r2?.summary || '')
-      ? '✕ ' + (r2?.summary || 'Could not click Post — check the tab, the draft is still there.')
-      : '✓ Posted.');
+    const failed = /blocked/i.test(JSON.stringify(r2?.log?.slice(-2))) && !/Clicked/.test(r2?.summary || '');
+    if (failed) { add('✕ ' + (r2?.summary || 'Could not click Post — check the tab, the draft is still there.'), 'warn'); return; }
+    add('✓ Final action done — checking the page to confirm the goal finished…');
+    if (goal) await runGoal(goal.goal, [...history], { state: goal,
+      observation: { summary: 'User approved and the final action was clicked: ' + (finalStep.label || finalStep.type) } });
+    else add('✓ Posted.');
   } catch (e) { add('✕ ' + e.message, 'warn'); }
-  finally { setBusy(false); }
+  finally { setBusy(false); refreshTabLine(); }
 }
 function localHint(intent) {
   return { kind: intent.kind, steps: (intent.steps || []).map(x => ({ type: x.type, url: x.url, target: x.target, label: x.label })) };
@@ -144,57 +152,70 @@ function signInAction(msgEl, kind) {
   if (['no-site-tab', 'signed-out', 'session-expired', 'bridge-unreachable'].includes(kind))
     addActions(msgEl, [['Open lbchub.site to sign in', () => send('openSiteSignIn'), true]]);
 }
-// Execute AI steps, then READ the result and ask AI to verify (re-screenshot
-// too when vision is on). Corrective steps run once more. Final post/submit
-// steps are split out for inline approval first.
-async function executeAndVerify(originalText, steps, priorHistory) {
-  let current = steps;
-  const seenSignatures = new Set([stepSignature(steps)]);
-  for (let round = 0; round < 2; round++) {
-    const finalIdx = current.findIndex(x => x.finalSubmit);
-    if (finalIdx >= 0) {
-      const before = current.slice(0, finalIdx), finalStep = { ...current[finalIdx], approved: true };
+// Autonomous goal loop: ONE goal -> plan, execute, observe (DOM +
+// screenshot when vision on), replan, keep going until done / ready for the
+// single final approval / blocked on essential info. Progress in chat, no
+// asking at every step, Stop + resume, round/step/time safety budgets.
+async function runGoal(goalText, priorHistory, opts = {}) {
+  stopRequested = false;
+  await loadProfile();
+  const state = opts.state || createGoal(goalText);
+  if (opts.answer) state.answer = opts.answer;
+  const result = await runGoalLoop(goalText, {
+    state, initialSteps: opts.initialSteps || null, observation: opts.observation || null,
+    shouldStop: () => stopRequested,
+    onProgress: t => { if (t) add(t); saveGoal(state); },
+    observe: async () => { const page = await currentPage(); noteVisionFailure(page); return page; },
+    plan: (goal, page, observation, round, mode) => planTask(goal, page, {
+      history: priorHistory, mode: mode || (round > 1 ? 'continue' : 'plan'),
+      observation, screenshot: page?.screenshot || null, profile: businessProfile }),
+    execute: async steps => {
+      for (const st of steps) if (st.compose && st.value && isInstructionOrQuestion(st.value))
+        st.value = fallbackCaption({ profile: businessProfile, topic: goalText, history: priorHistory, page: null });
       const tab = await refreshTabLine();
-      if (before.length) {
-        const r = await runSteps(originalText, before, tab?.id);
-        const blocked = [...(r?.log || [])].reverse().find(l => l.status === 'blocked');
-        if (blocked) { add('✕ ' + blocked.message, 'warn'); return; }
-      }
-      const draft = before.find(x => x.compose)?.value || finalStep.label || '';
-      pendingReady = { content: draft, finalStep, tabId: tab?.id };
-      const m = add(`✅ Ready preview — everything prepared and verified (${before.map(x => x.label).join(' → ') || 'draft in place'}), nothing submitted yet:\n\n“${draft}”\n\nApprove the final action? (or say “yes post it”)`);
-      addActions(m, [
-        ['Approve — post it', () => approveReadyPost(), true],
-        ['Cancel', () => { pendingReady = null; add('Cancelled — draft left unposted.'); }],
-      ]);
-      return;
-    }
+      return runSteps(goalText, steps, tab?.id);
+    },
+  });
+  await saveGoal(result.status === 'done' ? null : result.state);
+  if (result.status === 'done') { add('✓ ' + (result.reply || 'Goal done.')); return result; }
+  if (result.status === 'ready-approval') {
     const tab = await refreshTabLine();
-    const r = await runSteps(originalText, current, tab?.id);
-    const blockedStep = [...(r?.log || [])].reverse().find(l => l.status === 'blocked');
-    if (blockedStep) { add('✕ ' + blockedStep.message, 'warn'); return; } // honest stop, no retry loop
-    const resultPage = await currentPage().catch(() => r?.result || null);
-    if (resultPage?.visionNote) noteVisionFailure(resultPage);
-    const observation = { summary: r?.summary || '', log: (r?.log || []).slice(-8).map(l => l.status + ': ' + l.message),
-      resultTitle: r?.result?.title || '', visionNote: resultPage?.visionNote || '' };
-    const verify = await planTask(originalText, resultPage, { history: priorHistory, mode: 'verify',
-      observation, screenshot: resultPage?.screenshot || null, profile: businessProfile });
-    if (verify.source === 'lbc-ai') {
-      if (verify.question && !verify.steps?.length) { pendingQuestion = { original: originalText }; add(verify.question); return; }
-      if (verify.steps?.length && round === 0) {
-        if (seenSignatures.has(stepSignature(verify.steps))) {
-          add('✕ I already tried that exact step and it did not verify — stopping instead of looping. Tell me what you see on the page.', 'warn'); return;
-        }
-        seenSignatures.add(stepSignature(verify.steps));
-        if (verify.reply) add(verify.reply); current = verify.steps; continue; }
-      add((verify.done ? '✓ ' : '') + (verify.reply || r?.summary || 'Done.'));
-      return;
-    }
-    // Verify unavailable: report honestly from the page, don't fake AI.
-    if (r?.result?.text && r.result.title !== 'Note') add(formatSummary(r.result));
-    add((/blocked|stopped/i.test(r?.summary || '') ? '✕ ' : '✓ ') + (r?.summary || 'Done.'));
-    return;
+    pendingReady = { content: result.draft, finalStep: { ...result.finalStep, approved: true },
+      tabId: tab?.id, goal: result.state };
+    const m = add(`✅ Ready — I finished everything up to the final step (${result.state.stepsDone} steps, nothing submitted yet):\n\n“${result.draft}”\n\nApprove the final action? (or say “yes post it”)`);
+    addActions(m, [
+      ['Approve — do it', () => approveReadyPost(), true],
+      ['Cancel', () => { pendingReady = null; add('Cancelled — draft left unposted. Say “continue” to resume this goal.'); }],
+    ]);
+    return result;
   }
+  if (result.status === 'blocked') {
+    const m = add('⏸ ' + (result.question || 'Blocked — goal saved, say “continue” to resume.'), 'warn');
+    if (result.error) signInAction(m, result.error.kind);
+    return result;
+  }
+  if (result.status === 'paused' || result.status === 'budget') {
+    const m = add('Goal saved at step ' + result.state.stepsDone + ' — I’ll continue from here, no re-explaining needed.');
+    addActions(m, [['Continue goal', () => resumeGoal('continue'), true],
+      ['Cancel goal', () => { saveGoal(null); add('Goal cancelled.'); }]]);
+    return result;
+  }
+  add('✕ ' + (result.reply || 'Could not finish this goal.'), 'warn');
+  return result;
+}
+async function resumeGoal(answer) {
+  if (!pendingGoal || busy) return;
+  const state = pendingGoal; pendingGoal = null;
+  state.round = 0; state.stepsDone = 0; state.noProgress = 0; // fresh budget chunk, same goal/log
+  setBusy(true);
+  try { await runGoal(state.goal, [...history], { state,
+    answer: /^(continue|resume|try again|go on|keep going)[.! ]*$/i.test(answer || '') ? '' : answer }); }
+  catch (e) { add('✕ ' + e.message, 'warn'); }
+  finally { setBusy(false); refreshTabLine(); }
+}
+// Back-compat wrapper (media post flow): prepared steps enter the same loop.
+async function executeAndVerify(originalText, steps, priorHistory) {
+  return runGoal(originalText, priorHistory, { initialSteps: steps });
 }
 async function mediaPostFlow(text, media, priorHistory) {
   await loadProfile();
@@ -261,6 +282,10 @@ async function run(text) {
   if (pendingReady && /^(cancel|no|never ?mind|stop|don'?t post)[.! ]*$/i.test(text)) {
     pendingReady = null; add('Cancelled — draft left unposted.'); return;
   }
+  if (pendingGoal && /^(cancel goal|forget it|never ?mind)[.! ]*$/i.test(text)) {
+    await saveGoal(null); add('Goal cancelled — nothing else will run.'); return; }
+  if (pendingGoal && (pendingGoal.question || /^(continue|resume|try again|go on|keep going|yes|ok|okay)[.! ]*$/i.test(text))) {
+    return resumeGoal(text); }
   if (pendingDraft && /^(try now|try again|retry|here post for me|post for me here)[.! ]*$/i.test(text)) {
     const d = pendingDraft; pendingDraft = null;
     return draftPost(d.content, d.site, d.attempts + 1);
@@ -331,13 +356,10 @@ async function run(text) {
       localHint: localHint(intent), screenshot: page?.screenshot || null, profile: await loadProfile() });
     if (plan.source === 'lbc-ai') {
       if (plan.reply) add(plan.reply);
-      if (plan.question && !plan.steps?.length) { pendingQuestion = { original: textForAI }; add(plan.question); return; }
+      if (plan.question && !plan.steps?.length) { const g = createGoal(textForAI); g.status = 'blocked'; g.question = plan.question; await saveGoal(g); add(plan.question); return; }
       if (plan.steps?.length) {
-        for (const st of plan.steps) if (st.compose && st.value && isInstructionOrQuestion(st.value)) {
-          await loadProfile();
-          st.value = fallbackCaption({ profile: businessProfile, topic: textForAI, history: priorHistory, page });
-        }
-        await executeAndVerify(textForAI, plan.steps, priorHistory); return; }
+        add('▶ Working on it — I’ll keep going until it’s done or ready for your final approval. Press Stop anytime.');
+        await runGoal(textForAI, priorHistory, { initialSteps: plan.steps }); return; }
       if (!plan.reply && !plan.question) add(localAnswer(text, page));
       return;
     }
@@ -370,7 +392,7 @@ function setVision(on) {
 sendBtn.onclick = () => { const t = taskEl.value; taskEl.value = ''; taskEl.style.height = ''; run(t); };
 taskEl.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendBtn.click(); } });
 taskEl.addEventListener('input', () => { taskEl.style.height = ''; taskEl.style.height = Math.min(taskEl.scrollHeight, 120) + 'px'; });
-stopBtn.onclick = async () => { await send('stopTask'); pendingCompose = null; pendingQuestion = null; add('■ Stopped.', 'warn'); setBusy(false); };
+stopBtn.onclick = async () => { stopRequested = true; await send('stopTask'); add('■ Stopping after this step — goal saved, say “continue” to resume.', 'warn'); };
 
 $('vision').onclick = async () => {
   if (visionOn) { setVision(false); add('👁 Vision off — no screenshots will be taken.'); return; }
@@ -413,7 +435,13 @@ $('voice').onclick = () => {
 // Welcome: one message. Grant-access / sign-in actions inline, only if needed.
 (async () => {
   await refreshTabLine();
-  add('Hi, I’m LBC Ultra. I stay with you on any tab — ask me to open, check, read, click, type, or post. I ask your approval only before the final post/submit/login/purchase.');
+  try { const saved = resumableGoal((await chrome.storage.local.get(GOAL_KEY))[GOAL_KEY]);
+    if (saved) { pendingGoal = saved;
+      const m = add('⏸ Unfinished goal saved: “' + saved.goal + '” (' + (saved.log?.length || 0) + ' steps logged). Continue from where I stopped?');
+      addActions(m, [['Continue goal', () => resumeGoal('continue'), true],
+        ['Cancel goal', () => { saveGoal(null); add('Goal cancelled.'); }]]);
+    } } catch {}
+  add('Hi, I’m LBC Ultra. Give me one goal and I’ll keep working until it’s done or ready for your final approval — no step-by-step needed. I stay with you on any tab — ask me to open, check, read, click, type, or post. I ask your approval only before the final post/submit/login/purchase.');
   try {
     const ok = await chrome.permissions.contains({ origins: ['https://*/*', 'http://*/*'] });
     if (!ok) {

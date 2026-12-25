@@ -13,7 +13,7 @@ test('instruction is never draft text; caption generated from update context', (
   assert.equal(r.generated, true);
   assert.notEqual(r.content, 'tell me the new update we did today');
   assert.ok(!r.content.toLowerCase().includes('tell me the new update'));
-  assert.match(r.content, /LBC Ultra v2\.6\.0/);
+  assert.match(r.content, /LBC Ultra v2\.7\.0/);
   assert.match(r.content, /lbchub\.site\/browser/);
   assert.equal(isInstructionOrQuestion('tell me the new update we did today'), true);
   assert.equal(isInstructionOrQuestion('what we cab improve here'), true);
@@ -24,7 +24,7 @@ test('instruction is never draft text; caption generated from update context', (
   const c = fallbackCaption({ profile: { name: 'LBC Network', products: 'tires', services: 'mechanic' },
     topic: 'post a new update about my products' });
   assert.match(c, /LBC Network/); assert.match(c, /tires/);
-  assert.equal(LBC_ULTRA_UPDATE.version, '2.6.0');
+  assert.equal(LBC_ULTRA_UPDATE.version, '2.7.0');
 });
 test('verifyDraft exact-once: 5x repeat fails', () => {
   const v = 'tell me the new update we did today';
@@ -50,7 +50,7 @@ test('planner bridge: inject, ping, token wait, diagnostics, no token leak', () 
     assert.ok(bg.includes(k), k);
   const ct = read('extensions/lbc-browser/content.js');
   for (const k of ['__lbcUltraBridge', 'readToken', 'base44_access_token',
-                   'endpoint_html', 'bridge_fetch_failed', 'hasToken', "VERSION = '2.6.0'"])
+                   'endpoint_html', 'bridge_fetch_failed', 'hasToken', "VERSION = '2.7.0'"])
     assert.ok(ct.includes(k), k);
   assert.ok(!ct.includes('token: token') && !ct.includes('data: { token'), 'token never returned');
   const pl = read('extensions/lbc-browser/planner.js');
@@ -59,11 +59,11 @@ test('planner bridge: inject, ping, token wait, diagnostics, no token leak', () 
     /lbchub\.site.*background tab.*no sign-in token/);
   assert.match(plannerError('bridge-unreachable', 'host lbchub.site').message, /bridge.*failed \(host lbchub\.site\)/);
 });
-test('panel fallback generates caption, version 2.6.0 everywhere', () => {
+test('panel fallback generates caption, version 2.7.0 everywhere', () => {
   const sp = read('extensions/lbc-browser/sidepanel.js');
   for (const k of ['fallbackCaption', 'resolveDraftContent', 'Built-in fallback caption',
                    'isInstructionOrQuestion(st.value)'])
     assert.ok(sp.includes(k), k);
-  assert.equal(JSON.parse(read('extensions/lbc-browser/manifest.json')).version, '2.6.0');
-  assert.ok(read('extensions/lbc-browser/background.js').includes("VERSION = '2.6.0'"));
+  assert.equal(JSON.parse(read('extensions/lbc-browser/manifest.json')).version, '2.7.0');
+  assert.ok(read('extensions/lbc-browser/background.js').includes("VERSION = '2.7.0'"));
 });
