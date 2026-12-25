@@ -1,6 +1,6 @@
 // Bridge ONLY on lbchub.site (see manifest matches). No secrets ever pass here.
 (() => {
-  const VERSION = '2.3.0';
+  const VERSION = '2.4.0';
   document.documentElement.dataset.lbcBrowserExtension = VERSION;
   const announce = () => window.postMessage({ source: 'lbc-browser-extension', type: 'LBC_EXT_READY', version: VERSION }, location.origin);
   announce(); setTimeout(announce, 500);
@@ -24,7 +24,7 @@
         const r = await fetch(location.origin + '/functions/lbcExtensionPlan', {
           method: 'POST', credentials: 'include',
           headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
-          body: JSON.stringify({ text: String(msg.text || '').slice(0, 4000), page: msg.page || null }),
+          body: JSON.stringify({ text: String(msg.text || '').slice(0, 4000), page: msg.page || null, history: msg.history || [], localHint: msg.localHint || null, observation: msg.observation || null, mode: msg.mode || 'plan', screenshot: msg.screenshot || null, profile: msg.profile || null, action: msg.action || null, mediaType: msg.mediaType || null, mediaPrompt: msg.mediaPrompt || null, requestId: msg.requestId || null }),
         });
         const data = await r.json().catch(() => ({}));
         sendResponse({ status: r.status, data: { ...data, hasToken: !!token } });

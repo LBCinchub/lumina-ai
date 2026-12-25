@@ -50,5 +50,5 @@ test('panel: plain chat, inline approval/mic/sign-in, stop hidden', () => {
                    'Post it', 'Cancel', 'Allow microphone', 'getUserMedia',
                    'Open lbchub.site to sign in', 'ACCESS_GRANT'])
     assert.ok(sp.includes(k), k);
-  assert.equal(JSON.parse(read('extensions/lbc-browser/manifest.json')).version, '2.3.0');
+  assert.equal(JSON.parse(read('extensions/lbc-browser/manifest.json')).version, '2.4.0');
 });

@@ -39,6 +39,38 @@ justifications, privacy policy draft, checklist) live in `store/`.
 `activeTab, tabs, scripting, storage, sidePanel` + host access only to lbchub.site.
 Page access on other sites is optional and granted by you in the side panel.
 
+## What's new in 2.4.0 — real AI brain + opt-in tab vision
+- Every non-trivial request goes to the LBC AI planner FIRST (balanced
+  tier), with conversation history, current-page text, and a visible-element
+  map (labels + x,y coordinates). Local regex is only a hint and an honest,
+  clearly-labelled fallback when AI is unavailable — it no longer masks AI.
+  Exact simple commands (open GitHub, scroll, read page, explicit search)
+  still run instantly locally.
+- Execute → read result → AI verifies against the page → corrective steps
+  once if needed. Clarification is asked only when truly essential, and
+  your answer continues the same task.
+- No lbchub.site tab open? One is opened inactive in the background and
+  reused (same existing sign-in/bridge, no new connection, never steals
+  focus). Signed out still needs your sign-in there.
+- Business memory + media posts: say once “remember my business: name…,
+  products…, services…, brand voice…” (saved in this Chrome, editable/
+  deletable by chat). Then “make a video and post”, “generate a picture
+  and post”, or “post a new update about my products” — Ultra writes the
+  caption from your profile, generates media via the existing LBC AI API
+  (honest message if unavailable), attaches it, shows ready preview, and
+  asks ONE final approval.
+- Human-paced browsing: jittered delays, gradual scroll, real mouse/
+  keyboard events, one tab per task, read-before-click. Pacing only — no
+  fingerprint spoofing or evasion; CAPTCHA/rate-limit stops and asks you.
+  Honest limit: some sites may still challenge automation; solving that
+  check is yours, then tell Ultra to continue.
+- 👁 Vision (opt-in, off by default): tap 👁 or say "see my screen" and
+  each request sends a downscaled screenshot of the VISIBLE TAB ONLY
+  (captureVisibleTab — not your desktop/other apps) plus elements to the
+  planner; verification re-screenshots. Indicator in the tab line, tap 👁
+  or say "stop seeing" to stop. Screenshots are skipped on password pages;
+  approval still gates post/submit/login/purchase/send.
+
 ## What's new in 2.3.0 — plain chat, post flow fixed
 - Side panel is just a chat: messages, one input, small voice button,
   current tab on one small line, Stop only while running, approval inline

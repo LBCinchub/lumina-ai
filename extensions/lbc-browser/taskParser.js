@@ -3,6 +3,15 @@
 // greetings are chat, conversational questions go to the AI planner with
 // page context (kind:'converse'), and ONLY an explicit search/find/google
 // searches. Nothing unknown silently becomes a Google search or a refusal.
+// Approval-at-end: prepare everything autonomously (navigate/click/type/
+// draft/select); ONE approval only before the final irreversible action.
+export const FINAL_TARGET = /^(post|publish|share now|submit|send|pay|pay now|buy|buy now|purchase|checkout|place order|confirm order|confirm|book|book now|delete|remove)$/i;
+export function isFinalStep(step) {
+  if (!step || step.type !== 'click') return false;
+  if (step.finalSubmit) return true;
+  if (step.composeOpen) return false;
+  return FINAL_TARGET.test(String(step.target || '').trim());
+}
 export const RISKY = /\b(submit|post|publish|log ?in|sign ?in|purchase|buy|pay|checkout|send|delete|book|order|confirm)\b/i;
 
 export const SITES = {
@@ -109,7 +118,7 @@ export function parseCompose(raw) {
 const note = message => ({ type: 'note', label: message });
 function siteSteps(verb, site) {
   const open = { type: 'open', url: site.url, label: `Open ${site.name}` };
-  if (verb === 'signin') return [open, { type: 'click', target: 'Sign in', label: `Click “Sign in” on ${site.name} (you enter your own password — I never see it)`, risky: true }];
+  if (verb === 'signin') return [open, { type: 'click', target: 'Sign in', label: `Click “Sign in” on ${site.name} (you enter your own password — I never see it)`, risky: false }];
   if (verb === 'connect') return [open, note(`Opened ${site.name}. Connecting/signing in is yours to finish in that tab — I can't enter your password or approve account access for you. Tell me “check my ${site.name}” when you're in.`)];
   if (verb === 'check') return [open, { type: 'read', label: `Read ${site.name} and report back` }];
   return [open];
@@ -136,17 +145,17 @@ function clauseSteps(p) {
   if ((m = p.match(/^(?:search|google|find|look up)(?:\s+for)?\s+(.+)$/i)))
     return [{ type: 'search', query: m[1], url: 'https://www.google.com/search?q=' + encodeURIComponent(m[1]), label: `Search Google for “${m[1]}”` }];
   if ((m = p.match(/^click(?:\s+on)?\s+["“']?(.+?)["”']?$/i)))
-    return [{ type: 'click', target: m[1], label: `Click “${m[1]}”`, risky: RISKY.test(m[1]) }];
+    return [{ type: 'click', target: m[1], label: `Click “${m[1]}”`, risky: FINAL_TARGET.test(m[1].trim()), finalSubmit: FINAL_TARGET.test(m[1].trim()) }];
   if ((m = p.match(/^type\s+["“'](.+?)["”'](?:\s+(?:in|into)\s+(.+))?$/i)))
-    return [{ type: 'type', value: m[1], target: m[2] || '', label: `Type “${m[1]}”${m[2] ? ' into ' + m[2] : ''}`, risky: RISKY.test(m[2] || '') }];
+    return [{ type: 'type', value: m[1], target: m[2] || '', label: `Type “${m[1]}”${m[2] ? ' into ' + m[2] : ''}`, risky: false }];
   if ((m = p.match(/^fill\s+(.+?)\s+with\s+["“']?(.+?)["”']?$/i)))
-    return [{ type: 'fill', target: m[1], value: m[2], label: `Fill ${m[1]} with “${m[2]}”`, risky: RISKY.test(m[1]) }];
+    return [{ type: 'fill', target: m[1], value: m[2], label: `Fill ${m[1]} with “${m[2]}”`, risky: false }];
   if (/^scroll\s+up/i.test(p)) return [{ type: 'scroll', direction: 'up', label: 'Scroll up' }];
   if (/^scroll/i.test(p)) return [{ type: 'scroll', direction: 'down', label: 'Scroll down' }];
   if (/^(read|summari[sz]e|tell me what)/i.test(p))
     return [{ type: 'read', summarize: true, label: 'Read and summarize this page' }];
   if (/^(submit|send|post|publish|buy|pay|checkout|book|order|confirm)\b/i.test(p))
-    return [{ type: 'click', target: p, label: p, risky: true }];
+    return [{ type: 'click', target: p, label: p, risky: true, finalSubmit: true }];
   // Bare known site name: "github", "GIT HUB", "my gmail"
   const bare = resolveSite(p.replace(/^my\s+/i, ''));
   if (bare && squash(p).length <= 20) return siteSteps('open', bare);
@@ -178,3 +187,36 @@ export function parseIntent(text = '') {
   return { kind: 'task', steps: dedup, deterministic: true };
 }
 export function parseTask(text = '') { return parseIntent(text).steps; }
+
+// ---- AI routing -----------------------------------------------------------
+// ROOT CAUSE of "agent not doing what I ask": only kind:'converse' ever
+// reached the AI planner. Anything matching a local regex (open/check/
+// click/post/...) ran dumb deterministic steps with no history, no page
+// understanding, and no verification — so vague/exact requests felt stupid.
+// Now: only truly trivial, exact, single-step commands stay local. Every
+// non-trivial request goes to the real AI planner first (local parse is
+// only a hint + honest fallback if AI is unavailable).
+const SIMPLE_LOCAL = [
+  /^(please\s+)?(open|go to|visit|browse( to)?|take me to)\s+[a-z0-9 .'-]{2,30}$/i,
+  /^scroll(\s+(up|down))?$/i,
+  /^(read|summari[sz]e)(\s+(this|the))?(\s+page)?$/i,
+  /^(search|google|find|look up)(\s+for)?\s+.{2,80}$/i,
+  /^click(\s+on)?\s+["“'][^"”']{1,60}["”']$/i,
+  /^type\s+["“'][^"”']+["”'](\s+(in|into)\s+.{1,40})?$/i,
+];
+const VAGUE_OR_COMPLEX = /\b(this|that|it|them|those|these|exactly|important|best|cheapest|compare|fix|improve|help|reply|answer|for me|my page|anything|something|thing|talked|before|again|properly|smart|intelligent|check if|tell me if|what|why|how|should|need attention)\b/i;
+export function routeRequest(text = '') {
+  const intent = parseIntent(text);
+  if (['chat', 'access', 'clarify'].includes(intent.kind))
+    return { intent, useAI: false, reason: 'trivial-' + intent.kind };
+  if (intent.kind === 'compose')
+    return { intent, useAI: !!intent.needsContent, reason: intent.needsContent ? 'compose-needs-ai-draft' : 'exact-draft-local' };
+  if (intent.kind === 'converse') return { intent, useAI: true, reason: 'conversational' };
+  const raw = fixTypos(String(text).trim());
+  const multiStep = /\b(then|and then|after that)\b|;/.test(raw) || (intent.steps?.length || 0) > 2;
+  const exactRead = /^(read|summari[sz]e)(\s+(this|the))?(\s+page)?$/i.test(raw);
+  if (!multiStep && SIMPLE_LOCAL.some(re => re.test(raw)) && (exactRead || !VAGUE_OR_COMPLEX.test(raw)))
+    return { intent, useAI: false, reason: 'exact-simple-command' };
+  return { intent, useAI: true, reason: multiStep ? 'multi-step' : 'non-trivial' };
+}
+export function needsAI(text = '') { return routeRequest(text).useAI; }

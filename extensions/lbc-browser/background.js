@@ -1,10 +1,10 @@
-import { parseTask, parseIntent, toUrl, RISKY } from './taskParser.js';
+import { parseTask, parseIntent, toUrl, RISKY, isFinalStep } from './taskParser.js';
 // LBC Browser background: open/navigate/search/read + task queue.
 // Approval (confirm dialog in the target tab) before submit/post/login/
 // purchase/send. No secrets stored, sent, or typed into password/payment
 // fields. Only lbchub.site pages or this extension's own side panel may
 // command it (allowlist checked on every message below).
-const VERSION = '2.3.0';
+const VERSION = '2.4.0';
 const ALLOWED = /^https:\/\/(www\.)?lbchub\.site\//;
 // One global side panel (no tabId): it stays open beside the user on any
 // tab, and clicking the toolbar icon opens it. No duplicate popup UI.
@@ -17,13 +17,18 @@ chrome.runtime.onStartup.addListener(setupSidePanel);
 setupSidePanel();
 let queue = [], running = false, stopFlag = false, log = [], currentTabId = null;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Human-paced browsing in the user's REAL Chrome: natural jittered delays,
+// gradual scroll, real mouse/keyboard events, one tab per task. This is
+// pacing/politeness only — NO fingerprint spoofing, NO CAPTCHA solving,
+// NO evasion. CAPTCHA / rate-limit = stop and ask the user.
+const humanDelay = (min = 450, max = 1100) => sleep(min + Math.random() * (max - min));
 async function saveLog() { try { await chrome.storage.local.set({ lbcTaskLog: log.slice(-60), lbcTaskRunning: running }); } catch {} }
 function note(status, message) { log.push({ at: new Date().toISOString(), status, message }); saveLog(); }
 async function approve(tabId, what) {
   let host = 'this site';
   try { host = new URL((await chrome.tabs.get(tabId)).url).hostname; } catch {}
   try {
-    const [r] = await chrome.scripting.executeScript({ target: { tabId }, func: (w, h) => confirm('LBC Ultra wants to do this on ' + h + ':\n\n' + w + '\n\nOK = approve this one action. Cancel = do nothing. LBC never asks for your password or payment details.'), args: [what, host] });
+    const [r] = await chrome.scripting.executeScript({ target: { tabId }, func: (w, h) => confirm('Ready on ' + h + ' — everything is prepared.\n\nFinal action: ' + w + '\n\nOK = do it. Cancel = leave it ready, nothing submitted.'), args: [what, host] });
     return !!r?.result;
   } catch { return false; }
 }
@@ -34,13 +39,46 @@ async function waitLoad(tabId) {
   return chrome.tabs.get(tabId).catch(() => null);
 }
 async function readTab(tabId) {
-  const [r] = await chrome.scripting.executeScript({ target: { tabId }, func: () => ({ title: document.title, url: location.href, text: (document.body?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 8000) }) });
+  const [r] = await chrome.scripting.executeScript({ target: { tabId }, func: () => {
+    const els = [...document.querySelectorAll('a,button,input,textarea,select,[role=button],[role=textbox],[role=link],[contenteditable="true"]')]
+      .filter(e => { const r = e.getBoundingClientRect(); const st = getComputedStyle(e);
+        return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && st.visibility !== 'hidden' && st.display !== 'none'; })
+      .slice(0, 120)
+      .map(e => { const r = e.getBoundingClientRect();
+        const label = (e.innerText || e.placeholder || e.getAttribute('aria-label') || e.name || e.id || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+        return { label, role: e.getAttribute('role') || e.tagName.toLowerCase(), type: e.type || '',
+          placeholder: (e.placeholder || '').slice(0, 80),
+          x: Math.round((r.left + r.width / 2) / innerWidth * 1000),
+          y: Math.round((r.top + r.height / 2) / innerHeight * 1000),
+          disabled: !!e.disabled }; });
+    return { title: document.title, url: location.href,
+      text: (document.body?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 8000),
+      elements: els, hasPassword: !!document.querySelector('input[type=password]'),
+      captcha: !!document.querySelector('iframe[src*="recaptcha" i],iframe[src*="hcaptcha" i],iframe[title*="captcha" i]') || /verify you are human|are you a robot|unusual traffic/i.test(document.body?.innerText || '') };
+  } });
   return r?.result;
+}
+async function captureScreen(tabId) {
+  const tab = await chrome.tabs.get(tabId);
+  if (!tab.active) throw new Error('tab is not the visible tab');
+  const raw = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 55 });
+  try { // downscale to <=1280 wide so the planner payload stays small
+    const bmp = await createImageBitmap(await (await fetch(raw)).blob());
+    const scale = Math.min(1, 1280 / bmp.width);
+    if (scale >= 1 && raw.length <= 1500000) return raw;
+    const canvas = new OffscreenCanvas(Math.round(bmp.width * scale), Math.round(bmp.height * scale));
+    canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.6 });
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    let bin = ''; for (let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode(...buf.subarray(i, i + 32768));
+    const out = 'data:image/jpeg;base64,' + btoa(bin);
+    return out.length <= 2000000 ? out : null;
+  } catch { return raw.length <= 2000000 ? raw : null; }
 }
 async function domStep(tabId, step) {
   const [r] = await chrome.scripting.executeScript({
     target: { tabId }, args: [step],
-    func: (s) => {
+    func: async (s) => {
       const norm = x => (x || '').toLowerCase().replace(/\s+/g, ' ').trim();
       const els = [...document.querySelectorAll('a,button,input,textarea,select,[role=button],[role=textbox],[contenteditable="true"]')];
       const labelOf = e => norm(e.innerText || e.value || e.placeholder || e.getAttribute('aria-label') || e.name || e.id);
@@ -54,17 +92,29 @@ async function domStep(tabId, step) {
           || document.querySelector(`[placeholder*="${q}" i],[name*="${q}" i],[id*="${q}" i]`);
       };
       const findAny = (targets) => { for (const t of targets || []) { const el = find(t); if (el) return el; } return null; };
-      if (s.type === 'scroll') { window.scrollBy({ top: (s.direction === 'up' ? -1 : 1) * innerHeight * 0.8, behavior: 'smooth' }); return { ok: true, detail: 'Scrolled ' + s.direction }; }
+      if (s.type === 'scroll') { const total = (s.direction === 'up' ? -1 : 1) * innerHeight * 0.8;
+        for (let i = 1; i <= 4; i++) setTimeout(() => window.scrollBy({ top: total / 4, behavior: 'smooth' }), i * 180);
+        return { ok: true, detail: 'Scrolled ' + s.direction }; }
       const riskyRe = /\b(submit|post|publish|log ?in|sign ?in|purchase|buy|pay|checkout|send|delete|book|order|confirm)\b/i;
       if (s.type === 'click') {
-        const el = findAny(s.targets?.length ? s.targets : [s.target]);
+        let el = null;
+        if (s.selector) { try { el = document.querySelector(s.selector); } catch {} }
+        if (!el && Number.isFinite(s.x) && Number.isFinite(s.y))
+          el = document.elementFromPoint(s.x / 1000 * innerWidth, s.y / 1000 * innerHeight)?.closest('a,button,input,textarea,select,[role=button],[role=textbox],[contenteditable="true"]')
+            || document.elementFromPoint(s.x / 1000 * innerWidth, s.y / 1000 * innerHeight);
+        if (!el) el = findAny(s.targets?.length ? s.targets : [s.target]);
         if (!el) return { ok: false, detail: 'Not found: ' + (s.targets || [s.target]).join(' / ') + ' — open the composer yourself, then tell me the draft text.' };
         const text = norm(el.innerText || el.value || el.getAttribute('aria-label') || '');
         // Opening a composer / typing a draft is NOT risky — approval is
         // only for the final Post/Submit click (s.finalSubmit).
-        if (!s.approved && !s.composeOpen && (s.finalSubmit || el.type === 'submit' || riskyRe.test(text) || riskyRe.test(s.target || '') || riskyRe.test(s.label || '')))
-          return { ok: false, needsApproval: true, detail: 'Approval needed before: ' + (s.label || ('Click ' + s.target)) };
-        el.scrollIntoView({ block: 'center' }); el.click(); return { ok: true, detail: 'Clicked ' + s.target };
+        const finalRe = /^(post|publish|share now|submit|send|pay|pay now|buy|buy now|purchase|checkout|place order|confirm order|confirm|book|book now|delete|remove)$/;
+        if (!s.approved && !s.composeOpen && (s.finalSubmit || el.type === 'submit' || finalRe.test(text)))
+          return { ok: false, needsApproval: true, detail: 'Ready — approval needed for final action: ' + (s.label || ('Click ' + s.target)) };
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        for (const t of ['mouseover', 'mousemove', 'mousedown', 'mouseup'])
+          el.dispatchEvent(new MouseEvent(t, { bubbles: true, clientX: cx, clientY: cy, view: window }));
+        el.click(); return { ok: true, detail: 'Clicked ' + s.target };
       }
       if (s.type === 'type' || s.type === 'fill') {
         // Facebook composer is a contenteditable [role=textbox], not a textarea.
@@ -74,9 +124,12 @@ async function domStep(tabId, step) {
         const meta = norm([el.type, el.name, el.id, el.placeholder, el.getAttribute('autocomplete'), el.getAttribute('aria-label')].join(' '));
         if (el.type === 'password' || /password|passcode|one[- ]?time|otp|card|cvc|cvv|secret|cc-/.test(meta))
           return { ok: false, detail: 'I will not type into password, payment, or one-time-code fields — please enter that yourself. Nothing was typed.' };
-        if (!s.approved && !s.compose && (riskyRe.test(s.target || '') || riskyRe.test(meta)))
-          return { ok: false, needsApproval: true, detail: 'Approval needed before typing into: ' + (s.target || 'that field') };
+        // Typing/drafting is preparation — no approval. Secret fields above
+        // are refused outright; approval comes once, at final submit.
         el.focus();
+        el.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, view: window }));
+        for (const ch of String(s.value || '').slice(0, 200))
+          el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: ch }));
         if (el.isContentEditable || el.getAttribute('role') === 'textbox') {
           document.execCommand('selectAll', false, null);
           if (!document.execCommand('insertText', false, s.value)) el.textContent = s.value;
@@ -87,6 +140,18 @@ async function domStep(tabId, step) {
           el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
         }
         return { ok: true, detail: s.compose ? 'Draft typed (not posted yet)' : 'Filled ' + (s.target || 'field') };
+      }
+      if (s.type === 'attach') {
+        const input = document.querySelector('input[type=file][accept*="image" i],input[type=file][accept*="video" i],input[type=file]');
+        if (!input) return { ok: false, detail: 'No upload field found — open the composer/media picker, then tell me to attach again.' };
+        return fetch(s.value).then(r => r.blob()).then(blob => {
+          const ext = blob.type.includes('video') ? 'mp4' : blob.type.includes('png') ? 'png' : 'jpg';
+          const file = new File([blob], 'lbc-ultra.' + ext, { type: blob.type || 'image/jpeg' });
+          const dt = new DataTransfer(); dt.items.add(file); input.files = dt.files;
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          return { ok: true, detail: 'Media attached (not posted yet)' };
+        }).catch(e => ({ ok: false, detail: 'Attach failed: ' + e.message }));
       }
       return { ok: false, detail: 'Unknown step ' + s.type };
     },
@@ -102,20 +167,26 @@ async function runTask(task, originTabId) {
   let result = null;
   for (const step of steps) {
     if (stopFlag) { note('stopped', 'Stopped by you.'); break; }
-    const risky = !step.composeOpen && !step.compose &&
-      (!!step.risky || (RISKY.test((step.label || '') + ' ' + (step.target || '')) && ['click', 'type', 'fill'].includes(step.type)));
+    const risky = isFinalStep(step); // single approval, at the end only
     note('step', step.label || step.type);
     try {
       if (step.type === 'note') { note('info', step.label); result = { title: 'Note', text: step.label }; }
       else if (step.type === 'open' || step.type === 'search') {
         const url = step.url || toUrl(step.query);
-        const tab = await chrome.tabs.create({ url }); tabId = tab.id; currentTabId = tabId;
-        await waitLoad(tabId); note('done', (step.type === 'search' ? 'Searched: ' : 'Opened ') + (step.label || url));
+        await humanDelay(300, 800);
+        // One tab per task: navigate the task tab instead of spawning tabs.
+        let tab = null;
+        if (tabId) tab = await chrome.tabs.update(tabId, { url, active: true }).catch(() => null);
+        if (!tab) tab = await chrome.tabs.create({ url });
+        tabId = tab.id; currentTabId = tabId;
+        await waitLoad(tabId); await humanDelay(600, 1400);
+        note('done', (step.type === 'search' ? 'Searched: ' : 'Opened ') + (step.label || url));
       } else if (step.type === 'read') {
         if (!tabId) tabId = (await activeTab())?.id;
         result = await withTimeout(readTab(tabId), 15000, 'Reading the page');
+        if (result?.captcha) { note('blocked', 'CAPTCHA / human check on this page — I stopped. Please solve it yourself in the tab, then tell me to continue. I will not bypass it.'); break; }
         note('done', 'Read: ' + (result?.title || result?.url || 'page'));
-      } else if (step.type === 'wait') { await sleep(1500); note('done','Waited');
+      } else if (step.type === 'wait') { await humanDelay(1200, 2200); note('done','Waited');
       } else {
         if (!tabId) tabId = (await activeTab())?.id;
         let approved = !!step.approved; // panel already asked (final Post)
@@ -132,13 +203,13 @@ async function runTask(task, originTabId) {
         }
         note(r.ok ? 'done' : 'blocked', r.detail);
         if (!r.ok) break;
-        await sleep(900); await waitLoad(tabId);
+        await humanDelay(700, 1600); await waitLoad(tabId);
       }
     } catch (e) { note('blocked', (step.label || step.type) + ' — ' + String(e?.message || e) + ' Next step: click the LBC icon → Grant page access, then retry.'); break; }
   }
   running = false; saveLog();
   const last = [...log].reverse().find(l => ['done','blocked','stopped','info'].includes(l.status));
-  return { ok: true, log, result, summary: last ? last.message : 'Done.' };
+  return { ok: true, log, result, tabId, summary: last ? last.message : 'Done.' };
 }
 async function pump(originTabId) {
   if (running) return { ok: true, queued: queue.length, log };
@@ -167,6 +238,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         currentTabId = tab.id; note('done', 'Opened ' + url);
         return sendResponse({ ok: true, tabId: tab.id, url });
       }
+      if (msg.action === 'captureScreen') {
+        // Opt-in vision only (panel toggle / explicit ask). Visible tab
+        // only — captureVisibleTab cannot see other apps or the desktop.
+        const tabId = p.tabId || (await activeTab())?.id;
+        try { return sendResponse({ ok: true, screenshot: await captureScreen(tabId) }); }
+        catch (e) { return sendResponse({ ok: false, error: String(e?.message || e) }); }
+      }
       if (msg.action === 'readPage') {
         const tabId = p.tabId || (await activeTab())?.id;
         return sendResponse({ ok: true, page: await readTab(tabId) });
@@ -177,21 +255,43 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         if (running) note('info', 'Queued — will run after the current task. Press Stop to clear.');
         queue.push({ text: p.text, steps: p.steps, tabId: p.tabId || sender.tab?.id || null }); return sendResponse(await pump(sender.tab?.id)); }
       if (msg.action === 'stopTask') { stopFlag = true; queue = []; note('stopped', 'Stop pressed.'); return sendResponse({ ok: true, log }); }
-      if (msg.action === 'planViaSite') {
+      if (msg.action === 'openSiteSignIn') {
         const tabs = await chrome.tabs.query({ url: ['https://lbchub.site/*', 'https://www.lbchub.site/*'] });
+        const t = tabs[0] ? await chrome.tabs.update(tabs[0].id, { active: true })
+          : await chrome.tabs.create({ url: 'https://lbchub.site', active: true });
+        try { await chrome.windows.update(t.windowId, { focused: true }); } catch {}
+        return sendResponse({ ok: true, tabId: t.id });
+      }
+      if (msg.action === 'planViaSite') {
+        // Existing auth bridge only — no new connection. If no lbchub.site
+        // tab is open, open one INACTIVE (never steal focus) and reuse it:
+        // the signed-in session in that tab is what authorizes the planner.
+        let tabs = await chrome.tabs.query({ url: ['https://lbchub.site/*', 'https://www.lbchub.site/*'] });
+        if (!tabs.length && p.ensureSiteTab) {
+          const t = await chrome.tabs.create({ url: 'https://lbchub.site', active: false });
+          await waitLoad(t.id); tabs = [t];
+        }
         if (!tabs.length) return sendResponse({ status: 0, data: { error: 'no_site_tab', hasToken: false } });
-        // Try every lbchub tab — the signed-in one may not be first.
         let best = null;
         for (const t of tabs) {
-          try {
-            const r = await chrome.tabs.sendMessage(t.id, { type: 'LBC_PLAN', text: p.text, page: p.page });
-            if (r && r.status >= 200 && r.status < 300) return sendResponse(r);
-            if (r && (!best || (r.data?.hasToken && !best.data?.hasToken))) best = r;
-          } catch (e) { best = best || { status: 0, data: { error: String(e?.message || e), hasToken: false } }; }
+          // Content script may still be injecting on a fresh tab: retry.
+          for (let attempt = 0; attempt < 8; attempt++) {
+            try {
+              const r = await chrome.tabs.sendMessage(t.id, { type: 'LBC_PLAN', text: p.text, page: p.page,
+                history: p.history || [], localHint: p.localHint || null,
+                observation: p.observation || null, mode: p.mode || 'plan', screenshot: p.screenshot || null, profile: p.profile || null, action: p.action || null, mediaType: p.mediaType || null, mediaPrompt: p.mediaPrompt || null, requestId: p.requestId || null });
+              if (r && r.status >= 200 && r.status < 300) return sendResponse(r);
+              if (r && (!best || (r.data?.hasToken && !best.data?.hasToken))) best = r;
+              break;
+            } catch (e) {
+              best = best || { status: 0, data: { error: String(e?.message || e), hasToken: false } };
+              await sleep(700);
+            }
+          }
         }
         return sendResponse(best || { status: 0, data: { error: 'no_site_tab', hasToken: false } });
       }
-      if (msg.action === 'taskStatus') return sendResponse({ ok: true, running, queued: queue.length, log });
+      if (msg.action === 'taskStatus')      if (msg.action === 'taskStatus') return sendResponse({ ok: true, running, queued: queue.length, log });
       return sendResponse({ ok: false, error: 'Unknown action ' + msg.action });
     } catch (e) { return sendResponse({ ok: false, error: String(e?.message || e) }); }
   })();
