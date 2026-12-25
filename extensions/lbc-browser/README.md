@@ -3,35 +3,65 @@
 Gives the LBC AI agent on **lbchub.site** access to your Chrome: open tabs,
 search, read pages, and do tasks you ask in plain words
 (open / search / click / type / scroll / read / summarize / fill form).
-**Approval first** before submit / login / purchase / send. Stop button anytime.
+**Approval first** before submit / post / login / purchase / send. Stop button anytime.
+It never types into password, payment, or one-time-code fields.
 No secrets are stored or sent. Only lbchub.site pages can command it.
 
-## Install (2 minutes, no store needed)
+## Install (one click, once published)
+Install **LBC Ultra — Browser Agent** from the Chrome Web Store and click
+**Add to Chrome**. No Developer mode, no zip files. Then pin the LBC icon,
+open https://lbchub.site and sign in. The first time a task needs to click,
+type, or read on another site, click the LBC icon → **Grant page access** so
+Chrome allows the agent on the sites you approve.
+
+Chrome Web Store submission materials (listing copy, permission
+justifications, privacy policy draft, checklist) live in `store/`.
+
+## Install for development / testing (before store approval)
 1. Download this folder as a zip (GitHub: Code → Download ZIP, or zip just
    `extensions/lbc-browser/`), then unzip it.
-   Zip it yourself: `cd extensions && zip -r lbc-browser.zip lbc-browser`
 2. In Chrome open `chrome://extensions`
 3. Turn on **Developer mode** (top right)
 4. Click **Load unpacked** and choose the `lbc-browser` folder
    (the one containing `manifest.json`)
-5. Pin **LBC Browser** to the toolbar, open https://lbchub.site → Chat →
+5. Pin **LBC Ultra** to the toolbar, open https://lbchub.site → Chat →
    "open your browser" → you should see **Extension connected ✓**
-6. First click/type/read task: click the LBC icon → **Grant page access**
-   so Chrome allows the agent on the sites you approve.
+6. First click/type/read task: click the LBC icon → **Grant page access**.
 
 ## Use
 - In chat: "open hajwheels.com in Chrome", "read that page",
   "open hajwheels.com, then click Book Appointment, then read the page"
-- Or click the extension icon and type the task in the popup.
+- Or click the LBC icon: the side panel opens and **stays with you on any
+  tab**, showing the current tab's title/URL live. Type the task there.
 - Status log shows every step; **Stop** ends the task.
 
 ## Permissions (minimal)
-`activeTab, tabs, scripting, storage` + host access only to lbchub.site.
-Page access on other sites is optional and granted by you in the popup.
+`activeTab, tabs, scripting, storage, sidePanel` + host access only to lbchub.site.
+Page access on other sites is optional and granted by you in the side panel.
+
+## What's new in 2.1.0 — side panel stays with you
+One UI only (duplicate toolbar popup removed): clicking the LBC icon opens
+the global side panel, which stays open as you switch tabs and shows the
+current tab title/URL live. Read page / click / type act on the tab you are
+looking at. Approval is required before submit/post/login/purchase/send —
+including real submit buttons — and typing into password/payment/code
+fields is refused. Stop is always visible. Only lbchub.site or this side
+panel can command the extension.
+
+## What's new in 2.0.1 — real browser control
+Known sites open directly (“open GitHub”, even “OPEN GIT HUB”); “sign in to
+Gmail” opens the site and clicks Sign in after your approval (you type your
+own password); “connect my GitHub” opens it and explains the part only you
+can finish; “check my Gmail” opens + reads it; greetings get a reply.
+Search happens ONLY when you say search/find/google — unknown requests ask
+instead of silently Googling. Simple tasks run locally; complex tasks use
+AI planning via lbchub.site, and planner failures (signed out / offline /
+server) are shown with a next step, never hidden. Branded side panel with status pills, quick actions, timestamped activity log, prominent
+Stop, and plain-language results.
 
 ## LBC Ultra side panel (v2)
-Click LBC icon → **Open LBC Ultra side panel**. Chat/voice tasks, planner via
+Click the LBC icon — the side panel opens. Chat/voice tasks, planner via
 lbchub.site (sign in there first; no keys in extension), read/click/type/
 scroll/search/open, approval before submit/login/purchase/send, Stop + logs.
-Install zip: `cd extensions && zip -r lbc-ultra-browser.zip lbc-browser`
-then chrome://extensions → Developer mode → Load unpacked (unzipped folder).
+Store submission zip (manifest.json at zip root, runtime files only) is
+built from this folder; see `store/CHECKLIST.md`.
