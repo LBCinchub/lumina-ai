@@ -114,3 +114,7 @@ lbchub.site sign-in can authenticate them. Your session token is read
 transiently in that page context, sent only to lbchub.site, and is never
 stored in, or returned to, the extension. If no lbchub.site tab is open or
 you are signed out, the panel says so and built-in local control runs.
+
+
+## v2.8.0 mouse control / task brain
+No new permission. Mouse control is an in-page cursor overlay + dispatched pointer/mouse events under the existing scripting/host-access grant. The `debugger` permission is deliberately NOT requested. Task understanding/checklist is stored locally with the saved goal and sent to lbchub.site planner with the task.

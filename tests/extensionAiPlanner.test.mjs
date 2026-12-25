@@ -51,7 +51,7 @@ test('panel: AI-first, history, verify loop, vision opt-in', () => {
 test('background: captureVisibleTab, elements, coords, auto lbchub tab', () => {
   const bg = read('extensions/lbc-browser/background.js');
   for (const k of ['captureVisibleTab', 'captureScreen', 'elements: els', 'hasPassword',
-    'elementFromPoint', 'ensureSiteTab', "active: false", 'openSiteSignIn', "VERSION = '2.7.0'"])
+    'elementFromPoint', 'ensureSiteTab', "active: false", 'openSiteSignIn', "VERSION = '2.8.0'"])
     assert.ok(bg.includes(k), k);
   assert.ok(!bg.includes('getDisplayMedia'), 'tab capture only, no desktop capture');
 });
@@ -60,7 +60,7 @@ test('server: history/elements/screenshot, balanced tier, verify mode', () => {
   for (const k of ['body.history', 'body.page?.elements', 'body.screenshot', "tier: 'balanced'",
     'VERIFY MODE', 'visionUsed', 'image_base64', 'question', 'composeOpen'])
     assert.ok(fn.includes(k), k);
-  assert.equal(JSON.parse(read('extensions/lbc-browser/manifest.json')).version, '2.7.0');
+  assert.equal(JSON.parse(read('extensions/lbc-browser/manifest.json')).version, '2.8.0');
 });
 test('approval only at end: prepare autonomously, ready preview', async () => {
   const { isFinalStep, parseIntent } = await import('../extensions/lbc-browser/taskParser.js');

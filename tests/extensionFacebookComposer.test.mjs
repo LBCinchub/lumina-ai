@@ -59,7 +59,7 @@ test('composeSteps: one composeDraft + final Post, media carried', () => {
 });
 test('vision permission: <all_urls> optional, requested on eye gesture, never auto-off', () => {
   const m = JSON.parse(read('extensions/lbc-browser/manifest.json'));
-  assert.equal(m.version, '2.7.0');
+  assert.equal(m.version, '2.8.0');
   assert.ok(m.optional_host_permissions.includes('<all_urls>'));
   assert.ok(m.permissions.includes('activeTab'));
   const sp = read('extensions/lbc-browser/sidepanel.js');
@@ -71,7 +71,7 @@ test('vision permission: <all_urls> optional, requested on eye gesture, never au
   const bg = read('extensions/lbc-browser/background.js');
   for (const k of ["code = 'vision-permission'", 'captureVisibleTab', 'composeDraft',
                    'pickCandidate', 'verifyDraft', 'MAX_COMPOSE_ATTEMPTS', 'data-lbc-idx',
-                   'ClipboardEvent', 'verified in the composer', "VERSION = '2.7.0'"])
+                   'ClipboardEvent', 'verified in the composer', "VERSION = '2.8.0'"])
     assert.ok(bg.includes(k), k);
 });
 test('goal loop: blocked replans, identical steps stop (no infinite loop)', () => {

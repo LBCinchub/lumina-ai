@@ -1,6 +1,6 @@
 // Bridge ONLY on lbchub.site (see manifest matches). No secrets ever pass here.
 (() => {
-  const VERSION = '2.7.0';
+  const VERSION = '2.8.0';
   // Programmatic re-injection (background fallback when a fresh background
   // tab has no content script yet) must not stack duplicate listeners.
   if (window.__lbcUltraBridge === VERSION) return;
@@ -50,7 +50,7 @@
       try {
         const token = await readToken();
         diag.hasToken = !!token;
-        const body = JSON.stringify({ text: String(msg.text || '').slice(0, 4000), page: msg.page || null, history: msg.history || [], localHint: msg.localHint || null, observation: msg.observation || null, mode: msg.mode || 'plan', screenshot: msg.screenshot || null, profile: msg.profile || null, action: msg.action || null, mediaType: msg.mediaType || null, mediaPrompt: msg.mediaPrompt || null, requestId: msg.requestId || null });
+        const body = JSON.stringify({ text: String(msg.text || '').slice(0, 4000), page: msg.page || null, history: msg.history || [], localHint: msg.localHint || null, observation: msg.observation || null, mode: msg.mode || 'plan', screenshot: msg.screenshot || null, profile: msg.profile || null, action: msg.action || null, mediaType: msg.mediaType || null, mediaPrompt: msg.mediaPrompt || null, requestId: msg.requestId || null, taskBrain: msg.taskBrain || null });
         let lastErr = null;
         for (let attempt = 0; attempt < 2; attempt++) {
           try {

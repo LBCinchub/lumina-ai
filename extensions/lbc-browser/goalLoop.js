@@ -1,4 +1,4 @@
-// LBC Ultra autonomous goal loop (v2.7.0).
+// LBC Ultra autonomous goal loop (v2.8.0) + organized task brain.
 // One goal from the user -> plan, execute, observe (DOM + screenshot when
 // vision is on), replan, and KEEP GOING until the goal is done, ready for
 // the single final approval, or blocked on something only the user can
@@ -18,25 +18,27 @@ export const GOAL_LIMITS = Object.freeze({
   maxNoProgress: 3,       // identical plan / identical blocker repeats
 });
 export const GOAL_KEY = 'lbcUltraGoal';
+import { understandTask, sanitizeUnderstanding, mergeChecklist, formatUnderstanding, checklistProgress } from './taskBrain.js';
 
 const ESSENTIAL = /captcha|verify you are human|rate.?limit|too many requests|sign in|log ?in|password|payment|card details|permission|allow access|two.factor|verification code|otp\b/i;
 export function isEssentialBlocker(message = '') { return ESSENTIAL.test(String(message)); }
 
 export function stepsSignature(steps = []) {
-  return steps.map(s => [s.type, s.url || '', s.target || '', s.selector || '',
+  return steps.map(s => [s.type, s.url || '', s.target || '', s.selector || '', s.x ?? '', s.y ?? '', s.toTarget || '',
     s.compose ? String(s.value || '').slice(0, 80) : ''].join(':')).join('|');
 }
 
-export function createGoal(goal, now = Date.now()) {
+export function createGoal(goal, now = Date.now(), context = {}) {
   return { goal: String(goal || '').slice(0, 2000), status: 'running', round: 0,
     stepsDone: 0, log: [], startedAt: now, updatedAt: now, question: '',
-    lastSignature: '', noProgress: 0, answer: '' };
+    lastSignature: '', noProgress: 0, answer: '',
+    understanding: understandTask(goal, context) };
 }
 // Serializable subset persisted to chrome.storage.local for resume.
 export function goalSnapshot(state) {
   if (!state) return null;
-  const { goal, status, round, stepsDone, log, question, answer } = state;
-  return { goal, status, round, stepsDone, log: (log || []).slice(-30), question: question || '', answer: answer || '' };
+  const { goal, status, round, stepsDone, log, question, answer, understanding } = state;
+  return { goal, status, round, stepsDone, log: (log || []).slice(-30), question: question || '', answer: answer || '', understanding: understanding || null };
 }
 export function resumableGoal(saved) {
   return saved && saved.goal && ['running', 'paused', 'blocked', 'budget'].includes(saved.status)
@@ -66,6 +68,16 @@ export async function runGoalLoop(goalText, deps) {
   };
   let pendingSteps = deps.initialSteps?.length ? deps.initialSteps : null;
   let lastObservation = deps.observation || null;
+  const applyUnderstanding = plan => {
+    if (!plan?.understanding) return;
+    const u = sanitizeUnderstanding(plan.understanding, state.understanding);
+    if (u) { u.checklist = mergeChecklist(state.understanding?.checklist || [], u.checklist);
+      state.understanding = u;
+      const pr = checklistProgress(u);
+      if (pr.total) progress('🧭 Plan progress: ' + pr.done + '/' + pr.total + ' — '
+        + u.checklist.map(c => (c.status === 'done' ? '☑' : c.status === 'doing' ? '◐' : '☐') + ' ' + c.label).join(' · ')); }
+  };
+  if (state.understanding && !state.announced) { state.announced = true; progress(formatUnderstanding(state.understanding)); }
   if (deps.initialReply) progress(deps.initialReply);
 
   while (true) {
@@ -83,7 +95,7 @@ export async function runGoalLoop(goalText, deps) {
     else {
       const page = await deps.observe().catch(() => null);
       plan = await deps.plan(state.goal, page, { ...lastObservation, round: state.round,
-        stepsDone: state.stepsDone, log: state.log.slice(-12), answer: state.answer || '' }, state.round);
+        stepsDone: state.stepsDone, log: state.log.slice(-12), answer: state.answer || '', understanding: state.understanding }, state.round);
       state.answer = '';
       if (plan?.source !== 'lbc-ai') {
         // Planner down mid-goal: pause resumably instead of pretending or
@@ -91,6 +103,7 @@ export async function runGoalLoop(goalText, deps) {
         return finish('blocked', { error: plan?.error || null,
           question: 'AI planner unavailable — goal saved. Sign in at lbchub.site, then say “continue”.' });
       }
+      applyUnderstanding(plan);
       if (plan.done && !plan.steps?.length) return finish('done', { reply: plan.reply || 'Done.' });
       if (plan.reply) progress(plan.reply);
       if (plan.question && !plan.steps?.length) {
@@ -156,13 +169,14 @@ export async function runGoalLoop(goalText, deps) {
     progress('↻ Checking the page…');
     const page = await deps.observe().catch(() => null);
     const verify = await deps.plan(state.goal, page, { ...lastObservation, round: state.round,
-      stepsDone: state.stepsDone, log: state.log.slice(-12) }, state.round, 'verify');
+      stepsDone: state.stepsDone, log: state.log.slice(-12), understanding: state.understanding }, state.round, 'verify');
     if (verify?.source !== 'lbc-ai') {
       // Steps ran clean but AI verify is down: don't fake completion and
       // don't lose the goal — pause resumably with what was done.
       return finish('blocked', { error: verify?.error || null,
         question: 'Steps ran, but AI verification is unavailable — goal saved. Say “continue” once lbchub.site is signed in and I’ll check and finish.' });
     }
+    applyUnderstanding(verify);
     if (verify.done && !verify.steps?.length) return finish('done', { reply: verify.reply || 'Done.' });
     if (verify.question && !verify.steps?.length) {
       state.question = verify.question;
