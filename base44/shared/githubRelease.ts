@@ -2,6 +2,7 @@
 // pull request. The base branch is never written; merging happens in GitHub
 // under its own review / branch-protection rules.
 import { GITHUB_CONNECTOR_ID, isAllowedRepo, isSafePath, isSafeBranch, withinSize, sha256Hex } from './security.ts';
+import { githubHeaders } from './githubApi.ts';
 
 export const MAX_RELEASE_FILES = 20;
 
@@ -34,7 +35,7 @@ export async function getGitHubToken(base44: any) {
 async function gh(token: string, path: string, method = 'GET', body?: any) {
   const res = await fetch(`https://api.github.com${path}`, {
     method,
-    headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
+    headers: githubHeaders(token, { 'Content-Type': 'application/json' }),
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(15000),
   });

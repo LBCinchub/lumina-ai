@@ -36,3 +36,12 @@ test('invoke extracts needs_reconnect payload from rejected invoke (no masking)'
 test('required scopes are real OAuth scopes, not a repo URL', () => {
   assert.deepEqual(GITHUB_REQUIRED_SCOPES, ['repo', 'read:user']);
 });
+
+test('forbidden/rate_limited never claim public-data-only', () => {
+  const f = formatGitHubSummary({ connected: false, state: 'unknown', reason: 'forbidden', scopes: [], error: 'Request forbidden by administrative rules' });
+  assert.doesNotMatch(f, /public-data/); assert.match(f, /could not confirm/);
+  const rl = formatGitHubSummary({ connected: false, state: 'unknown', reason: 'rate_limited', scopes: [] });
+  assert.match(rl, /rate-limited/); assert.doesNotMatch(rl, /public-data/);
+  const nr = formatGitHubSummary({ connected: false, state: 'needs_reconnect', reason: 'unauthorized', scopes: [], error: 'Bad credentials' });
+  assert.match(nr, /needs reconnecting/); assert.doesNotMatch(nr, /public-data/);
+});

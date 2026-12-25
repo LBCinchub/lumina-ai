@@ -43,7 +43,16 @@ export function githubStateMessage(data = {}) {
   if (data.state === 'signed_out') return 'Sign in at lbchub.site first, then I can check your GitHub.';
   if (data.state === 'missing') return 'GitHub is not connected yet. Open the GitHub page and tap Connect GitHub — one sign-in, then I can check your repos and pull requests here.';
   if (data.state === 'needs_reconnect') {
-    return `GitHub needs reconnecting${data.reason ? ` (${data.reason})` : ''}: the saved grant could not be confirmed${Array.isArray(data.scopes) && !data.scopes.length ? ' — it only has public-data access, no repo scope' : ''}. Open the GitHub page, tap Reconnect GitHub and approve repo access, then ask me again.`;
+    // Only missing_repo_scope proves public-data-only (GitHub confirmed the
+    // account, scopes came back without repo). Never infer it from an
+    // empty scopes list on a rejected request.
+    if (data.reason === 'missing_repo_scope') {
+      return 'GitHub needs reconnecting (missing_repo_scope): the saved grant only has public-data access, no repo scope. Open the GitHub page, tap Reconnect GitHub and approve repo access, then ask me again.';
+    }
+    return `GitHub needs reconnecting${data.reason ? ` (${data.reason})` : ''}: GitHub did not accept the saved grant${data.error ? ` — ${data.error}` : ''}. Open the GitHub page, tap Reconnect GitHub and approve repo access, then ask me again.`;
+  }
+  if (data.reason === 'rate_limited') {
+    return 'GitHub rate-limited the check, so I could not confirm your connection. Reconnecting will not help — wait a few minutes and ask me again. Nothing was searched or changed.';
   }
   if (!data.connected) return `I could not confirm your GitHub connection${data.error ? ` (${data.error})` : ''}. Nothing was searched or changed — try again, or reconnect on the GitHub page.`;
   return null;
