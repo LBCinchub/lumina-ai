@@ -52,6 +52,13 @@ Page access on other sites is optional and granted by you in the side panel.
 - No lbchub.site tab open? One is opened inactive in the background and
   reused (same existing sign-in/bridge, no new connection, never steals
   focus). Signed out still needs your sign-in there.
+- Business memory + media posts: say once “remember my business: name…,
+  products…, services…, brand voice…” (saved in this Chrome, editable/
+  deletable by chat). Then “make a video and post”, “generate a picture
+  and post”, or “post a new update about my products” — Ultra writes the
+  caption from your profile, generates media via the existing LBC AI API
+  (honest message if unavailable), attaches it, shows ready preview, and
+  asks ONE final approval.
 - Human-paced browsing: jittered delays, gradual scroll, real mouse/
   keyboard events, one tab per task, read-before-click. Pacing only — no
   fingerprint spoofing or evasion; CAPTCHA/rate-limit stops and asks you.

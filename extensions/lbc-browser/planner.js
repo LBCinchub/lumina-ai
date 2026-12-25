@@ -14,7 +14,7 @@
 import { parseIntent, routeRequest, RISKY, isFinalStep } from './taskParser.js';
 export { routeRequest };
 export const PLAN_URL = 'https://lbchub.site/functions/lbcExtensionPlan';
-const TYPES = ['open', 'search', 'click', 'type', 'fill', 'scroll', 'read', 'wait', 'note'];
+const TYPES = ['open', 'search', 'click', 'type', 'fill', 'scroll', 'read', 'wait', 'note', 'attach'];
 export function sanitizeSteps(raw) {
   if (!Array.isArray(raw)) return [];
   return raw.slice(0, 20).filter(s => s && TYPES.includes(s.type)).map(s => ({
@@ -25,7 +25,7 @@ export function sanitizeSteps(raw) {
     selector: typeof s.selector === 'string' ? s.selector.slice(0, 300) : undefined,
     x: Number.isFinite(s.x) ? Math.min(1000, Math.max(0, s.x)) : undefined,
     y: Number.isFinite(s.y) ? Math.min(1000, Math.max(0, s.y)) : undefined,
-    value: typeof s.value === 'string' ? s.value.slice(0, 2000) : undefined,
+    value: typeof s.value === 'string' ? s.value.slice(s.type === 'attach' ? 2000000 : 2000) : undefined,
     direction: s.direction === 'up' ? 'up' : 'down',
     label: String(s.label || s.type).slice(0, 300),
     risky: isFinalStep(s), // approval only at the end, not per-step
@@ -66,7 +66,7 @@ async function bridgePlan(text, page, opts = {}) {
     const r = await rt.sendMessage({ action: 'planViaSite', payload: {
       text: String(text).slice(0, 4000), page: page || null,
       history: sanitizeHistory(opts.history), localHint: opts.localHint || null,
-      observation: opts.observation || null, mode: opts.mode || 'plan', screenshot: sanitizeScreenshot(opts.screenshot),
+      observation: opts.observation || null, mode: opts.mode || 'plan', screenshot: sanitizeScreenshot(opts.screenshot), profile: opts.profile || null, action: opts.action || null, mediaType: opts.mediaType || null, mediaPrompt: opts.mediaPrompt || null, requestId: opts.requestId || null,
       ensureSiteTab: !!opts.ensureSiteTab } });
     return r && typeof r.status === 'number' && r.status > 0 ? r : { status: 0, data: r?.data || { error: 'no_site_tab' } };
   } catch { return null; }
@@ -93,7 +93,7 @@ export async function planTask(text, page, opts = {}) {
   if (bridged) {
     const d = bridged.data || {};
     if (bridged.status >= 200 && bridged.status < 300 && (d.reply || d.steps))
-      return { reply: d.reply || '', question: d.question || '', done: !!d.done, steps: sanitizeSteps(d.steps), source: 'lbc-ai', local: local0 };
+      return { reply: d.reply || '', question: d.question || '', done: !!d.done, caption: d.caption || '', mediaPrompt: d.mediaPrompt || '', steps: sanitizeSteps(d.steps), source: 'lbc-ai', local: local0 };
     if (bridged.status === 0)
       return { reply: '', steps: local0.steps, source: 'local', local: local0, error: plannerError('no-site-tab') };
     if (bridged.status === 401 || bridged.status === 403)
@@ -109,16 +109,27 @@ export async function planTask(text, page, opts = {}) {
     r = await fetchFn(PLAN_URL, {
       method: 'POST', credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: String(text).slice(0, 4000), page: page ? { title: page.title, url: page.url, text: String(page.text || '').slice(0, 6000), elements: (page.elements || []).slice(0, 120) } : null, history: sanitizeHistory(opts.history), localHint: opts.localHint || null, observation: opts.observation || null, mode: opts.mode || 'plan', screenshot: sanitizeScreenshot(opts.screenshot) }),
+      body: JSON.stringify({ text: String(text).slice(0, 4000), page: page ? { title: page.title, url: page.url, text: String(page.text || '').slice(0, 6000), elements: (page.elements || []).slice(0, 120) } : null, history: sanitizeHistory(opts.history), localHint: opts.localHint || null, observation: opts.observation || null, mode: opts.mode || 'plan', screenshot: sanitizeScreenshot(opts.screenshot), profile: opts.profile || null, action: opts.action || null, mediaType: opts.mediaType || null, mediaPrompt: opts.mediaPrompt || null, requestId: opts.requestId || null }),
       signal: AbortSignal.timeout(65000),
     });
   } catch (e) {
     return fallback(plannerError(e?.name === 'TimeoutError' || e?.name === 'AbortError' ? 'timeout' : 'network'));
   }
   const d = await r.json().catch(() => null);
-  if (r.ok && d && (d.reply || d.steps || d.question)) return { reply: d.reply || '', question: d.question || '', done: !!d.done, steps: sanitizeSteps(d.steps), source: 'lbc-ai', local };
+  if (r.ok && d && (d.reply || d.steps || d.question)) return { reply: d.reply || '', question: d.question || '', done: !!d.done, caption: d.caption || '', mediaPrompt: d.mediaPrompt || '', steps: sanitizeSteps(d.steps), source: 'lbc-ai', local };
   if (r.status === 401 || r.status === 403) return fallback(plannerError('signed-out'));
   if (r.status === 404) return fallback(plannerError('not-deployed'));
   if (!r.ok) return fallback(plannerError('server', d?.error || ('HTTP ' + r.status)));
   return fallback(plannerError('bad-response'));
+}
+
+// Media generation via existing LBC AI API through the same bridge.
+export async function generateMedia(mediaType, mediaPrompt, profile) {
+  const bridged = await bridgePlan(mediaPrompt, null, { ensureSiteTab: true, action: 'media', mediaType, mediaPrompt, profile });
+  if (bridged?.status >= 200 && bridged.status < 300) return bridged.data;
+  return { error: bridged?.data?.error || 'media_unavailable', message: bridged?.data?.message || 'Media generation unavailable right now.' };
+}
+export async function mediaStatus(requestId) {
+  const bridged = await bridgePlan('', null, { ensureSiteTab: true, action: 'mediaStatus', requestId });
+  return bridged?.data || { error: 'media_unavailable' };
 }

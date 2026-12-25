@@ -2,16 +2,20 @@
 // stop only while running, approval inline in the chat. No button clutter:
 // actions (grant access, sign in, allow mic, approve post) appear inside
 // the message that needs them, only when needed.
-import { planTask, plannerStatus, routeRequest } from './planner.js';
+import { planTask, plannerStatus, routeRequest, generateMedia, mediaStatus } from './planner.js';
+import { PROFILE_KEY, parseProfileCommand, mergeProfile, formatProfile, detectMediaPost } from './profile.js';
 import { parseIntent, composeSteps, ACCESS_GRANT } from './taskParser.js';
 import { formatSummary, localAnswer } from './summary.js';
 const $ = id => document.getElementById(id);
 const chat = $('chat'), taskEl = $('task'), sendBtn = $('send'), stopBtn = $('stop');
 let busy = false, pendingCompose = null, pendingQuestion = null;
-let visionOn = false; // opt-in only: screenshot of the visible tab per request
+let visionOn = false, businessProfile = null, pendingProfileFor = null; // opt-in only: screenshot of the visible tab per request
 const history = []; // last turns, sent to AI planner for context
 const remember = (role, text) => { if (text) { history.push({ role, text: String(text).slice(0, 1000) }); if (history.length > 24) history.splice(0, history.length - 24); } };
 const send = (action, payload = {}) => chrome.runtime.sendMessage({ action, payload });
+async function loadProfile() { try { businessProfile = (await chrome.storage.local.get(PROFILE_KEY))[PROFILE_KEY] || null; } catch {} return businessProfile; }
+async function saveProfile(text) { businessProfile = mergeProfile(businessProfile, text);
+  try { await chrome.storage.local.set({ [PROFILE_KEY]: businessProfile }); } catch {} return businessProfile; }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function add(text, cls = '') {
@@ -141,7 +145,7 @@ async function executeAndVerify(originalText, steps, priorHistory) {
     const observation = { summary: r?.summary || '', log: (r?.log || []).slice(-8).map(l => l.status + ': ' + l.message),
       resultTitle: r?.result?.title || '', visionNote: resultPage?.visionNote || '' };
     const verify = await planTask(originalText, resultPage, { history: priorHistory, mode: 'verify',
-      observation, screenshot: resultPage?.screenshot || null });
+      observation, screenshot: resultPage?.screenshot || null, profile: businessProfile });
     if (verify.source === 'lbc-ai') {
       if (verify.question && !verify.steps?.length) { pendingQuestion = { original: originalText }; add(verify.question); return; }
       if (verify.steps?.length && round === 0) { if (verify.reply) add(verify.reply); current = verify.steps; continue; }
@@ -153,6 +157,49 @@ async function executeAndVerify(originalText, steps, priorHistory) {
     add((/blocked|stopped/i.test(r?.summary || '') ? '✕ ' : '✓ ') + (r?.summary || 'Done.'));
     return;
   }
+}
+async function mediaPostFlow(text, media, priorHistory) {
+  await loadProfile();
+  if (!businessProfile?.notes && !/about .{3,}/i.test(text)) {
+    pendingProfileFor = { text, media };
+    add('I’ll remember your business so I stop asking every time. Tell me once: name, products, services, brand voice — e.g. “LBC Network, products: …, services: …, voice: bold and friendly”.');
+    return;
+  }
+  const page = await currentPage();
+  const plan = await planTask(text + '\nCreate a ready-to-post update. Return caption (post text) and mediaPrompt (detailed prompt for the ' + media + ') using the saved business profile. Do not ask what the business does.',
+    page, { history: priorHistory, profile: businessProfile, screenshot: page?.screenshot || null });
+  const caption = plan.caption || plan.reply || '';
+  const mediaPrompt = plan.mediaPrompt || text;
+  if (plan.source !== 'lbc-ai' || !caption) {
+    add('⚠ AI planner unavailable — ' + (plan.error?.message || 'no caption returned'), 'warn'); return;
+  }
+  add(`🎨 Generating ${media}…\nCaption draft: “${caption}”`);
+  let mediaUrl = null;
+  const gen = await generateMedia(media, mediaPrompt, businessProfile);
+  if (gen.mediaUrl) mediaUrl = gen.mediaUrl;
+  else if (gen.requestId) {
+    add('🎬 Video is rendering — I’ll keep checking here. You can keep using this tab.');
+    for (let i = 0; i < 40 && !mediaUrl; i++) {
+      await sleep(10000);
+      const st = await mediaStatus(gen.requestId);
+      if (st.mediaUrl) mediaUrl = st.mediaUrl;
+      else if (/FAILED/i.test(st.status || '')) break;
+    }
+  }
+  if (!mediaUrl) {
+    add('⚠ ' + (gen.message || `${media} generation did not finish.`) + ' Drafting the post text only — you can attach media yourself before approving.', 'warn');
+  }
+  const site = /facebook|my page/i.test(text) || /facebook/.test(page?.url || '')
+    ? { name: 'Facebook', url: 'https://www.facebook.com' } : null;
+  const steps = [
+    { type: 'click', target: 'Create a post', targets: ['Create a post', "What's on your mind", 'Create post', 'Write something'],
+      composeOpen: true, label: 'Open the post composer' },
+    ...(mediaUrl ? [{ type: 'attach', value: mediaUrl, label: `Attach generated ${media}` }] : []),
+    { type: 'type', target: '', value: caption, compose: true, label: 'Type caption draft' },
+    { type: 'click', target: 'Post', targets: ['Post', 'Publish', 'Share'], finalSubmit: true, risky: true, label: `Post update with ${media}` },
+  ];
+  if (site && !/facebook/.test(page?.url || '')) steps.unshift({ type: 'open', url: site.url, label: 'Open Facebook' });
+  await executeAndVerify(text, steps, priorHistory);
 }
 async function run(text) {
   text = String(text || '').trim(); if (!text || busy) return;
@@ -173,6 +220,25 @@ async function run(text) {
     const site = pendingCompose.site; pendingCompose = { site };
     return draftPost(text, site);
   }
+  const profileCmd = parseProfileCommand(text);
+  if (profileCmd?.action === 'show') { await loadProfile(); add(formatProfile(businessProfile)); return; }
+  if (profileCmd?.action === 'forget') { businessProfile = null;
+    try { await chrome.storage.local.remove(PROFILE_KEY); } catch {}
+    add('Business profile deleted from this Chrome.'); return; }
+  if (pendingProfileFor) {
+    await saveProfile(text); const pending = pendingProfileFor; pendingProfileFor = null;
+    add('✓ Saved — I’ll use this for every post now.'); setBusy(true);
+    try { await mediaPostFlow(pending.text, pending.media, priorHistory); }
+    catch (e) { add('✕ ' + e.message, 'warn'); } finally { setBusy(false); }
+    return;
+  }
+  if (profileCmd?.action === 'save') { await saveProfile(profileCmd.text);
+    add('✓ Saved.\n' + formatProfile(businessProfile)); return; }
+  const mediaPost = detectMediaPost(text);
+  if (mediaPost) { setBusy(true);
+    try { await mediaPostFlow(text, mediaPost.media, priorHistory); }
+    catch (e) { add('✕ ' + e.message, 'warn'); } finally { setBusy(false); refreshTabLine(); }
+    return; }
   let textForAI = text;
   if (pendingQuestion) { textForAI = pendingQuestion.original + '\n(User answered your clarification: ' + text + ')'; pendingQuestion = null; }
   const { intent, useAI } = routeRequest(textForAI);
@@ -203,7 +269,7 @@ async function run(text) {
     const page = await currentPage();
     if (page?.visionNote) add('👁 ' + page.visionNote, 'warn');
     const plan = await planTask(textForAI, page, { history: priorHistory,
-      localHint: localHint(intent), screenshot: page?.screenshot || null });
+      localHint: localHint(intent), screenshot: page?.screenshot || null, profile: await loadProfile() });
     if (plan.source === 'lbc-ai') {
       if (plan.reply) add(plan.reply);
       if (plan.question && !plan.steps?.length) { pendingQuestion = { original: textForAI }; add(plan.question); return; }

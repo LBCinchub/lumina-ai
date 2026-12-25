@@ -82,3 +82,24 @@ test('human-paced: delays, mouse/keyboard, one tab, captcha stop, no evasion', (
     assert.ok(bg.includes(k), k);
   assert.ok(!/webdriver|userAgent.*spoof|fingerprint.*spoof.*=|solveCaptcha/i.test(bg.replace('NO fingerprint spoofing','')));
 });
+test('business profile memory + media post detection', async () => {
+  const { parseProfileCommand, mergeProfile, formatProfile, detectMediaPost } =
+    await import('../extensions/lbc-browser/profile.js');
+  assert.equal(parseProfileCommand('show my business profile').action, 'show');
+  assert.equal(parseProfileCommand('forget my business profile').action, 'forget');
+  const save = parseProfileCommand('remember my business: LBC Network, products: tires, services: mechanic, brand voice: bold');
+  assert.equal(save.action, 'save');
+  const p = mergeProfile(null, save.text);
+  assert.match(formatProfile(p), /tires/); assert.match(formatProfile(p), /bold/);
+  assert.deepEqual(detectMediaPost('make a video and post it on facebook'), { media: 'video', businessUpdate: false });
+  assert.equal(detectMediaPost('generate a picture and post').media, 'image');
+  assert.equal(detectMediaPost('post a new update about my products').media, 'image');
+  assert.equal(detectMediaPost('open github'), null);
+  const sp = read('extensions/lbc-browser/sidepanel.js');
+  for (const k of ['mediaPostFlow', 'generateMedia', 'PROFILE_KEY', 'pendingProfileFor', "type: 'attach'"])
+    assert.ok(sp.includes(k), k);
+  const fn = read('base44/functions/lbcExtensionPlan/entry.ts');
+  for (const k of ['/v1/image', '/v1/video', 'body.profile', 'caption', 'mediaPrompt'])
+    assert.ok(fn.includes(k), k);
+  assert.ok(read('extensions/lbc-browser/background.js').includes('Media attached'));
+});

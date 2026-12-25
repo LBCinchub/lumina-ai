@@ -78,7 +78,7 @@ async function captureScreen(tabId) {
 async function domStep(tabId, step) {
   const [r] = await chrome.scripting.executeScript({
     target: { tabId }, args: [step],
-    func: (s) => {
+    func: async (s) => {
       const norm = x => (x || '').toLowerCase().replace(/\s+/g, ' ').trim();
       const els = [...document.querySelectorAll('a,button,input,textarea,select,[role=button],[role=textbox],[contenteditable="true"]')];
       const labelOf = e => norm(e.innerText || e.value || e.placeholder || e.getAttribute('aria-label') || e.name || e.id);
@@ -140,6 +140,18 @@ async function domStep(tabId, step) {
           el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
         }
         return { ok: true, detail: s.compose ? 'Draft typed (not posted yet)' : 'Filled ' + (s.target || 'field') };
+      }
+      if (s.type === 'attach') {
+        const input = document.querySelector('input[type=file][accept*="image" i],input[type=file][accept*="video" i],input[type=file]');
+        if (!input) return { ok: false, detail: 'No upload field found — open the composer/media picker, then tell me to attach again.' };
+        return fetch(s.value).then(r => r.blob()).then(blob => {
+          const ext = blob.type.includes('video') ? 'mp4' : blob.type.includes('png') ? 'png' : 'jpg';
+          const file = new File([blob], 'lbc-ultra.' + ext, { type: blob.type || 'image/jpeg' });
+          const dt = new DataTransfer(); dt.items.add(file); input.files = dt.files;
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          return { ok: true, detail: 'Media attached (not posted yet)' };
+        }).catch(e => ({ ok: false, detail: 'Attach failed: ' + e.message }));
       }
       return { ok: false, detail: 'Unknown step ' + s.type };
     },
@@ -267,7 +279,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             try {
               const r = await chrome.tabs.sendMessage(t.id, { type: 'LBC_PLAN', text: p.text, page: p.page,
                 history: p.history || [], localHint: p.localHint || null,
-                observation: p.observation || null, mode: p.mode || 'plan', screenshot: p.screenshot || null });
+                observation: p.observation || null, mode: p.mode || 'plan', screenshot: p.screenshot || null, profile: p.profile || null, action: p.action || null, mediaType: p.mediaType || null, mediaPrompt: p.mediaPrompt || null, requestId: p.requestId || null });
               if (r && r.status >= 200 && r.status < 300) return sendResponse(r);
               if (r && (!best || (r.data?.hasToken && !best.data?.hasToken))) best = r;
               break;

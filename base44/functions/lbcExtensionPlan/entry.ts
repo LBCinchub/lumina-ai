@@ -48,6 +48,36 @@ export default async function (req: Request) {
       }, 401);
     }
     const body = await req.json().catch(() => ({}));
+    const key0 = await lbcApiKey();
+    // Media generation via existing LBC AI API (no new connection).
+    if (body.action === 'media' || body.action === 'mediaStatus') {
+      if (!key0) return json(req, { error: 'planner_not_configured', message: 'Media not set up on the server (LBC_API_KEY).' }, 503);
+      const auth = { Authorization: `Bearer ${key0}`, 'Content-Type': 'application/json' };
+      try {
+        if (body.action === 'mediaStatus') {
+          const r = await fetch(`https://lbc-ai-api.vercel.app/v1/video/status?request_id=${encodeURIComponent(String(body.requestId || ''))}`,
+            { headers: auth, signal: AbortSignal.timeout(30000) });
+          const d: any = await r.json().catch(() => ({}));
+          if (!r.ok) return json(req, { error: 'media_unavailable', message: 'Video status unavailable.' }, 502);
+          return json(req, { status: d.status || 'IN_PROGRESS', mediaUrl: d.video_url || d.url || null });
+        }
+        const prompt = String(body.mediaPrompt || body.text || '').slice(0, 2000);
+        if (body.mediaType === 'video') {
+          const r = await fetch('https://lbc-ai-api.vercel.app/v1/video', { method: 'POST', headers: auth,
+            body: JSON.stringify({ prompt, duration_seconds: 8, aspect_ratio: '9:16', audio: true }),
+            signal: AbortSignal.timeout(30000) });
+          const d: any = await r.json().catch(() => ({}));
+          if (!r.ok || !d.request_id) return json(req, { error: 'media_unavailable', message: 'Video generation unavailable right now — I can still draft the post text.' }, 502);
+          return json(req, { status: 'IN_QUEUE', requestId: d.request_id });
+        }
+        const r = await fetch('https://lbc-ai-api.vercel.app/v1/image', { method: 'POST', headers: auth,
+          body: JSON.stringify({ prompt, size: '1024x1024' }), signal: AbortSignal.timeout(120000) });
+        const d: any = await r.json().catch(() => ({}));
+        const url = d.image_url || d.url || (d.image_base64 ? `data:image/png;base64,${d.image_base64}` : null);
+        if (!r.ok || !url) return json(req, { error: 'media_unavailable', message: 'Picture generation unavailable right now — I can still draft the post text.' }, 502);
+        return json(req, { status: 'COMPLETED', mediaUrl: String(url).slice(0, 2000000) });
+      } catch (_) { return json(req, { error: 'media_unavailable', message: 'Media generation failed — I can still draft the post text.' }, 502); }
+    }
     const text = String(body.text || '').trim().slice(0, 4000);
     if (!text) return json(req, { error: 'no_task', message: 'No task given.' }, 400);
     const elements = Array.isArray(body.page?.elements) ? body.page.elements.slice(0, 120)
@@ -61,11 +91,12 @@ export default async function (req: Request) {
     const localHint = body.localHint ? `\nLocal parser hint (may be wrong — you decide): ${JSON.stringify(body.localHint).slice(0, 1500)}` : '';
     const observation = body.observation ? `\nObservation after executing steps: ${JSON.stringify(body.observation).slice(0, 4000)}` : '';
     const mode = body.mode === 'verify' ? 'verify' : 'plan';
+    const profile = body.profile ? `\nSaved LBC business profile (use it, do not ask again): ${JSON.stringify(body.profile).slice(0, 2000)}` : '';
     const key = await lbcApiKey();
     if (!key) return json(req, { error: 'planner_not_configured', message: 'Planner not set up on the server (LBC_API_KEY).' }, 503);
     const prompt = `You are LBC Ultra, an intelligent browser agent controlling the user's real Chrome from a side-panel chat. Understand vague, typo-filled, spoken requests EXACTLY as intended, using conversation history and the current page. Resolve "this/that/it/my page/here" from context. Do what was asked — never substitute a web search, a generic answer, or a different task.
-Respond JSON ONLY: {"reply":"short plain-language reply","question":"","done":false,"steps":[{"type":"open|search|click|type|fill|scroll|read|wait","url":"optional","query":"optional","target":"visible text/label","selector":"optional CSS selector","x":0,"y":0,"value":"text to type","direction":"down","label":"human step","risky":false,"composeOpen":false,"compose":false,"finalSubmit":false}]}
-Rules: max 12 steps. Only search when explicitly asked. Conversational/opinion/improvement questions: steps=[], answer concretely in reply from page+history. Summarize/read: summarize provided page text in reply, steps=[]. Known sites open directly (GitHub https://github.com, Gmail https://mail.google.com, YouTube https://www.youtube.com, LBC Ultra/Hub/AI https://lbchub.site, Facebook https://www.facebook.com). Check a site: open then read, report signed-in state. Post/compose without content: propose a good draft yourself from context — steps: click composer (composeOpen=true, targets via target "Create a post"), type draft (compose=true), click Post (finalSubmit=true, risky=true); panel approval-gates only the final click. Clarification: set question ONLY when missing information truly changes the action and cannot be inferred; otherwise act on the reasonable interpretation and state it in reply. Prepare EVERYTHING autonomously (navigate, click, type, draft, select options) without asking approval per step; mark ONLY the final irreversible click finalSubmit=true risky=true (post/submit/send/purchase/book/delete, or login submit after user entered credentials). Panel shows a ready preview and asks ONE approval at the end. Browse human-paced: few steps, read before clicking, no rapid repeated searches. If a page shows CAPTCHA/rate-limit, stop and ask user — never bypass. Never ask for passwords/payment. ${mode === 'verify' ? 'VERIFY MODE: judge from the Observation + current page whether the original task actually completed. If done: done=true, steps=[], reply confirms exactly what happened with evidence from the page. If not done or wrong: done=false and give corrective steps (or question if user input is essential). Never claim success the observation does not support.' : 'PLAN MODE: give the steps that fully complete the task, ending with read when the result must be checked.'}${history ? `\nConversation history:\n${history}` : ''}${localHint}${observation}${page}
+Respond JSON ONLY: {"reply":"short plain-language reply","question":"","done":false,"caption":"","mediaPrompt":"","steps":[{"type":"open|search|click|type|fill|scroll|read|wait","url":"optional","query":"optional","target":"visible text/label","selector":"optional CSS selector","x":0,"y":0,"value":"text to type","direction":"down","label":"human step","risky":false,"composeOpen":false,"compose":false,"finalSubmit":false}]}
+Rules: max 12 steps. Only search when explicitly asked. Conversational/opinion/improvement questions: steps=[], answer concretely in reply from page+history. Summarize/read: summarize provided page text in reply, steps=[]. Known sites open directly (GitHub https://github.com, Gmail https://mail.google.com, YouTube https://www.youtube.com, LBC Ultra/Hub/AI https://lbchub.site, Facebook https://www.facebook.com). Check a site: open then read, report signed-in state. Post/compose without content: propose a good draft yourself from context — steps: click composer (composeOpen=true, targets via target "Create a post"), type draft (compose=true), click Post (finalSubmit=true, risky=true); panel approval-gates only the final click. Clarification: set question ONLY when missing information truly changes the action and cannot be inferred; otherwise act on the reasonable interpretation and state it in reply. Prepare EVERYTHING autonomously (navigate, click, type, draft, select options) without asking approval per step; mark ONLY the final irreversible click finalSubmit=true risky=true (post/submit/send/purchase/book/delete, or login submit after user entered credentials). Panel shows a ready preview and asks ONE approval at the end. Browse human-paced: few steps, read before clicking, no rapid repeated searches. If a page shows CAPTCHA/rate-limit, stop and ask user — never bypass. Never ask for passwords/payment. ${mode === 'verify' ? 'VERIFY MODE: judge from the Observation + current page whether the original task actually completed. If done: done=true, steps=[], reply confirms exactly what happened with evidence from the page. If not done or wrong: done=false and give corrective steps (or question if user input is essential). Never claim success the observation does not support.' : 'PLAN MODE: give the steps that fully complete the task, ending with read when the result must be checked.'}${profile}${history ? `\nConversation history:\n${history}` : ''}${localHint}${observation}${page}
 ${shot ? '\nA screenshot of the visible tab is attached — use it together with the element list to see layout, state, and exact targets.' : ''}\nTask: ${text}`;
     // balanced, not fast: this is the agent's brain — vague requests need
     // real reasoning, and 'fast' felt like dumb local rules to the user.
@@ -84,7 +115,7 @@ ${shot ? '\nA screenshot of the visible tab is attached — use it together with
     try {
       const parsed = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1));
       return json(req, { reply: String(parsed.reply || '').slice(0, 3000),
-        question: String(parsed.question || '').slice(0, 500), done: !!parsed.done,
+        question: String(parsed.question || '').slice(0, 500), done: !!parsed.done, caption: String(parsed.caption || '').slice(0, 2000), mediaPrompt: String(parsed.mediaPrompt || '').slice(0, 1000),
         visionUsed, steps: Array.isArray(parsed.steps) ? parsed.steps.slice(0, 12) : [] });
     } catch { return json(req, { reply: raw.slice(0, 3000), question: '', done: false, visionUsed, steps: [] }); }
   } catch (_) {
