@@ -70,6 +70,42 @@ const CHAT = [
   [/^(help|what can you do|how do you work)\??$/i, "I control your Chrome: open sites (“open GitHub”), sign in (“sign in to Gmail” — you approve, I never see passwords), check pages (“check my GitHub”), click/type/scroll/read, and search only when you ask to search. Risky actions always ask your approval first."],
   [/^who are you\??$/i, "I'm LBC Ultra, your browser agent from lbchub.site. I do tasks in your own Chrome, with your approval before anything risky."],
 ];
+
+// ---- Compose / post flow -------------------------------------------------
+// "post for me on facebook in the my page" must NOT become one risky click
+// (approval before anything exists). It is a compose intent: ask for / take
+// the draft text first, open the composer, type the draft, and ask approval
+// ONLY before the final Post/Submit click. Cancel leaves the draft unposted.
+export const ACCESS_GRANT = /^(i\s+)?(give|gave|grant|granted|allow|allowed)\b.*\b(access|permission)\b|^here (u|you) go[.!]*$|^(u|you) have (the )?access[.!]*$|^access granted[.!]*$/i;
+export function composeSteps(content, siteName = 'this page') {
+  const text = String(content || '').trim();
+  return [
+    { type: 'click', target: 'Create a post', targets: ['Create a post', "What's on your mind", 'Create post', 'Write something', 'Start a post'],
+      composeOpen: true, risky: false, label: `Open the post composer on ${siteName}` },
+    { type: 'type', target: '', value: text, compose: true, risky: false,
+      label: `Type your draft: “${text.slice(0, 80)}${text.length > 80 ? '…' : ''}”` },
+    { type: 'click', target: 'Post', targets: ['Post', 'Publish', 'Share'], finalSubmit: true, risky: true,
+      label: `Post it on ${siteName}: “${text.slice(0, 120)}${text.length > 120 ? '…' : ''}”` },
+  ];
+}
+export function parseCompose(raw) {
+  const t = String(raw || '').trim();
+  let m, content = '', site = null;
+  // post/write/compose ... saying|that|: "text"  (content provided inline)
+  if ((m = t.match(/\b(?:post|write|compose|publish|share)\b[^"“]*?(?:saying|that says|:)\s*["“]?(.+?)["”]?$/i))) content = m[1].trim();
+  else if ((m = t.match(/^(?:please\s+)?(?:post|share|publish)\s+["“](.+?)["”](?:\s+(?:on|to|in)\b.*)?$/i))) content = m[1].trim();
+  const isCompose = /^(?:please\s+)?(?:can you\s+|could you\s+)?(?:post|compose|write|create|make|draft)\b.*\b(post|on|to|for me|facebook|page|timeline|feed)\b/i.test(t)
+    || /^(?:please\s+)?post\s+for\s+me\b/i.test(t)
+    ;
+  if (!isCompose) return null;
+  if (/facebook|fb\b|my page|the page/i.test(t)) site = { name: 'Facebook', url: 'https://www.facebook.com' };
+  else { const sm = t.match(/\b(?:on|to)\s+(?:my\s+|the\s+)?([a-z][a-z ]{2,20})$/i); if (sm) site = resolveSite(sm[1]); }
+  // Strip a trailing site phrase accidentally captured as content.
+  if (content && /^(on|to|in)\b/i.test(content)) content = '';
+  return { kind: 'compose', content, site, needsContent: !content,
+    steps: content ? composeSteps(content, site?.name || 'this page') : [] };
+}
+
 const note = message => ({ type: 'note', label: message });
 function siteSteps(verb, site) {
   const open = { type: 'open', url: site.url, label: `Open ${site.name}` };
@@ -120,6 +156,8 @@ export function parseIntent(text = '') {
   const raw = fixTypos(String(text).trim());
   if (!raw) return { kind: 'clarify', reply: 'Tell me what to do in your Chrome — e.g. “open GitHub” or “check my Gmail”.', steps: [] };
   for (const [re, reply] of CHAT) if (re.test(raw)) return { kind: 'chat', reply, steps: [] };
+  if (ACCESS_GRANT.test(raw)) return { kind: 'access', steps: [], text: raw };
+  const comp = parseCompose(raw); if (comp) return comp;
   const parts = raw.split(/\s*(?:,?\s+then\s+|;\s*|,\s+(?=(?:open|click|read|search|sign|log|connect|check|scroll|type|fill)\b)|\s+and\s+(?=(?:open|click|read|search|sign|log|connect|connected|check|scroll|type|fill|summari))|\.\s+(?=[A-Z]))/i)
     .map(s => s.trim()).filter(Boolean);
   const steps = [];

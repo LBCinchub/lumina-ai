@@ -25,11 +25,15 @@ export function sanitizeSteps(raw) {
     direction: s.direction === 'up' ? 'up' : 'down',
     label: String(s.label || s.type).slice(0, 300),
     risky: !!s.risky || RISKY.test(String(s.label || '') + ' ' + String(s.target || '')),
+    composeOpen: !!s.composeOpen, compose: !!s.compose, finalSubmit: !!s.finalSubmit,
+    targets: Array.isArray(s.targets) ? s.targets.map(x => String(x).slice(0, 120)).slice(0, 6) : undefined,
   }));
 }
 export function plannerError(kind, detail = '') {
   const map = {
     'signed-out': 'Smart planning needs you signed in at lbchub.site. Open lbchub.site, sign in, then retry — meanwhile I ran this with built-in browser control.',
+    'no-site-tab': 'Smart planning runs through your signed-in lbchub.site tab, and no lbchub.site tab is open right now. Tap “Open lbchub.site to sign in” below, sign in there (keep that tab open), then ask again — meanwhile I answered with built-in browser control.',
+    'session-expired': 'Your lbchub.site sign-in looks expired (the site tab has a session token but lbchub.site rejected it). Open lbchub.site, sign in again, then retry — meanwhile I answered with built-in browser control.',
     'not-deployed': 'Smart planner endpoint not found on lbchub.site (function may not be deployed yet). I ran this with built-in browser control instead.',
     server: `Smart planner unavailable on lbchub.site${detail ? ' (' + detail + ')' : ''}. I ran this with built-in browser control instead — retry in a bit for AI planning.`,
     network: 'Could not reach lbchub.site for smart planning (offline or blocked). I ran this with built-in browser control instead.',
@@ -48,14 +52,19 @@ async function bridgePlan(text, page) {
   if (!rt?.sendMessage) return null;
   try {
     const r = await rt.sendMessage({ action: 'planViaSite', payload: { text: String(text).slice(0, 4000), page: page || null } });
-    return r && typeof r.status === 'number' ? r : null;
+    // status 0 = bridge could not run (no lbchub.site tab / content script
+    // not answering). That is NOT "ready" — v2.2 read it as ready, showed
+    // "Smart planning: on", then fell through to a direct fetch that 401s.
+    return r && typeof r.status === 'number' && r.status > 0 ? r : { status: 0, data: r?.data || { error: 'no_site_tab' } };
   } catch { return null; }
 }
 export async function plannerStatus(fetchFn = fetch) {
   // Empty body: auth is checked before body validation, so 401 = signed out,
   // 400 = signed in. No AI call is made either way.
   const bridged = await bridgePlan('', null);
-  if (bridged) return bridged.status === 401 || bridged.status === 403 ? 'signed-out' : 'ready';
+  if (bridged?.status === 0) return 'no-site-tab';
+  if (bridged) return bridged.status === 401 || bridged.status === 403
+    ? (bridged.data?.hasToken ? 'session-expired' : 'signed-out') : 'ready';
   try {
     const r = await fetchFn(PLAN_URL, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(8000) });
     if (r.status === 401 || r.status === 403) return 'signed-out';
@@ -70,9 +79,13 @@ export async function planTask(text, page, fetchFn = fetch) {
     const d = bridged.data || {};
     if (bridged.status >= 200 && bridged.status < 300 && (d.reply || d.steps))
       return { reply: d.reply || '', steps: sanitizeSteps(d.steps), source: 'lbc-ai', local: local0 };
+    if (bridged.status === 0)
+      return { reply: '', steps: local0.steps, source: 'local', local: local0, error: plannerError('no-site-tab') };
     if (bridged.status === 401 || bridged.status === 403)
-      return { reply: '', steps: local0.steps, source: 'local', local: local0, error: plannerError('signed-out') };
-    // other bridge failures fall through to direct fetch for a second opinion
+      return { reply: '', steps: local0.steps, source: 'local', local: local0,
+        error: plannerError(d.hasToken ? 'session-expired' : 'signed-out') };
+    return { reply: '', steps: local0.steps, source: 'local', local: local0,
+      error: plannerError(bridged.status === 404 ? 'not-deployed' : 'server', d.error || ('HTTP ' + bridged.status)) };
   }
   const local = parseIntent(text);
   const fallback = error => ({ reply: '', steps: local.steps, source: 'local', local, error });

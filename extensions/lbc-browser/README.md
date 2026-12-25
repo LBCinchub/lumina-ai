@@ -33,11 +33,24 @@ justifications, privacy policy draft, checklist) live in `store/`.
   "open hajwheels.com, then click Book Appointment, then read the page"
 - Or click the LBC icon: the side panel opens and **stays with you on any
   tab**, showing the current tab's title/URL live. Type the task there.
-- Status log shows every step; **Stop** ends the task.
+- Plain chat: type or speak; **Stop** appears only while a task runs.
 
 ## Permissions (minimal)
 `activeTab, tabs, scripting, storage, sidePanel` + host access only to lbchub.site.
 Page access on other sites is optional and granted by you in the side panel.
+
+## What's new in 2.3.0 — plain chat, post flow fixed
+- Side panel is just a chat: messages, one input, small voice button,
+  current tab on one small line, Stop only while running, approval inline
+  in the chat. No quick-action buttons, activity log, or clutter.
+- "Post for me on Facebook in my page" asks what the post should say,
+  opens Create a post, types the draft, and asks approval ONLY before the
+  final Post click (Cancel leaves it unposted).
+- Smart planning status is honest: no lbchub.site tab open / signed out /
+  session expired are told apart, with a one-tap "Open lbchub.site to
+  sign in" button in the chat. No new connections — same planner bridge.
+- Mic blocked: inline "Allow microphone" button (permission prompt, then
+  Chrome mic settings fallback).
 
 ## What's new in 2.2.0 — it answers, summarizes, tolerates typos
 

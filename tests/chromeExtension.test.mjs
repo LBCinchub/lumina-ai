@@ -34,24 +34,26 @@ test('background approval, stop, log; panel detects + install steps', () => {
   // removed, live current tab, always-visible Stop, approval before
   // submit/post/login/purchase/send, no typing into secret fields.
   const m2 = JSON.parse(read('extensions/lbc-browser/manifest.json'));
-  assert.equal(m2.version, '2.2.0');
+  assert.equal(m2.version, '2.3.0');
   assert.equal(m2.action.default_popup, undefined, 'no duplicate popup UI');
   assert.equal(m2.side_panel.default_path, 'sidepanel.html');
   for (const f of ['popup.html', 'popup.js'])
     assert.equal(fs.existsSync(new URL('../extensions/lbc-browser/' + f, import.meta.url)), false, f + ' removed');
-  assert.ok(read('extensions/lbc-browser/content.js').includes("VERSION = '2.2.0'"));
-  assert.ok(bg.includes("VERSION = '2.2.0'"));
+  assert.ok(read('extensions/lbc-browser/content.js').includes("VERSION = '2.3.0'"));
+  assert.ok(bg.includes("VERSION = '2.3.0'"));
   for (const k of ['setPanelBehavior', 'openPanelOnActionClick: true', "setOptions({ path: 'sidepanel.html', enabled: true })",
                    'fromPanel', 'ALLOWED', 'needsApproval', "el.type === 'password'", "el.type === 'submit'", 'currentTab'])
     assert.ok(bg.includes(k), 'bg ' + k);
   const h = read('extensions/lbc-browser/sidepanel.html');
-  for (const k of ['ui.css', 'aria-live', 'Your data:', 'data-task=', 'Grant page access', 'id="stop"', 'v2.2.0',
-                   'id="tabTitle"', 'id="tabUrl"', 'Current tab', 'stay with you on any tab'])
+  // v2.3.0 plain chat: messages + one input + small voice + tab line.
+  for (const k of ['ui.css', 'aria-live', 'id="chat"', 'id="task"', 'id="send"', 'id="voice"', 'id="tabLine"'])
     assert.ok(h.includes(k), 'sidepanel.html ' + k);
-  assert.ok(!h.includes('id="stop" class="stop" hidden'), 'Stop always visible');
+  for (const gone of ['data-task=', 'Your data:', 'id="log"', 'chip', 'pill', 'Grant page access'])
+    assert.ok(!h.includes(gone), 'clutter removed: ' + gone);
+  assert.ok(h.includes('id="stop" hidden'), 'Stop only while running');
   const sp = read('extensions/lbc-browser/sidepanel.js');
-  for (const k of ['Starting', 'plan.error', 'taskStatus', 'setBusy', 'refreshCurrentTab',
-                   'chrome.tabs.onActivated', 'chrome.tabs.onUpdated', 'tabTitle', 'tabUrl', 'stopBtn.disabled'])
+  for (const k of ['addActions', 'pendingCompose', 'draftPost', 'stopBtn.hidden', 'refreshTabLine',
+                   'chrome.tabs.onActivated', 'Allow microphone', 'Open lbchub.site to sign in'])
     assert.ok(sp.includes(k), 'sidepanel.js ' + k);
   assert.ok(!read('extensions/lbc-browser/planner.js').includes('catch {}'), 'no silent planner catch');
 });

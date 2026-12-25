@@ -4,7 +4,7 @@ import { parseTask, parseIntent, toUrl, RISKY } from './taskParser.js';
 // purchase/send. No secrets stored, sent, or typed into password/payment
 // fields. Only lbchub.site pages or this extension's own side panel may
 // command it (allowlist checked on every message below).
-const VERSION = '2.2.0';
+const VERSION = '2.3.0';
 const ALLOWED = /^https:\/\/(www\.)?lbchub\.site\//;
 // One global side panel (no tabId): it stays open beside the user on any
 // tab, and clicking the toolbar icon opens it. No duplicate popup UI.
@@ -42,34 +42,51 @@ async function domStep(tabId, step) {
     target: { tabId }, args: [step],
     func: (s) => {
       const norm = x => (x || '').toLowerCase().replace(/\s+/g, ' ').trim();
-      const els = [...document.querySelectorAll('a,button,input,textarea,select,[role=button]')];
+      const els = [...document.querySelectorAll('a,button,input,textarea,select,[role=button],[role=textbox],[contenteditable="true"]')];
+      const labelOf = e => norm(e.innerText || e.value || e.placeholder || e.getAttribute('aria-label') || e.name || e.id);
       const find = (q) => {
         q = norm(q); if (!q) return document.activeElement;
-        return els.find(e => norm(e.innerText || e.value || e.placeholder || e.getAttribute('aria-label') || e.name || e.id).includes(q))
+        // Exact label first (final "Post" must not match "Create a post"),
+        // then starts-with, then contains.
+        return els.find(e => labelOf(e) === q)
+          || els.find(e => labelOf(e).startsWith(q))
+          || els.find(e => labelOf(e).includes(q))
           || document.querySelector(`[placeholder*="${q}" i],[name*="${q}" i],[id*="${q}" i]`);
       };
+      const findAny = (targets) => { for (const t of targets || []) { const el = find(t); if (el) return el; } return null; };
       if (s.type === 'scroll') { window.scrollBy({ top: (s.direction === 'up' ? -1 : 1) * innerHeight * 0.8, behavior: 'smooth' }); return { ok: true, detail: 'Scrolled ' + s.direction }; }
       const riskyRe = /\b(submit|post|publish|log ?in|sign ?in|purchase|buy|pay|checkout|send|delete|book|order|confirm)\b/i;
       if (s.type === 'click') {
-        const el = find(s.target); if (!el) return { ok: false, detail: 'Not found: ' + s.target };
+        const el = findAny(s.targets?.length ? s.targets : [s.target]);
+        if (!el) return { ok: false, detail: 'Not found: ' + (s.targets || [s.target]).join(' / ') + ' — open the composer yourself, then tell me the draft text.' };
         const text = norm(el.innerText || el.value || el.getAttribute('aria-label') || '');
-        if (!s.approved && (el.type === 'submit' || riskyRe.test(text) || riskyRe.test(s.target || '') || riskyRe.test(s.label || '')))
+        // Opening a composer / typing a draft is NOT risky — approval is
+        // only for the final Post/Submit click (s.finalSubmit).
+        if (!s.approved && !s.composeOpen && (s.finalSubmit || el.type === 'submit' || riskyRe.test(text) || riskyRe.test(s.target || '') || riskyRe.test(s.label || '')))
           return { ok: false, needsApproval: true, detail: 'Approval needed before: ' + (s.label || ('Click ' + s.target)) };
         el.scrollIntoView({ block: 'center' }); el.click(); return { ok: true, detail: 'Clicked ' + s.target };
       }
       if (s.type === 'type' || s.type === 'fill') {
-        const el = find(s.target) || document.querySelector('input:not([type=hidden]):not([type=password]),textarea');
+        // Facebook composer is a contenteditable [role=textbox], not a textarea.
+        const el = (s.compose && document.querySelector('[role="dialog"] [contenteditable="true"],[role="dialog"] [role="textbox"],[contenteditable="true"][aria-label*="mind" i],[role="textbox"][aria-label*="mind" i]'))
+          || find(s.target) || document.querySelector('textarea,[contenteditable="true"],input:not([type=hidden]):not([type=password])');
         if (!el) return { ok: false, detail: 'No field found for ' + (s.target || 'typing') };
         const meta = norm([el.type, el.name, el.id, el.placeholder, el.getAttribute('autocomplete'), el.getAttribute('aria-label')].join(' '));
         if (el.type === 'password' || /password|passcode|one[- ]?time|otp|card|cvc|cvv|secret|cc-/.test(meta))
           return { ok: false, detail: 'I will not type into password, payment, or one-time-code fields — please enter that yourself. Nothing was typed.' };
-        if (!s.approved && (riskyRe.test(s.target || '') || riskyRe.test(meta)))
+        if (!s.approved && !s.compose && (riskyRe.test(s.target || '') || riskyRe.test(meta)))
           return { ok: false, needsApproval: true, detail: 'Approval needed before typing into: ' + (s.target || 'that field') };
         el.focus();
-        const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')?.set;
-        if (setter) setter.call(el, s.value); else el.value = s.value;
-        el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
-        return { ok: true, detail: 'Filled ' + (s.target || 'field') };
+        if (el.isContentEditable || el.getAttribute('role') === 'textbox') {
+          document.execCommand('selectAll', false, null);
+          if (!document.execCommand('insertText', false, s.value)) el.textContent = s.value;
+          el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: s.value }));
+        } else {
+          const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')?.set;
+          if (setter) setter.call(el, s.value); else el.value = s.value;
+          el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        return { ok: true, detail: s.compose ? 'Draft typed (not posted yet)' : 'Filled ' + (s.target || 'field') };
       }
       return { ok: false, detail: 'Unknown step ' + s.type };
     },
@@ -85,7 +102,8 @@ async function runTask(task, originTabId) {
   let result = null;
   for (const step of steps) {
     if (stopFlag) { note('stopped', 'Stopped by you.'); break; }
-    const risky = !!step.risky || (RISKY.test((step.label || '') + ' ' + (step.target || '')) && ['click', 'type', 'fill'].includes(step.type));
+    const risky = !step.composeOpen && !step.compose &&
+      (!!step.risky || (RISKY.test((step.label || '') + ' ' + (step.target || '')) && ['click', 'type', 'fill'].includes(step.type)));
     note('step', step.label || step.type);
     try {
       if (step.type === 'note') { note('info', step.label); result = { title: 'Note', text: step.label }; }
@@ -100,15 +118,15 @@ async function runTask(task, originTabId) {
       } else if (step.type === 'wait') { await sleep(1500); note('done','Waited');
       } else {
         if (!tabId) tabId = (await activeTab())?.id;
-        let approved = false;
-        if (risky) {
-          if (!(await approve(tabId, step.label))) { note('blocked', 'You did not approve: ' + step.label); break; }
+        let approved = !!step.approved; // panel already asked (final Post)
+        if (risky && !approved) {
+          if (!(await approve(tabId, step.label))) { note('blocked', 'Cancelled — nothing was posted/submitted: ' + step.label); break; }
           if (stopFlag) { note('stopped', 'Stopped by you.'); break; }
           approved = true;
         }
         let r = await withTimeout(domStep(tabId, { ...step, approved }), 15000, step.label || 'That step');
         if (r.needsApproval) { // e.g. the real button is type=submit / says Post
-          if (!(await approve(tabId, step.label || r.detail))) { note('blocked', 'You did not approve: ' + (step.label || r.detail)); break; }
+          if (!(await approve(tabId, step.label || r.detail))) { note('blocked', 'Cancelled — nothing was posted/submitted: ' + (step.label || r.detail)); break; }
           if (stopFlag) { note('stopped', 'Stopped by you.'); break; }
           r = await withTimeout(domStep(tabId, { ...step, approved: true }), 15000, step.label || 'That step');
         }
@@ -161,9 +179,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (msg.action === 'stopTask') { stopFlag = true; queue = []; note('stopped', 'Stop pressed.'); return sendResponse({ ok: true, log }); }
       if (msg.action === 'planViaSite') {
         const tabs = await chrome.tabs.query({ url: ['https://lbchub.site/*', 'https://www.lbchub.site/*'] });
-        if (!tabs.length) return sendResponse({ status: 0, data: { error: 'No lbchub.site tab open' } });
-        try { return sendResponse(await chrome.tabs.sendMessage(tabs[0].id, { type: 'LBC_PLAN', text: p.text, page: p.page })); }
-        catch (e) { return sendResponse({ status: 0, data: { error: String(e?.message || e) } }); }
+        if (!tabs.length) return sendResponse({ status: 0, data: { error: 'no_site_tab', hasToken: false } });
+        // Try every lbchub tab — the signed-in one may not be first.
+        let best = null;
+        for (const t of tabs) {
+          try {
+            const r = await chrome.tabs.sendMessage(t.id, { type: 'LBC_PLAN', text: p.text, page: p.page });
+            if (r && r.status >= 200 && r.status < 300) return sendResponse(r);
+            if (r && (!best || (r.data?.hasToken && !best.data?.hasToken))) best = r;
+          } catch (e) { best = best || { status: 0, data: { error: String(e?.message || e), hasToken: false } }; }
+        }
+        return sendResponse(best || { status: 0, data: { error: 'no_site_tab', hasToken: false } });
       }
       if (msg.action === 'taskStatus') return sendResponse({ ok: true, running, queued: queue.length, log });
       return sendResponse({ ok: false, error: 'Unknown action ' + msg.action });
