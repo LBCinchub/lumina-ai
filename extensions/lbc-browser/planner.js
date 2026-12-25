@@ -37,6 +37,7 @@ export function plannerError(kind, detail = '') {
   const map = {
     'signed-out': 'Smart planning needs you signed in at lbchub.site. Open lbchub.site, sign in, then retry — meanwhile I ran this with built-in browser control.',
     'no-site-tab': 'Smart AI could not reach lbchub.site (I tried opening it in the background). Tap “Open lbchub.site to sign in”, sign in there, then ask again — meanwhile I used built-in browser control, not AI.',
+    'bridge-unreachable': 'Smart AI bridge to your lbchub.site tab failed' + (detail ? ' (' + detail + ')' : '') + '. Open lbchub.site, make sure you are signed in, then ask again — meanwhile I used built-in browser control, not AI.',
     'session-expired': 'Your lbchub.site sign-in looks expired (the site tab has a session token but lbchub.site rejected it). Open lbchub.site, sign in again, then retry — meanwhile I answered with built-in browser control.',
     'not-deployed': 'Smart planner endpoint not found on lbchub.site (function may not be deployed yet). I ran this with built-in browser control instead.',
     server: `Smart planner unavailable on lbchub.site${detail ? ' (' + detail + ')' : ''}. I ran this with built-in browser control instead — retry in a bit for AI planning.`,
@@ -71,6 +72,14 @@ async function bridgePlan(text, page, opts = {}) {
     return r && typeof r.status === 'number' && r.status > 0 ? r : { status: 0, data: r?.data || { error: 'no_site_tab' } };
   } catch { return null; }
 }
+export function diagDetail(data = {}) {
+  const d = data.diag || {};
+  const bits = [data.error, d.finalHost && 'host ' + d.finalHost,
+    d.createdTab ? 'background tab opened' : '', d.tabsFound != null ? d.tabsFound + ' lbchub tab(s)' : '',
+    d.attempts ? d.attempts + ' attempt(s)' : '', d.hasToken ? 'sign-in token present' : 'no sign-in token',
+    d.redirectedOffSite ? 'redirected off lbchub.site (login?)' : ''].filter(Boolean);
+  return bits.join(', ').slice(0, 300);
+}
 export async function plannerStatus(fetchFn = fetch) {
   // Empty body: auth is checked before body validation, so 401 = signed out,
   // 400 = signed in. No AI call is made either way.
@@ -95,12 +104,13 @@ export async function planTask(text, page, opts = {}) {
     if (bridged.status >= 200 && bridged.status < 300 && (d.reply || d.steps))
       return { reply: d.reply || '', question: d.question || '', done: !!d.done, caption: d.caption || '', mediaPrompt: d.mediaPrompt || '', steps: sanitizeSteps(d.steps), source: 'lbc-ai', local: local0 };
     if (bridged.status === 0)
-      return { reply: '', steps: local0.steps, source: 'local', local: local0, error: plannerError('no-site-tab') };
+      return { reply: '', steps: local0.steps, source: 'local', local: local0,
+        error: plannerError(d.error === 'no_site_tab' ? 'no-site-tab' : 'bridge-unreachable', diagDetail(d)) };
     if (bridged.status === 401 || bridged.status === 403)
       return { reply: '', steps: local0.steps, source: 'local', local: local0,
         error: plannerError(d.hasToken ? 'session-expired' : 'signed-out') };
     return { reply: '', steps: local0.steps, source: 'local', local: local0,
-      error: plannerError(bridged.status === 404 ? 'not-deployed' : 'server', d.error || ('HTTP ' + bridged.status)) };
+      error: plannerError(bridged.status === 404 ? 'not-deployed' : 'server', diagDetail(d) || ('HTTP ' + bridged.status)) };
   }
   const local = parseIntent(text);
   const fallback = error => ({ reply: '', steps: local.steps, source: 'local', local, error });

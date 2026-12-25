@@ -41,3 +41,67 @@ export function detectMediaPost(text = '') {
   if (media && /\b(make|generate|create)\b/i.test(t)) return { media, businessUpdate: false };
   return null;
 }
+
+// ---- Fallback caption generation (planner unavailable) -------------------
+// v2.5.0 failure: fallback asked "What should the post say?", user answered
+// "tell me the new update we did today" (an INSTRUCTION), and that exact
+// sentence was typed into Facebook 5x. An instruction/question is NEVER
+// draft text: generate a real caption from the saved business profile +
+// recent LBC Ultra release context instead.
+export const LBC_ULTRA_UPDATE = {
+  version: '2.6.0',
+  points: [
+    'plain-chat side panel that stays with you on any tab',
+    'AI-first planning that understands vague requests exactly',
+    'opt-in tab vision so it can see the page it is working on',
+    'it prepares everything to a ready preview and asks approval only before the final post',
+    'human-paced browsing in your real Chrome',
+    'business memory + picture/video post drafting',
+    'Facebook composer drafting with verified text, typed once',
+  ],
+};
+const INSTRUCTION_RE = /^(please\s+)?(tell me|show me|write|draft|compose|create|make|generate|post|publish|share|give me|say|announce|describe|explain|what|how|why|when|who|can you|could you|do it|go ahead)\b/i;
+export function isInstructionOrQuestion(text = '') {
+  const t = String(text).trim();
+  if (!t) return true;
+  if (/^(exactly|say exactly|post exactly|use exactly)[:\s]/i.test(t)) return false; // explicit verbatim
+  if (INSTRUCTION_RE.test(t)) return true;
+  if (/\?\s*$/.test(t)) return true;
+  if (/\b(new update|update we did|what('s| is) new|about (the|our|my)? ?(new )?update|about lbc ultra)\b/i.test(t)) return true;
+  return false;
+}
+export function verbatimContent(text = '') {
+  const t = String(text).trim();
+  const m = t.match(/^(?:exactly|say exactly|post exactly|use exactly)[:\s]+["“]?(.+?)["”]?$/i)
+    || t.match(/^["“](.+)["”]$/);
+  return m ? m[1].trim() : null;
+}
+export function fallbackCaption({ profile = null, topic = '', history = [], page = null } = {}) {
+  const topicText = [topic, ...(history || []).map(h => h?.text || ''), page?.title || ''].join(' ');
+  const name = profile?.name || 'LBC Network';
+  const offer = [profile?.products && `Products: ${profile.products}`,
+    profile?.services && `Services: ${profile.services}`].filter(Boolean).join(' · ');
+  if (/lbc\s*ultra|browser agent|side ?panel|chrome extension/i.test(topicText)) {
+    const pts = LBC_ULTRA_UPDATE.points.slice(0, 4).map(p => '• ' + p[0].toUpperCase() + p.slice(1)).join('\n');
+    return `LBC Ultra v${LBC_ULTRA_UPDATE.version} is here! 🚀\n\n` +
+      `Your AI browser agent, right inside Chrome:\n${pts}\n\n` +
+      `Tell LBC Ultra what to do — open, check, read, click, type, or post — and you keep the final say before anything is published.\n\n` +
+      `Try it at https://lbchub.site/browser — what's the first thing you'd ask LBC Ultra to handle?`;
+  }
+  if (offer || profile?.notes) {
+    return `New update from ${name}! 🚀\n\n${offer || profile.notes}\n\n` +
+      `Message us to learn more — we'd love to help.`;
+  }
+  return `New update from ${name}! 🚀\n\nWe're building and improving every day for our community. ` +
+    `Stay tuned — more is coming. Visit https://lbchub.site to see what's new.`;
+}
+// Resolve what actually gets typed: explicit verbatim only when the user
+// clearly dictated exact text; instructions/questions become a generated
+// caption, never the instruction itself.
+export function resolveDraftContent(text, ctx = {}) {
+  const verbatim = verbatimContent(text);
+  if (verbatim) return { content: verbatim, generated: false };
+  if (isInstructionOrQuestion(text))
+    return { content: fallbackCaption({ ...ctx, topic: [ctx.topic, text].filter(Boolean).join(' ') }), generated: true };
+  return { content: String(text).trim(), generated: false };
+}

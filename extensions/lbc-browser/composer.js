@@ -81,12 +81,22 @@ export function pickCandidate(elements = [], kind = 'opener') {
 }
 // Draft is verified only if a meaningful chunk of it is in the composer.
 // Facebook may normalize whitespace / smart quotes, so compare normalized.
+export function countOccurrences(haystack, needle) {
+  if (!needle) return 0;
+  let n = 0, i = 0;
+  while ((i = haystack.indexOf(needle, i)) >= 0) { n++; i += needle.length; }
+  return n;
+}
 export function verifyDraft(actual, expected) {
   const a = normText(actual), e = normText(expected);
   if (!a || !e) return false;
-  if (a.includes(e)) return true;
+  // Exact-once: v2.5.0 typed the draft 5x and "includes" still verified.
+  // A duplicated full draft is a failure, not a ready preview.
+  if (countOccurrences(a, e) > 1) return false;
+  if (a === e) return true;
+  if (a.includes(e) && a.length <= e.length * 1.25 + 20) return true;
   const chunk = e.slice(0, Math.min(40, e.length));
-  if (chunk.length >= 12 && a.includes(chunk)) return true;
+  if (chunk.length >= 12 && a.includes(chunk) && countOccurrences(a, chunk) === 1 && a.length <= e.length * 1.25 + 20) return true;
   // Long captions: first + last meaningful words present is enough.
   const words = e.split(' ').filter(w => w.length > 2);
   if (words.length >= 6) {

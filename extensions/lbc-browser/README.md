@@ -39,6 +39,17 @@ justifications, privacy policy draft, checklist) live in `store/`.
 `activeTab, tabs, scripting, storage, sidePanel` + host access only to lbchub.site.
 Page access on other sites is optional and granted by you in the side panel.
 
+## What's new in 2.6.0 — planner bridge + caption fallback + type-once
+
+- Planner bridge: background lbchub.site tab is polled, pinged, and the
+  bridge content script is injected if missing; token wait for fresh tabs;
+  diagnostics (host/attempts/token present) instead of a vague failure.
+- Fallback captions are generated from the business profile + LBC Ultra
+  update context — an instruction like "tell me the new update we did
+  today" is never typed as the post.
+- Composer typing: clear first, ONE insertion method, exact-once verify
+  (no more draft repeated 5x).
+
 ## What's new in 2.5.0 — Facebook composer + screenshot permission
 
 - Screenshot (👁) requests `<all_urls>` on the eye tap: `captureVisibleTab`

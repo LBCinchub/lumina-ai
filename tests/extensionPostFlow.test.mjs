@@ -26,7 +26,7 @@ test('access grant phrases are acked, never post content / converse', () => {
 test('planner bridge: status 0 is no-site-tab, never ready', async () => {
   const src = read('extensions/lbc-browser/planner.js');
   assert.match(src, /status === 0\) return 'no-site-tab'/);
-  assert.match(src, /plannerError\('no-site-tab'\)/);
+  assert.match(src, /'no-site-tab'/); assert.match(src, /bridge-unreachable/);
   assert.match(src, /session-expired/); assert.match(src, /hasToken/);
   const bg = read('extensions/lbc-browser/background.js');
   assert.match(bg, /no_site_tab/); assert.match(bg, /for \(const t of tabs\)/);
@@ -48,5 +48,5 @@ test('panel: plain chat, inline approval/mic/sign-in, stop hidden', () => {
                    'Post it', 'Cancel', 'Allow microphone', 'getUserMedia',
                    'Open lbchub.site to sign in', 'ACCESS_GRANT'])
     assert.ok(sp.includes(k), k);
-  assert.equal(JSON.parse(read('extensions/lbc-browser/manifest.json')).version, '2.5.0');
+  assert.equal(JSON.parse(read('extensions/lbc-browser/manifest.json')).version, '2.6.0');
 });
