@@ -1,11 +1,12 @@
 import { parseTask, parseIntent, toUrl, RISKY, isFinalStep } from './taskParser.js';
 import { pickCandidate, verifyDraft, MAX_COMPOSE_ATTEMPTS } from './composer.js';
+import { runMouseInPage, isMouseStep } from './mouse.js';
 // LBC Browser background: open/navigate/search/read + task queue.
 // Approval (confirm dialog in the target tab) before submit/post/login/
 // purchase/send. No secrets stored, sent, or typed into password/payment
 // fields. Only lbchub.site pages or this extension's own side panel may
 // command it (allowlist checked on every message below).
-const VERSION = '2.7.0';
+const VERSION = '2.8.0';
 const ALLOWED = /^https:\/\/(www\.)?lbchub\.site\//;
 // One global side panel (no tabId): it stays open beside the user on any
 // tab, and clicking the toolbar icon opens it. No duplicate popup UI.
@@ -347,7 +348,9 @@ async function runTask(task, originTabId) {
           if (stopFlag) { note('stopped', 'Stopped by you.'); break; }
           approved = true;
         }
-        let r = step.type === 'composeDraft'
+        let r = isMouseStep(step)
+          ? await withTimeout(chrome.scripting.executeScript({ target: { tabId }, func: runMouseInPage, args: [{ ...step, approved }] }).then(x => x?.[0]?.result || { ok: false, detail: 'Mouse control: no result (grant page access, then retry)' }), 30000, step.label || 'Mouse control')
+          : step.type === 'composeDraft'
           ? await withTimeout(composeDraft(tabId, step), 60000, step.label || 'Drafting the post')
           : await withTimeout(domStep(tabId, { ...step, approved }), 15000, step.label || 'That step');
         if (r.needsApproval) { // e.g. the real button is type=submit / says Post
@@ -452,7 +455,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           return sendResponse({ status: 0, data: { error: diag.redirectedOffSite ? 'redirected_off_site' : 'no_site_tab', hasToken: false, diag } });
         const planMsg = { type: 'LBC_PLAN', text: p.text, page: p.page,
           history: p.history || [], localHint: p.localHint || null,
-          observation: p.observation || null, mode: p.mode || 'plan', screenshot: p.screenshot || null, profile: p.profile || null, action: p.action || null, mediaType: p.mediaType || null, mediaPrompt: p.mediaPrompt || null, requestId: p.requestId || null };
+          observation: p.observation || null, mode: p.mode || 'plan', screenshot: p.screenshot || null, profile: p.profile || null, action: p.action || null, mediaType: p.mediaType || null, mediaPrompt: p.mediaPrompt || null, requestId: p.requestId || null, taskBrain: p.taskBrain || null };
         let best = null;
         const rank = r => !r ? -1 : (r.status >= 200 && r.status < 300) ? 4
           : (r.data?.hasToken ? 3 : r.status === 401 || r.status === 403 ? 2 : r.status > 0 ? 1 : 0);

@@ -39,6 +39,26 @@ justifications, privacy policy draft, checklist) live in `store/`.
 `activeTab, tabs, scripting, storage, sidePanel` + host access only to lbchub.site.
 Page access on other sites is optional and granted by you in the side panel.
 
+## What's new in 2.8.0 — organized task brain + mouse control
+
+- Organized automation: every goal is understood first — intent, goal,
+  entities, constraints, a plan checklist, success criteria and unknowns.
+  The checklist is shown in chat, updated honestly each round (done only
+  with page evidence), sent to the AI planner, and saved with the goal
+  for resume. The planner replans around blocked steps instead of
+  repeating done items.
+- Mouse control: a visible **LBC cursor** moves inside the Chrome page
+  along a human eased path — move, hover (menus/tooltips), click,
+  double-click, right-click, drag & drop, and scroll wheel, at named
+  elements or 0-1000 coordinates, with pointer/mouse events and
+  verification of what is under the cursor. Final post/submit clicks
+  still need the single end approval; password/payment fields are refused.
+- Honest limit: the extension mouse works **inside Chrome pages only** —
+  it cannot move the Windows/macOS system mouse or control other apps.
+  No `debugger` permission is used (it would show a scary debugging bar
+  and hurt store review); sites that only accept trusted input may still
+  need your own click, and LBC Ultra says so.
+
 ## What's new in 2.7.0 — autonomous goal loop
 
 - One goal, no step-by-step: plan → execute → observe (DOM + screenshot

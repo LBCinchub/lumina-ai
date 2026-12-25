@@ -94,14 +94,14 @@ test('identical repeated plan stops instead of looping forever', async () => {
   assert.ok(r.state.round <= GOAL_LIMITS.maxRounds);
 });
 
-test('panel + server wiring, version 2.7.0 everywhere', () => {
+test('panel + server wiring, version 2.8.0 everywhere', () => {
   const panel = read('extensions/lbc-browser/sidepanel.js');
   for (const needle of ['runGoalLoop', 'resumeGoal', 'Continue goal', 'stopRequested',
     'keep going until it’s done', 'GOAL_KEY', "mode: mode || (round > 1 ? 'continue' : 'plan')"])
     assert.ok(panel.includes(needle), needle);
   const server = read('base44/functions/lbcExtensionPlan/entry.ts');
   assert.ok(server.includes('CONTINUE MODE (autonomous goal loop)'));
-  assert.equal(JSON.parse(read('extensions/lbc-browser/manifest.json')).version, '2.7.0');
-  assert.ok(read('extensions/lbc-browser/background.js').includes("VERSION = '2.7.0'"));
+  assert.equal(JSON.parse(read('extensions/lbc-browser/manifest.json')).version, '2.8.0');
+  assert.ok(read('extensions/lbc-browser/background.js').includes("VERSION = '2.8.0'"));
   assert.ok(read('extensions/lbc-browser/README.md').includes('autonomous goal loop'));
 });

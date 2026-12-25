@@ -12,9 +12,11 @@
 // (cookie session or page-bridge planner call) — do NOT copy the page token
 // into extension storage.
 import { parseIntent, routeRequest, RISKY, isFinalStep } from './taskParser.js';
+import { sanitizeUnderstanding } from './taskBrain.js';
+import { MOUSE_TYPES, clamp1000 } from './mouse.js';
 export { routeRequest };
 export const PLAN_URL = 'https://lbchub.site/functions/lbcExtensionPlan';
-const TYPES = ['open', 'search', 'click', 'type', 'fill', 'scroll', 'read', 'wait', 'note', 'attach'];
+const TYPES = ['open', 'search', 'click', 'type', 'fill', 'scroll', 'read', 'wait', 'note', 'attach', ...MOUSE_TYPES];
 export function sanitizeSteps(raw) {
   if (!Array.isArray(raw)) return [];
   return raw.slice(0, 20).filter(s => s && TYPES.includes(s.type)).map(s => ({
@@ -23,8 +25,13 @@ export function sanitizeSteps(raw) {
     query: typeof s.query === 'string' ? s.query.slice(0, 500) : undefined,
     target: typeof s.target === 'string' ? s.target.slice(0, 300) : undefined,
     selector: typeof s.selector === 'string' ? s.selector.slice(0, 300) : undefined,
-    x: Number.isFinite(s.x) ? Math.min(1000, Math.max(0, s.x)) : undefined,
-    y: Number.isFinite(s.y) ? Math.min(1000, Math.max(0, s.y)) : undefined,
+    x: clamp1000(s.x), y: clamp1000(s.y),
+    toX: clamp1000(s.toX), toY: clamp1000(s.toY),
+    toTarget: typeof s.toTarget === 'string' ? s.toTarget.slice(0, 300) : undefined,
+    toSelector: typeof s.toSelector === 'string' ? s.toSelector.slice(0, 300) : undefined,
+    button: ['left','right','middle'].includes(s.button) ? s.button : undefined,
+    clickCount: Number.isFinite(s.clickCount) ? Math.min(3, Math.max(1, Math.round(s.clickCount))) : undefined,
+    deltaY: Number.isFinite(s.deltaY) ? Math.min(4000, Math.max(-4000, s.deltaY)) : undefined,
     value: typeof s.value === 'string' ? s.value.slice(s.type === 'attach' ? 2000000 : 2000) : undefined,
     direction: s.direction === 'up' ? 'up' : 'down',
     label: String(s.label || s.type).slice(0, 300),
@@ -67,7 +74,7 @@ async function bridgePlan(text, page, opts = {}) {
     const r = await rt.sendMessage({ action: 'planViaSite', payload: {
       text: String(text).slice(0, 4000), page: page || null,
       history: sanitizeHistory(opts.history), localHint: opts.localHint || null,
-      observation: opts.observation || null, mode: opts.mode || 'plan', screenshot: sanitizeScreenshot(opts.screenshot), profile: opts.profile || null, action: opts.action || null, mediaType: opts.mediaType || null, mediaPrompt: opts.mediaPrompt || null, requestId: opts.requestId || null,
+      observation: opts.observation || null, mode: opts.mode || 'plan', screenshot: sanitizeScreenshot(opts.screenshot), profile: opts.profile || null, action: opts.action || null, mediaType: opts.mediaType || null, mediaPrompt: opts.mediaPrompt || null, requestId: opts.requestId || null, taskBrain: opts.taskBrain || null,
       ensureSiteTab: !!opts.ensureSiteTab } });
     return r && typeof r.status === 'number' && r.status > 0 ? r : { status: 0, data: r?.data || { error: 'no_site_tab' } };
   } catch { return null; }
@@ -102,7 +109,7 @@ export async function planTask(text, page, opts = {}) {
   if (bridged) {
     const d = bridged.data || {};
     if (bridged.status >= 200 && bridged.status < 300 && (d.reply || d.steps))
-      return { reply: d.reply || '', question: d.question || '', done: !!d.done, caption: d.caption || '', mediaPrompt: d.mediaPrompt || '', steps: sanitizeSteps(d.steps), source: 'lbc-ai', local: local0 };
+      return { reply: d.reply || '', question: d.question || '', done: !!d.done, caption: d.caption || '', mediaPrompt: d.mediaPrompt || '', understanding: sanitizeUnderstanding(d.understanding, opts.taskBrain), steps: sanitizeSteps(d.steps), source: 'lbc-ai', local: local0 };
     if (bridged.status === 0)
       return { reply: '', steps: local0.steps, source: 'local', local: local0,
         error: plannerError(d.error === 'no_site_tab' ? 'no-site-tab' : 'bridge-unreachable', diagDetail(d)) };
@@ -119,14 +126,14 @@ export async function planTask(text, page, opts = {}) {
     r = await fetchFn(PLAN_URL, {
       method: 'POST', credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: String(text).slice(0, 4000), page: page ? { title: page.title, url: page.url, text: String(page.text || '').slice(0, 6000), elements: (page.elements || []).slice(0, 120) } : null, history: sanitizeHistory(opts.history), localHint: opts.localHint || null, observation: opts.observation || null, mode: opts.mode || 'plan', screenshot: sanitizeScreenshot(opts.screenshot), profile: opts.profile || null, action: opts.action || null, mediaType: opts.mediaType || null, mediaPrompt: opts.mediaPrompt || null, requestId: opts.requestId || null }),
+      body: JSON.stringify({ text: String(text).slice(0, 4000), page: page ? { title: page.title, url: page.url, text: String(page.text || '').slice(0, 6000), elements: (page.elements || []).slice(0, 120) } : null, history: sanitizeHistory(opts.history), localHint: opts.localHint || null, observation: opts.observation || null, mode: opts.mode || 'plan', screenshot: sanitizeScreenshot(opts.screenshot), profile: opts.profile || null, action: opts.action || null, mediaType: opts.mediaType || null, mediaPrompt: opts.mediaPrompt || null, requestId: opts.requestId || null, taskBrain: opts.taskBrain || null }),
       signal: AbortSignal.timeout(65000),
     });
   } catch (e) {
     return fallback(plannerError(e?.name === 'TimeoutError' || e?.name === 'AbortError' ? 'timeout' : 'network'));
   }
   const d = await r.json().catch(() => null);
-  if (r.ok && d && (d.reply || d.steps || d.question)) return { reply: d.reply || '', question: d.question || '', done: !!d.done, caption: d.caption || '', mediaPrompt: d.mediaPrompt || '', steps: sanitizeSteps(d.steps), source: 'lbc-ai', local };
+  if (r.ok && d && (d.reply || d.steps || d.question)) return { reply: d.reply || '', question: d.question || '', done: !!d.done, caption: d.caption || '', mediaPrompt: d.mediaPrompt || '', understanding: sanitizeUnderstanding(d.understanding, opts.taskBrain), steps: sanitizeSteps(d.steps), source: 'lbc-ai', local };
   if (r.status === 401 || r.status === 403) return fallback(plannerError('signed-out'));
   if (r.status === 404) return fallback(plannerError('not-deployed'));
   if (!r.ok) return fallback(plannerError('server', d?.error || ('HTTP ' + r.status)));

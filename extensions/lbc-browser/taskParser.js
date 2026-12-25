@@ -7,7 +7,7 @@
 // draft/select); ONE approval only before the final irreversible action.
 export const FINAL_TARGET = /^(post|publish|share now|submit|send|pay|pay now|buy|buy now|purchase|checkout|place order|confirm order|confirm|book|book now|delete|remove)$/i;
 export function isFinalStep(step) {
-  if (!step || step.type !== 'click') return false;
+  if (!step || (step.type !== 'click' && step.type !== 'mouseClick')) return false;
   if (step.finalSubmit) return true;
   if (step.composeOpen) return false;
   return FINAL_TARGET.test(String(step.target || '').trim());

@@ -168,7 +168,7 @@ async function runGoal(goalText, priorHistory, opts = {}) {
     observe: async () => { const page = await currentPage(); noteVisionFailure(page); return page; },
     plan: (goal, page, observation, round, mode) => planTask(goal, page, {
       history: priorHistory, mode: mode || (round > 1 ? 'continue' : 'plan'),
-      observation, screenshot: page?.screenshot || null, profile: businessProfile }),
+      observation, screenshot: page?.screenshot || null, profile: businessProfile, taskBrain: state.understanding }),
     execute: async steps => {
       for (const st of steps) if (st.compose && st.value && isInstructionOrQuestion(st.value))
         st.value = fallbackCaption({ profile: businessProfile, topic: goalText, history: priorHistory, page: null });
@@ -441,7 +441,7 @@ $('voice').onclick = () => {
       addActions(m, [['Continue goal', () => resumeGoal('continue'), true],
         ['Cancel goal', () => { saveGoal(null); add('Goal cancelled.'); }]]);
     } } catch {}
-  add('Hi, I’m LBC Ultra. Give me one goal and I’ll keep working until it’s done or ready for your final approval — no step-by-step needed. I stay with you on any tab — ask me to open, check, read, click, type, or post. I ask your approval only before the final post/submit/login/purchase.');
+  add('Hi, I’m LBC Ultra. Give me one goal — I’ll understand it, make a checklist, and keep working until it’s done or ready for your final approval. You’ll see my LBC mouse cursor move inside the page when I click, hover, drag or scroll. I ask approval only before the final post/submit/login/purchase.');
   try {
     const ok = await chrome.permissions.contains({ origins: ['https://*/*', 'http://*/*'] });
     if (!ok) {
