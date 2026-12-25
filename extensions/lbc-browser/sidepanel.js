@@ -1,5 +1,6 @@
 import { planTask, plannerStatus } from './planner.js';
 import { parseIntent } from './taskParser.js';
+import { formatSummary, localAnswer } from './summary.js';
 const $ = id => document.getElementById(id);
 const chat = $('chat'), taskEl = $('task'), runBtn = $('run'), stopBtn = $('stop');
 let busy = false, poll = null, currentTabId = null;
@@ -64,30 +65,34 @@ async function run(text) {
   add(text, 'me', 'You');
   const intent = parseIntent(text);
   if (intent.kind === 'chat' || intent.kind === 'clarify') { add(intent.reply); return; }
-  setBusy(true, 'Starting…'); startPolling();
-  const status = add('Starting…', '', 'LBC Ultra');
+  setBusy(true, intent.kind === 'converse' ? 'Thinking…' : 'Starting…'); startPolling();
+  const status = add(intent.kind === 'converse' ? 'Thinking with your current page…' : 'Starting…', '', 'LBC Ultra');
   try {
     let steps = intent.steps, reply = '';
-    // Deterministic control (known site open/sign-in/connect/check, explicit
-    // search, click/type/read) runs locally and immediately. Only tasks the
-    // local parser can't fully resolve go to the AI planner — and planner
-    // failure is shown, never silently turned into a search.
-    const needsPlanner = /summari|this page|here/i.test(text) && !/^(read|summari)/i.test(text);
-    if (needsPlanner) {
-      status.textContent = 'Planning with LBC AI…';
+    // Conversational questions ("how can we improve…", "what can we improve
+    // here") are ANSWERED by the AI planner with current-page context —
+    // never refused, never turned into a Google search. Signed out/offline,
+    // a local answer from the visible page is shown instead.
+    if (intent.kind === 'converse') {
       const page = await currentPage();
       const plan = await planTask(text, page);
-      if (plan.error) add('⚠ ' + plan.error.message + ' Next: sign in at lbchub.site or press Run again to retry.', 'warn');
+      if (plan.reply) reply = plan.reply;
       if (plan.steps?.length) steps = plan.steps;
-      reply = plan.reply || '';
+      if (!reply && !steps.length) {
+        reply = localAnswer(text, page);
+        if (plan.error) reply += '\n\n(Smart AI planning is unavailable right now — that answer is from the page I can see. Sign in at lbchub.site for full AI answers.)';
+      }
+      status.textContent = steps.length ? 'Doing it in your Chrome: ' + steps.map(x => x.label).join(' → ') : 'Answering…';
+      if (!steps.length) { add(reply); return; }
     }
-    status.textContent = 'Doing it in your Chrome: ' + steps.map(s => s.label).join(' → ');
+    status.textContent = 'Doing it in your Chrome: ' + steps.map(x => x.label).join(' → ');
     const tab = await refreshCurrentTab();
     const r = await Promise.race([send('runTask', { text, steps, tabId: tab?.id }),
       new Promise((_, rej) => setTimeout(() => rej(new Error('Task timed out after 2 minutes. Press Stop, check the tab, then retry.')), 120000))]);
     renderLog(r?.log);
     if (reply) add(reply);
-    if (r?.result?.text && r.result.title !== 'Note') add('📄 ' + (r.result.title || 'Page') + '\n' + r.result.text.slice(0, 2000));
+    // Summarize what was read — never dump raw page text.
+    if (r?.result?.text && r.result.title !== 'Note') add(formatSummary(r.result));
     add(r?.summary ? '✓ ' + r.summary : '✓ Done.');
   } catch (e) {
     add('✕ ' + String(e?.message || e) + ' Next step: grant page access below, or retry.', 'warn');
@@ -103,7 +108,7 @@ stopBtn.onclick = async () => { const r = await send('stopTask'); renderLog(r?.l
 $('read').onclick = async () => {
   setBusy(true, 'Reading page…');
   const p = await currentPage(); setBusy(false);
-  add(p ? '📄 ' + p.title + '\n' + p.url + '\n\n' + p.text.slice(0, 2000)
+  add(p ? formatSummary(p)
         : '✕ I could not read this page. Next step: click “Grant page access” below, then try again.', p ? '' : 'warn');
 };
 $('open').onclick = () => send('openTab', { url: 'https://lbchub.site' });
@@ -113,13 +118,26 @@ $('grant').onclick = async () => {
          : 'Page access not granted — I can still open sites and search, but not click/type/read inside pages. Tap “Grant page access” whenever you are ready.', ok ? '' : 'warn');
   refreshAccess();
 };
+// Voice: one recognizer, clear states. If the mic is blocked we say exactly
+// how to allow it ONCE and stop retrying (no Listening/blocked loop); typing
+// always works. Transient errors (no speech) are not "blocked".
+let rec = null, listening = false, micBlocked = false;
+const MIC_HELP = '🎤 Microphone is blocked for LBC Ultra. To allow it: open chrome://settings/content/microphone, make sure “Sites can ask to use your microphone” is on and LBC Ultra / lbchub.site is not in the blocked list, then tap Voice again. Or just type below — typing always works.';
 $('voice').onclick = () => {
+  if (micBlocked) { add(MIC_HELP, 'warn'); taskEl.focus(); return; }
+  if (listening) { try { rec?.stop(); } catch {} return; }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return add('Voice is not supported in this Chrome — type the task instead.', 'warn');
-  const rec = new SR(); rec.lang = 'en-CA'; rec.interimResults = false;
+  rec = new SR(); rec.lang = 'en-CA'; rec.interimResults = false;
+  rec.onstart = () => { listening = true; $('voice').textContent = '🎤 Listening… tap to stop'; add('🎤 Listening… speak now.'); };
   rec.onresult = e => run(e.results[0][0].transcript);
-  rec.onerror = () => add('🎤 Mic blocked — allow microphone access for LBC Ultra, or type instead.', 'warn');
-  rec.start(); add('🎤 Listening… speak now.');
+  rec.onerror = e => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { micBlocked = true; add(MIC_HELP, 'warn'); }
+    else if (e.error === 'no-speech') add('🎤 I did not hear anything — tap Voice and speak, or type below.', 'warn');
+    else if (e.error !== 'aborted') add('🎤 Voice hit a problem (' + e.error + ') — type the task instead.', 'warn');
+  };
+  rec.onend = () => { listening = false; $('voice').textContent = micBlocked ? '🎤 Voice (mic blocked)' : '🎤 Voice'; };
+  try { rec.start(); } catch { add('🎤 Voice could not start — type the task instead.', 'warn'); }
 };
 refreshCurrentTab();
 add('Hi — I stay with you on any tab and control this Chrome for you. Try “open GitHub”, “sign in to Gmail”, “check my YouTube”, or tap a quick action below. I ask before anything risky, and I never need your password.');

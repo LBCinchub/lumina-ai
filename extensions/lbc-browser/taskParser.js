@@ -1,7 +1,8 @@
 // Natural language -> Chrome task steps. Local, deterministic control:
 // known sites open directly, sign-in/connect/check are real browser steps,
-// greetings are chat, and ONLY an explicit search/find/google searches.
-// Unknown requests clarify instead of silently becoming a Google search.
+// greetings are chat, conversational questions go to the AI planner with
+// page context (kind:'converse'), and ONLY an explicit search/find/google
+// searches. Nothing unknown silently becomes a Google search or a refusal.
 export const RISKY = /\b(submit|post|publish|log ?in|sign ?in|purchase|buy|pay|checkout|send|delete|book|order|confirm)\b/i;
 
 export const SITES = {
@@ -10,6 +11,9 @@ export const SITES = {
   emails: ['Gmail', 'https://mail.google.com'], inbox: ['Gmail', 'https://mail.google.com'],
   youtube: ['YouTube', 'https://www.youtube.com'], google: ['Google', 'https://www.google.com'],
   lbchub: ['LBC Hub', 'https://lbchub.site'], lbc: ['LBC Hub', 'https://lbchub.site'],
+  lbcultra: ['LBC Ultra', 'https://lbchub.site'], lbcai: ['LBC AI', 'https://lbchub.site'],
+  lbcnetwork: ['LBC Network', 'https://lbchub.site'], lbchubsite: ['LBC Hub', 'https://lbchub.site'],
+  ultra: ['LBC Ultra', 'https://lbchub.site'],
   x: ['X', 'https://x.com'], twitter: ['X (Twitter)', 'https://x.com'],
   facebook: ['Facebook', 'https://www.facebook.com'], instagram: ['Instagram', 'https://www.instagram.com'],
   amazon: ['Amazon', 'https://www.amazon.com'], linkedin: ['LinkedIn', 'https://www.linkedin.com'],
@@ -26,10 +30,29 @@ export const SITES = {
   paypal: ['PayPal', 'https://www.paypal.com'], bank: null,
 };
 const squash = s => String(s || '').toLowerCase().replace(/[^a-z0-9.]/g, '');
+// Common typos / speech-to-text slips, fixed before parsing ("cab" -> "can").
+const TYPOS = { cab:'can', chek:'check', checkk:'check', opem:'open', opn:'open', githb:'github',
+  gitub:'github', gmal:'gmail', youtub:'youtube', facebok:'facebook', sumarize:'summarize',
+  summrise:'summarize', improove:'improve', browsr:'browser', sing:'sign' };
+export function fixTypos(text = '') {
+  return String(text).replace(/[A-Za-z]+/g, w => TYPOS[w.toLowerCase()] || w);
+}
+function editDist(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+  return d[a.length][b.length];
+}
 export function resolveSite(raw = '') {
   const q = String(raw).trim().replace(/^(the|my|to|on|in)\s+/i, '').replace(/[.!?]+$/, '').trim();
   const key = squash(q).replace(/\.(com|ca|net|org|site|io|co)$/, '');
   if (SITES[key]) return { name: SITES[key][0], url: SITES[key][1] };
+  // Typo-tolerant site match: unique near-miss only ("githb", "facebok").
+  if (key.length >= 5) {
+    const near = Object.keys(SITES).filter(k => SITES[k] && editDist(key, k) <= 1);
+    if (near.length === 1) return { name: SITES[near[0]][0], url: SITES[near[0]][1] };
+  }
   if (/^https?:\/\//i.test(q)) return { name: q.replace(/^https?:\/\/(www\.)?/, '').split('/')[0], url: q };
   if (/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(q)) return { name: q.split('/')[0], url: 'https://' + q };
   return null;
@@ -63,9 +86,12 @@ function clauseSteps(p) {
   if ((m = p.match(/^(?:please\s+)?connect(?:\s+to)?\s+(?:my\s+)?(.+)$/i)) || (m = p.match(/^connected?$/i))) {
     const s = m[1] ? resolveSite(m[1]) : null; return s ? siteSteps('connect', s) : (m[1] ? null : [note('Connecting an account is yours to finish in the tab — I opened the site; sign in/connect there, then tell me to check it.')]);
   }
+  if (/\bcheck\s+(?:my\s+)?(?:browser|this page|the page|this tab)\b/i.test(p))
+    return [{ type: 'read', summarize: true, label: 'Read and summarize the current tab' }];
   if ((m = p.match(/^(?:please\s+)?(?:check|look at|show me|see)\s+(?:my\s+)?(.+)$/i))) {
+    if (/^(this page|the page|here|my browser|the browser|browser|this tab|my tab)$/i.test(m[1].trim()))
+      return [{ type: 'read', summarize: true, label: 'Read and summarize the current tab' }];
     const s = resolveSite(m[1]); if (s) return siteSteps('check', s);
-    if (/^(this page|the page|here)$/i.test(m[1].trim())) return [{ type: 'read', label: 'Read this page' }];
     return null;
   }
   if ((m = p.match(/^(?:please\s+)?(?:open|go to|visit|browse(?: to)?|take me to)\s+(.+)$/i))) {
@@ -82,7 +108,7 @@ function clauseSteps(p) {
   if (/^scroll\s+up/i.test(p)) return [{ type: 'scroll', direction: 'up', label: 'Scroll up' }];
   if (/^scroll/i.test(p)) return [{ type: 'scroll', direction: 'down', label: 'Scroll down' }];
   if (/^(read|summari[sz]e|tell me what)/i.test(p))
-    return [{ type: 'read', summarize: /summari/i.test(p), label: /summari/i.test(p) ? 'Read and summarize this page' : 'Read this page' }];
+    return [{ type: 'read', summarize: true, label: 'Read and summarize this page' }];
   if (/^(submit|send|post|publish|buy|pay|checkout|book|order|confirm)\b/i.test(p))
     return [{ type: 'click', target: p, label: p, risky: true }];
   // Bare known site name: "github", "GIT HUB", "my gmail"
@@ -91,7 +117,7 @@ function clauseSteps(p) {
   return null;
 }
 export function parseIntent(text = '') {
-  const raw = String(text).trim();
+  const raw = fixTypos(String(text).trim());
   if (!raw) return { kind: 'clarify', reply: 'Tell me what to do in your Chrome — e.g. “open GitHub” or “check my Gmail”.', steps: [] };
   for (const [re, reply] of CHAT) if (re.test(raw)) return { kind: 'chat', reply, steps: [] };
   const parts = raw.split(/\s*(?:,?\s+then\s+|;\s*|,\s+(?=(?:open|click|read|search|sign|log|connect|check|scroll|type|fill)\b)|\s+and\s+(?=(?:open|click|read|search|sign|log|connect|connected|check|scroll|type|fill|summari))|\.\s+(?=[A-Z]))/i)
@@ -99,7 +125,14 @@ export function parseIntent(text = '') {
   const steps = [];
   for (const p of parts.length ? parts : [raw]) {
     const s = clauseSteps(p);
-    if (!s) return { kind: 'clarify', steps: [], reply: `I don't want to guess and just Google that. I can control your Chrome directly — try “open <site>”, “sign in to <site>”, “check my <site>”, “click <button>”, “read this page”, or say “search <words>” if you really want a web search. (You said: “${raw}”)` };
+    if (!s) {
+      // Safety: never guess a bank/financial site.
+      if (/\bbank\b/i.test(raw)) return { kind: 'clarify', steps: [], reply: 'I will not guess your bank site. Tell me its exact name or address (e.g. “open td.com”) and I will open it — you sign in yourself, I never see your password.' };
+      // Conversational question / improvement ask / anything else: answer it
+      // via the AI planner with current-page context (local summary fallback
+      // when signed out). Never a refusal, never a silent Google search.
+      return { kind: 'converse', steps: [], text: raw, needsPage: true };
+    }
     steps.push(...s);
   }
   // "open github and connected": connect-note after open is already a note; dedupe double opens.

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "LBC Ultra \u2014 Browser Agent",
   "short_name": "LBC Ultra",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "LBC Ultra side panel that stays with you on any tab: chat, read pages, approved tasks.",
   "homepage_url": "https://lbchub.site",
   "icons": {

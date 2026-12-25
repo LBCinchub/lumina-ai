@@ -30,22 +30,22 @@ test('background approval, stop, log; panel detects + install steps', () => {
   const panel = read('src/components/chat/BrowserPanel.jsx');
   for (const k of ['Open in Chrome', 'Read page', 'Stop task', 'Install LBC Browser', 'extension connected'.slice(0, 9)]) assert.ok(panel.includes(k), k);
   assert.ok(read('extensions/lbc-browser/README.md').includes('Load unpacked'));
-  // v2.1.0: one global side panel that stays on any tab, duplicate popup
+  // v2.2.0: one global side panel that stays on any tab, duplicate popup
   // removed, live current tab, always-visible Stop, approval before
   // submit/post/login/purchase/send, no typing into secret fields.
   const m2 = JSON.parse(read('extensions/lbc-browser/manifest.json'));
-  assert.equal(m2.version, '2.1.0');
+  assert.equal(m2.version, '2.2.0');
   assert.equal(m2.action.default_popup, undefined, 'no duplicate popup UI');
   assert.equal(m2.side_panel.default_path, 'sidepanel.html');
   for (const f of ['popup.html', 'popup.js'])
     assert.equal(fs.existsSync(new URL('../extensions/lbc-browser/' + f, import.meta.url)), false, f + ' removed');
-  assert.ok(read('extensions/lbc-browser/content.js').includes("VERSION = '2.1.0'"));
-  assert.ok(bg.includes("VERSION = '2.1.0'"));
+  assert.ok(read('extensions/lbc-browser/content.js').includes("VERSION = '2.2.0'"));
+  assert.ok(bg.includes("VERSION = '2.2.0'"));
   for (const k of ['setPanelBehavior', 'openPanelOnActionClick: true', "setOptions({ path: 'sidepanel.html', enabled: true })",
                    'fromPanel', 'ALLOWED', 'needsApproval', "el.type === 'password'", "el.type === 'submit'", 'currentTab'])
     assert.ok(bg.includes(k), 'bg ' + k);
   const h = read('extensions/lbc-browser/sidepanel.html');
-  for (const k of ['ui.css', 'aria-live', 'Your data:', 'data-task=', 'Grant page access', 'id="stop"', 'v2.1.0',
+  for (const k of ['ui.css', 'aria-live', 'Your data:', 'data-task=', 'Grant page access', 'id="stop"', 'v2.2.0',
                    'id="tabTitle"', 'id="tabUrl"', 'Current tab', 'stay with you on any tab'])
     assert.ok(h.includes(k), 'sidepanel.html ' + k);
   assert.ok(!h.includes('id="stop" class="stop" hidden'), 'Stop always visible');
