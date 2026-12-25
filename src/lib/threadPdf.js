@@ -20,7 +20,7 @@ export function buildThreadPdf(title, messages) {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
   doc.setTextColor(160, 150, 140);
-  doc.text('Lumina AI · LBC.Network', marginX, y);
+  doc.text('LBC Ultra · LBC.Network', marginX, y);
   doc.text(format(new Date(), 'MMMM d, yyyy'), pageW - marginX, y, { align: 'right' });
   y += 28;
   doc.setDrawColor(220, 215, 208);
@@ -41,7 +41,7 @@ export function buildThreadPdf(title, messages) {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8);
     doc.setTextColor(isUser ? 80 : 140, isUser ? 80 : 120, isUser ? 80 : 100);
-    doc.text(isUser ? 'YOU' : 'LUMINA', marginX, y);
+    doc.text(isUser ? 'YOU' : 'LBC ULTRA', marginX, y);
     y += 14;
 
     doc.setFont('helvetica', 'normal');
@@ -71,10 +71,10 @@ export function buildThreadPdf(title, messages) {
     doc.setFontSize(8);
     doc.setTextColor(180, 170, 160);
     doc.text(`Page ${p} of ${totalPages}`, pageW - marginX, pageH - 28, { align: 'right' });
-    doc.text('Exported from Lumina AI', marginX, pageH - 28);
+    doc.text('Exported from LBC Ultra', marginX, pageH - 28);
   }
   return doc;
 }
 
 export const pdfFileName = (title) =>
-  `lumina-${(title || 'conversation').replace(/[^a-z0-9]/gi, '-').toLowerCase()}.pdf`;
+  `lbc-ultra-${(title || 'conversation').replace(/[^a-z0-9]/gi, '-').toLowerCase()}.pdf`;

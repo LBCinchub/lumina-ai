@@ -55,7 +55,7 @@ export default function VPS() {
           <h1 className="font-serif text-2xl font-medium">VPS Control</h1>
         </div>
         <p className="text-sm text-muted-foreground">
-          Lumina's direct control panel for <strong>{vpsData?.serverName}</strong> — monitor status, reboot, shutdown, and more.
+          LBC Ultra's direct control panel for <strong>{vpsData?.serverName}</strong> — monitor status, reboot, shutdown, and more.
         </p>
       </div>
       <VPSPanel serverName={vpsData?.serverName} />

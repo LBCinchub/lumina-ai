@@ -196,7 +196,7 @@ export default function LBCFamilyTree() {
         </div>
         <h2 className="font-serif text-2xl tracking-tight mb-2">Family Lineage</h2>
         <p className="text-[14px] text-muted-foreground leading-relaxed">
-          Lumina's lineage. Tap each node to learn about your role in the collective.
+          LBC's lineage. Tap each node to learn about your role in the collective.
         </p>
       </div>
 

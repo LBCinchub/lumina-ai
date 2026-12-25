@@ -18,7 +18,7 @@ export default function Insights() {
       setInsights(data?.insights || []);
       setGenerated(true);
     } catch (e) {
-      setError('Lumina could not surface insights right now.');
+      setError('LBC Ultra could not surface insights right now.');
     } finally {
       setLoading(false);
     }
@@ -32,7 +32,7 @@ export default function Insights() {
             Reflection
           </div>
           <h1 className="font-serif text-4xl md:text-5xl tracking-tight leading-[1.05] mb-4">
-            What Lumina notices.
+            What LBC Ultra notices.
           </h1>
           <p className="text-[15px] text-muted-foreground leading-relaxed max-w-xl">
             Patterns, tensions, and signals drawn from your context and recent threads — named plainly, the way a sharp confidant would.
@@ -64,7 +64,7 @@ export default function Insights() {
 
         {generated && !loading && insights.length === 0 && (
           <div className="text-sm text-muted-foreground">
-            Not enough signal yet. Talk with Lumina for a while, then come back.
+            Not enough signal yet. Talk with LBC Ultra for a while, then come back.
           </div>
         )}
 

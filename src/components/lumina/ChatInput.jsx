@@ -47,7 +47,7 @@ export default function ChatInput({ onSend, disabled }) {
         value={value}
         onChange={handleInput}
         onKeyDown={handleKeyDown}
-        placeholder="Ask Lumina anything..."
+        placeholder="Ask LBC Ultra anything..."
         disabled={disabled}
         rows={1}
         className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground resize-none outline-none leading-relaxed min-h-[24px] max-h-[160px]"
