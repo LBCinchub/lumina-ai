@@ -9,8 +9,8 @@ approval, never auto-merge, base branch never written directly).
 - Base44 app-user GitHub connector `69e9a63841ece86c3a6ac789` (OAuth handled
   by Base44; token server-side only, never browser/extension).
 - `/github` page: connect / disconnect / status (`githubConnectionStatus`).
-- `githubGetFile`, `githubListPRs`, `githubPushCode`, `githubRelease`
-  (governed branch+PR) + `base44/shared/security.ts` allowlists.
+- `githubGetFile`, `githubRelease` (governed branch+PR) +
+  `base44/shared/security.ts` allowlists.
 
 ## Old code removed/replaced in this PR (don't mix old with new)
 - `src/components/github/GitHubPanel.jsx` — unused duplicate connect UI
@@ -109,3 +109,27 @@ Audit findings:
   scopes, rate_remaining, github_message — never the token). A 401
   there means Base44 still holds a stale/revoked token: disconnect in
   Base44 workspace connector settings, then Reconnect.
+
+
+## Chat code-push (fix X in <repo>)
+In the main chat (Converse): "fix <what> in LBCinchub/<repo>".
+- Server (`base44/shared/githubCodeFix.ts`, wired in `chatWithLumina`,
+  founder/admin only — same gate as `githubRelease`) reads the repo via
+  the ONE existing connector `69e9a63841ece86c3a6ac789` (no new
+  connection is ever created), AI picks files, reads them, generates the
+  change, and replies with plan + per-file diff summary (+/- lines).
+- Nothing is written at that point. The reply carries the exact payload
+  plus the same single-use, expiring, hash-bound confirmation token
+  `githubRelease` phase 1 issues. **Approve & open pull request** in
+  chat sends payload+token to the existing `githubRelease`, which opens
+  a fresh `lbc-release/*` branch + PR into the repo's default branch.
+  Base is never written; nothing auto-merges. Cancel discards locally.
+- Honest failures (no repo named, repo not allowlisted, GitHub not
+  connected, GitHub/AI error, no-op change) say so and issue no token.
+- Removed old duplicate first: `base44/functions/githubPushCode`
+  (direct commit, defaulted to `main`, zero callers) — deleted so the
+  governed branch+PR path is the only chat write path. `executeGitHubCommit`
+  stays in security.ts: `syncBuildProject`/`pushTemplatesBackup` still use it.
+- Limits: max 5 files, 200k chars/file generated, 60k chars/file read,
+  approval expires in 15 minutes. Live proof needs Base44 deploy of
+  `chatWithLumina` (shared modules bundle per function) + connected GitHub.
