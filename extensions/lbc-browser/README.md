@@ -39,6 +39,13 @@ justifications, privacy policy draft, checklist) live in `store/`.
 `activeTab, tabs, scripting, storage, sidePanel` + host access only to lbchub.site.
 Page access on other sites is optional and granted by you in the side panel.
 
+## What's new in 2.2.0 — it answers, summarizes, tolerates typos
+
+- Conversational questions (“how can we improve LBC Ultra?”, “what can we improve here?”) are answered by LBC AI with current-page context — never refused, never a Google search. Signed out, a local answer from the visible page is shown.
+- Read/check returns a short summary, not a raw text dump.
+- Known sites include LBC Ultra / LBC Hub / LBC AI (lbchub.site); typos tolerated (“cab”, “chek”, “githb”).
+- Mic blocked: one clear instruction (chrome://settings/content/microphone), no Listening/blocked loop.
+
 ## What's new in 2.1.0 — side panel stays with you
 One UI only (duplicate toolbar popup removed): clicking the LBC icon opens
 the global side panel, which stays open as you switch tabs and shows the

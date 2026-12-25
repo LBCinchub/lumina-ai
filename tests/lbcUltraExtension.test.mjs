@@ -19,13 +19,13 @@ test('parser intent table: real control, no silent search', () => {
     ['open hajwheels.com, then click Book Appointment, then read the page','task',['open','click','read']],
     ['read this page','task',['read']],['summarize this page','task',['read']],
     ['scroll down','task',['scroll']],['type "hello" into search','task',['type']],
-    ['what is the weather','clarify',[]],['do the thing please','clarify',[]],['open my bank','clarify',[]],
+    ['what is the weather','converse',[]],['do the thing please','converse',[]],['open my bank','clarify',[]],
   ];
   for (const [text, kind, types] of cases) {
     const i = parseIntent(text);
     assert.equal(i.kind, kind, text);
     assert.deepEqual(i.steps.map(s => s.type), types, text);
-    if (kind !== 'task') assert.ok(i.reply.length > 10, text + ' replies');
+    if (kind === 'chat' || kind === 'clarify') assert.ok(i.reply.length > 10, text + ' replies');
   }
   assert.equal(parseIntent('OPEN GIT HUB').steps[0].url, 'https://github.com');
   const signin = parseIntent('sign in to my github');

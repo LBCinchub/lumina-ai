@@ -4,7 +4,7 @@ import { parseTask, parseIntent, toUrl, RISKY } from './taskParser.js';
 // purchase/send. No secrets stored, sent, or typed into password/payment
 // fields. Only lbchub.site pages or this extension's own side panel may
 // command it (allowlist checked on every message below).
-const VERSION = '2.1.0';
+const VERSION = '2.2.0';
 const ALLOWED = /^https:\/\/(www\.)?lbchub\.site\//;
 // One global side panel (no tabId): it stays open beside the user on any
 // tab, and clicking the toolbar icon opens it. No duplicate popup UI.
