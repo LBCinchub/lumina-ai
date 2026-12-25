@@ -1,5 +1,6 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 import { GITHUB_CONNECTOR_ID as CONNECTOR_ID, isAllowedRepo, isSafePath, isSafeBranch } from '../../shared/security.ts';
+import { githubHeaders } from '../../shared/githubApi.ts';
 
 Deno.serve(async (req) => {
   try {
@@ -14,10 +15,7 @@ Deno.serve(async (req) => {
     const { accessToken } = await base44.asServiceRole.connectors.getCurrentAppUserConnection(CONNECTOR_ID);
 
     const res = await fetch(`https://api.github.com/repos/${repo}/contents/${String(path).split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(branch)}`, {
-      headers: {
-        'Authorization': `Bearer ${accessToken}`,
-        'Accept': 'application/vnd.github+json',
-      }
+      headers: githubHeaders(accessToken),
     });
 
     const data = await res.json();

@@ -11,6 +11,7 @@ import {
   TIKTOK_CONNECTOR_ID,
   DISCORD_CONNECTOR_ID,
 } from './socialConnectorIds.ts';
+import { githubHeaders, parseOAuthScopes, classifyGitHubUser, githubDiagnostics } from './githubApi.ts';
 
 const PROBES: any = {
   github: { id: () => GITHUB_CONNECTOR_ID, url: 'https://api.github.com/user', accept: 'application/vnd.github+json', identity: (j: any) => j?.login },
@@ -33,7 +34,32 @@ export async function probeConnection(base44: any, provider: 'github' | 'gmail' 
   }
   if (!token) return { state: 'missing' };
   try {
-    const res = await fetch(p.url, { headers: { Authorization: `Bearer ${token}`, Accept: p.accept }, signal: AbortSignal.timeout(timeoutMs) });
+    // GitHub requires a User-Agent (403 without one) and its 403s must be
+    // classified honestly (rate limit != needs reconnect != public-data).
+    const headers = provider === 'github'
+      ? githubHeaders(token)
+      : { Authorization: `Bearer ${token}`, Accept: p.accept };
+    const res = await fetch(p.url, { headers, signal: AbortSignal.timeout(timeoutMs) });
+    if (provider === 'github') {
+      const data: any = await res.json().catch(() => ({}));
+      const scopes = parseOAuthScopes(res.headers.get('x-oauth-scopes'));
+      const login = String(data?.login || '').slice(0, 100) || null;
+      const c = classifyGitHubUser({
+        status: res.status, login, scopes,
+        rateRemaining: res.headers.get('x-ratelimit-remaining'),
+        retryAfter: res.headers.get('retry-after'),
+        message: data?.message,
+      });
+      return {
+        state: c.state, reason: c.reason, verified: c.verified, can_write: c.can_write,
+        login: c.verified ? login : null, scopes,
+        error: c.state === 'connected' ? null : String(data?.message || `GitHub ${res.status} on /user`).slice(0, 200),
+        diagnostics: githubDiagnostics({
+          hasToken: true, status: res.status, scopes,
+          rateRemaining: res.headers.get('x-ratelimit-remaining'), message: data?.message,
+        }),
+      };
+    }
     if (res.status === 401) return { state: 'needs_reconnect', reason: 'unauthorized' };
     if (res.status === 403) return { state: 'needs_reconnect', reason: 'forbidden' };
     if (!res.ok) return { state: 'unknown', reason: `http_${res.status}` };

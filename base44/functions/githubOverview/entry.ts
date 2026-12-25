@@ -1,13 +1,15 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 import { GITHUB_CONNECTOR_ID } from '../../shared/security.ts';
+import { githubHeaders, parseOAuthScopes, classifyGitHubUser, githubDiagnostics } from '../../shared/githubApi.ts';
 
 // Read-only GitHub overview for the CALLER's own app-user connection.
-// ONE truth: connected=true only when GitHub /user confirms the account.
-// Scopes come from X-OAuth-Scopes: a public-data-only grant (e.g. scope
-// field set to a repo URL in Base44 connector settings) is reported as
-// needs_reconnect, never as connected with empty repos. Partial failures
-// (repos list down, account confirmed) degrade with a warning, not a 502
-// that clients mask as "not connected". Token server-side only.
+// ONE truth: connected=true only when GitHub /user confirms the account
+// AND the grant carries repo scope (when OAuth scopes are reported).
+// Classification lives in shared/githubApi.ts: a 403 is GitHub refusing
+// the request (missing User-Agent — now always sent — rate limit, org/IP
+// rules), NOT proof of a public-data-only grant; that case is 200 with
+// empty X-OAuth-Scopes (missing_repo_scope). Partial failures degrade
+// with a warning. Token server-side only; diagnostics never include it.
 // Writes stay in governed githubRelease (branch+PR, approval, no auto-merge).
 const GH = 'https://api.github.com';
 
@@ -24,15 +26,19 @@ export default async function (req: Request) {
   } catch (_) {
     return Response.json({ connected: false, state: 'unknown', reason: 'lookup_failed', error: 'Could not look up the saved GitHub connection.' });
   }
-  if (!accessToken) return Response.json({ connected: false, state: 'missing' });
+  if (!accessToken) return Response.json({ connected: false, state: 'missing', diagnostics: githubDiagnostics({ hasToken: false }) });
 
-  const headers = { Authorization: `Bearer ${accessToken}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+  const headers = githubHeaders(accessToken);
   const get = async (path: string) => {
     const r = await fetch(GH + path, { headers, signal: AbortSignal.timeout(15000) });
-    const scopes = (r.headers.get('x-oauth-scopes') || '').split(',').map(s => s.trim()).filter(Boolean);
     let data: any = null;
     try { data = await r.json(); } catch (_) {}
-    return { ok: r.ok, status: r.status, scopes, data };
+    return {
+      ok: r.ok, status: r.status, data,
+      scopes: parseOAuthScopes(r.headers.get('x-oauth-scopes')),
+      rateRemaining: r.headers.get('x-ratelimit-remaining'),
+      retryAfter: r.headers.get('retry-after'),
+    };
   };
 
   let meRes;
@@ -40,21 +46,28 @@ export default async function (req: Request) {
     return Response.json({ connected: false, state: 'unknown', reason: 'network', error: String(e?.message || e).slice(0, 200) });
   }
   const scopes = meRes.scopes;
-  const canWrite = scopes.includes('repo') || scopes.includes('public_repo');
-  if (!meRes.ok || !meRes.data?.login) {
+  const login = meRes.data?.login || null;
+  const c = classifyGitHubUser({
+    status: meRes.status, login, scopes,
+    rateRemaining: meRes.rateRemaining, retryAfter: meRes.retryAfter,
+    message: meRes.data?.message,
+  });
+  const diagnostics = githubDiagnostics({
+    hasToken: true, status: meRes.status, scopes,
+    rateRemaining: meRes.rateRemaining, message: meRes.data?.message,
+  });
+  if (c.state !== 'connected') {
     return Response.json({
-      connected: false, verified: false, state: 'needs_reconnect', scopes, can_write: canWrite,
-      reason: meRes.status === 401 ? 'unauthorized' : meRes.status === 403 ? 'forbidden' : `http_${meRes.status}`,
-      error: String(meRes.data?.message || `GitHub ${meRes.status} on /user`).slice(0, 200),
+      connected: false, verified: c.verified, state: c.state, reason: c.reason,
+      login: c.verified ? login : null, scopes, can_write: c.can_write, diagnostics,
+      error: c.reason === 'missing_repo_scope'
+        ? 'Grant has no repo scope (public data only). Set Base44 GitHub connector scopes to "repo read:user", then reconnect.'
+        : c.reason === 'rate_limited'
+          ? 'GitHub rate-limited the check; reconnecting will not help. Wait a few minutes and re-check.'
+          : String(meRes.data?.message || `GitHub ${meRes.status} on /user`).slice(0, 200),
     });
   }
-  if (!canWrite) {
-    return Response.json({
-      connected: false, verified: true, state: 'needs_reconnect', reason: 'missing_repo_scope',
-      login: meRes.data.login, scopes, can_write: false,
-      error: 'Grant has no repo scope (public data only). Set Base44 GitHub connector scopes to "repo read:user", then reconnect.',
-    });
-  }
+  const canWrite = c.can_write;
 
   let warning = null;
   let safeRepos: any[] = [];
@@ -84,7 +97,7 @@ export default async function (req: Request) {
   );
   const prs = prLists.flat().sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
   return Response.json({
-    connected: true, verified: true, state: 'connected', login: meRes.data.login,
-    scopes, can_write: canWrite, warning, repos: safeRepos, prs, total_prs: prs.length,
+    connected: true, verified: true, state: 'connected', login,
+    scopes, can_write: canWrite, warning, repos: safeRepos, prs, total_prs: prs.length, diagnostics,
   });
 }

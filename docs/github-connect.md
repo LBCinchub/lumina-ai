@@ -85,3 +85,27 @@ app must stay `https://lbchub.site/api/external-auth/callback`.
 Then deploy, open lbchub.site/github, tap **Reconnect GitHub**,
 approve. Verify: page shows "Connected as <login> — confirmed by
 GitHub" with repos/PRs, and /browser "check my github" lists them.
+
+## Reconnect-still-forbidden fix (post PR #46 live test)
+After scopes were set to `repo read:user` and Reconnect showed the
+GitHub authorize page + callback "Success!", /github still said
+"needs reconnecting (forbidden) — only has public-data access".
+Audit findings:
+- That wording was impossible for an old public-data token: it returns
+  200 on /user with empty X-OAuth-Scopes (missing_repo_scope). A 403
+  means GitHub refused the request itself.
+- No GitHub request sent a User-Agent; GitHub requires one and 403s
+  without it. Base44 functions do not add one. All GitHub calls now go
+  through `base44/shared/githubApi.ts` (UA + classification).
+- 403/429 rate limits now report unknown/rate_limited (reconnect will
+  not help); other 403s surface GitHub's own message in diagnostics;
+  only missing_repo_scope claims public-data-only.
+- Reconnect no longer swallows disconnectAppUser failure (connecting on
+  top of the old grant left the stale token), and polls the check for
+  ~15s after the popup closes so callback storage lag is not read as
+  failure. Status probe now also requires repo scope, matching overview.
+- If it still fails after deploy, /github shows "GitHub said: … (HTTP
+  …)" and overview returns safe diagnostics (has_token, github_status,
+  scopes, rate_remaining, github_message — never the token). A 401
+  there means Base44 still holds a stale/revoked token: disconnect in
+  Base44 workspace connector settings, then Reconnect.

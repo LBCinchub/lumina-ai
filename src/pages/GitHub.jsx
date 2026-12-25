@@ -33,28 +33,46 @@ export default function GitHub() {
   const connect = async (reconnect = false) => {
     setBusy(true); setError(null);
     try {
-      // Scope upgrade needs a fresh grant: drop the old public-data-only
-      // connection first so GitHub re-asks with the connector's scopes.
-      if (reconnect) await base44.connectors.disconnectAppUser(CONNECTOR_ID).catch(() => null);
+      // Scope upgrade needs a fresh grant: drop the old connection first so
+      // the new authorize actually replaces it. If the drop fails, STOP —
+      // connecting on top of the old grant is how a "Success!" callback
+      // left the stale public-data token in place.
+      if (reconnect) {
+        try { await base44.connectors.disconnectAppUser(CONNECTOR_ID); }
+        catch (e) {
+          setError(`Could not drop the old GitHub grant (${connectErrorMessage(e, 'GitHub')}), so nothing was reconnected. Try Reconnect again; if it keeps failing, disconnect in Base44 workspace connector settings first.`);
+          return;
+        }
+      }
       const popup = await startConnect({
         connectorId: CONNECTOR_ID,
         connectAppUser: (id) => base44.connectors.connectAppUser(id),
         openWindow: (url) => window.open(url, '_blank', 'width=500,height=600'),
       });
       await waitForConnectWindow(popup);
-      const ov = await check();
+      // The callback stores the new grant server-side; that can lag the
+      // popup closing. Poll briefly instead of one instant check that
+      // reads the pre-reconnect state and reports failure.
+      let ov = null;
+      for (let attempt = 0; attempt < 6; attempt++) {
+        ov = await check();
+        if (ov?.connected) break;
+        if (attempt < 5) await new Promise(r => setTimeout(r, 2500));
+      }
       if (!ov?.connected) setError(githubStateMessage(ov) || notConnectedMessage('GitHub'));
     } catch (e) { setError(connectErrorMessage(e, 'GitHub')); }
     finally { setBusy(false); }
   };
 
   const disconnect = async () => {
-    setBusy(true);
-    await base44.connectors.disconnectAppUser(CONNECTOR_ID).catch(() => null);
+    setBusy(true); setError(null);
+    try { await base44.connectors.disconnectAppUser(CONNECTOR_ID); }
+    catch (e) { setError(`Disconnect failed (${connectErrorMessage(e, 'GitHub')}); the saved grant may still be there.`); }
     setBusy(false); check();
   };
 
   const needsReconnect = state.state === 'needs_reconnect' || overview?.state === 'needs_reconnect';
+  const diag = overview?.diagnostics || state.diagnostics;
   return (
     <div className="max-w-2xl mx-auto px-5 py-10 space-y-6">
       <div className="flex items-center gap-3"><Github className="w-6 h-6" /><h1 className="font-serif text-2xl font-medium">GitHub Connection</h1></div>
@@ -72,6 +90,9 @@ export default function GitHub() {
         {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
         {overview && !overview.connected && githubStateMessage(overview) && (
           <p className="text-sm text-muted-foreground">{githubStateMessage(overview)}</p>
+        )}
+        {!state.connected && diag?.github_message && (
+          <p className="text-xs text-muted-foreground">GitHub said: {diag.github_message} (HTTP {diag.github_status})</p>
         )}
         {overview?.connected && (
           <div className="text-sm space-y-2">
