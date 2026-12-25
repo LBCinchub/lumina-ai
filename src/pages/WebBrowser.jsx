@@ -146,7 +146,7 @@ export default function WebBrowser() {
           const data = await invokeGitHubOverview((n, p) => base44.functions.invoke(n, p));
           const summary = formatGitHubSummary(data);
           const fixNote = gh.action === 'fix' && data.connected
-            ? ' Tell me the exact fix and repo; I will prepare a branch + pull request for your approval — nothing merges without you.' : '';
+            ? ' To push a fix, ask in the main chat: "fix <what> in <owner/repo>" — I prepare the change, show the plan and diff, and open a pull request only after you approve. Nothing merges without you.' : '';
           setStatus({ tone: data.connected ? 'ok' : 'warn', text: summary + fixNote });
           logGh(data.connected ? 'done' : 'blocked', summary);
           if (data.connected) {

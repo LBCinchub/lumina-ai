@@ -16,7 +16,7 @@ export function parseGitHubIntent(input = '') {
   if (/^(search|google|look up)\b/i.test(text)) return null;
   const repoMatch = text.match(REPO_RE);
   const repo = repoMatch && !/github\.com/i.test(repoMatch[0]) ? `${repoMatch[1]}/${repoMatch[2]}` : null;
-  if (/\b(connect|link|sign ?in|log ?in|authorize|reconnect)\b/i.test(text)) return { kind: 'github', action: 'connect', repo };
+  if (/\b(connect|link|authorize|reconnect)\b/i.test(text) || /\b(sign|log) in\b/i.test(text)) return { kind: 'github', action: 'connect', repo };
   if (/^(open|go to|launch|show me)\s+(my\s+)?git\s?hub\.?(com)?$/i.test(text)) return { kind: 'github', action: 'open', repo };
   if (/\b(fix|repair|edit|change|update|push|commit)\b/i.test(text)) return { kind: 'github', action: 'fix', repo };
   if (/\b(pull requests?|prs?)\b/i.test(text)) return { kind: 'github', action: 'prs', repo };

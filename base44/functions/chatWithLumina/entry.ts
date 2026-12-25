@@ -1,6 +1,8 @@
 import { invokeLbcAi } from '../../shared/lbcAi.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
-import { isFounderEmail, OWNER_AUTHORITY_PROMPT } from '../../shared/security.ts';
+import { isFounderEmail, isAdmin, OWNER_AUTHORITY_PROMPT, isAllowedRepo, issueConfirmation, writeAudit } from '../../shared/security.ts';
+import { detectCodeFixIntent, handleCodeFix } from '../../shared/githubCodeFix.ts';
+import { validateRelease, releaseHash, getGitHubToken } from '../../shared/githubRelease.ts';
 import { getUserPlan } from '../../shared/tiers.ts';
 import { fetchPageText } from '../../shared/pageReader.ts';
 import { detectActionIntent, actionIntentReply, detectDelegation, AUTOPILOT_MARKER } from '../../shared/actionIntent.ts';
@@ -232,6 +234,27 @@ export default async function(req) {
       await db.entities.Message.create({ conversation_id, role: 'assistant', content, owner_email: user.email });
       (async () => { try { await db.entities.Conversation.update(conversation_id, { last_message_at: new Date().toISOString() }); } catch (_) {} })();
       return Response.json({ content, connector: connectorIntent.service?.id || null, connector_intent: connectorIntent.kind });
+    }
+
+    // --- Chat code-push: "fix X in <owner/repo>" prepares an AI fix and
+    // shows plan + diff summary. Nothing is written here: approval in the
+    // chat UI sends the exact hash-bound payload to the existing governed
+    // githubRelease (fresh branch + PR, never base, never auto-merge),
+    // using the one existing GitHub connector. Founder/admin only, same
+    // gate as githubRelease itself.
+    const codeFixIntent = detectCodeFixIntent(msgStr);
+    if (codeFixIntent) {
+      const outcome = (isFounderEmail(user.email) || isAdmin(user))
+        ? await handleCodeFix(codeFixIntent, {
+            db, user, isAllowedRepo, validateRelease, releaseHash,
+            issueConfirmation, writeAudit,
+            getToken: () => getGitHubToken(base44),
+            invokeAi: (params) => invokeLbcAi(base44, params),
+          })
+        : { content: 'Code pushes from chat are founder/admin only, so I did not prepare or change anything. Ask me to draft the code here instead, or have the founder approve it from their account.', github_fix: null };
+      await db.entities.Message.create({ conversation_id, role: 'assistant', content: outcome.content, owner_email: user.email });
+      (async () => { try { await db.entities.Conversation.update(conversation_id, { last_message_at: new Date().toISOString() }); } catch (_) {} })();
+      return Response.json({ content: outcome.content, github_fix: outcome.github_fix });
     }
 
     // --- Daily digest on request: "read my digest" shows it here; "send my

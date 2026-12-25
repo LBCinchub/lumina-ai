@@ -242,7 +242,7 @@ export default function Converse() {
     // Google search, never "I can't". Fix requests get the governed
     // branch+PR path explained; writes need explicit approval.
     const ghIntent = !attachments.length && parseGitHubIntent(text);
-    if (ghIntent && ghIntent.action !== 'open') {
+    if (ghIntent && ghIntent.action !== 'open' && ghIntent.action !== 'fix') {
       const now = Date.now();
       setMessages(prev => [...prev,
         { id: 'tmp-' + now, role: 'user', content: text, conversation_id: activeIdRef.current, fresh: true },
@@ -252,8 +252,7 @@ export default function Converse() {
       const data = ghIntent.action === 'connect'
         ? { connected: false, state: 'missing' }
         : await invokeGitHubOverview((n, p) => base44.functions.invoke(n, p));
-      const reply = formatGitHubSummary(data) + (ghIntent.action === 'fix' && data.connected
-        ? ' Tell me the exact fix and repo — I will prepare a branch + pull request for your approval, and nothing merges without you.' : '');
+      const reply = formatGitHubSummary(data);
       setMessages(prev => prev.map(m => m.id === 'assistant-' + now ? { ...m, content: reply } : m));
       pin();
       return;
@@ -343,7 +342,7 @@ export default function Converse() {
       if (activeIdRef.current === convoId) {
         const now = Date.now();
         const extra = (result.data.images || []).map((img, i) => ({ id: `assistant-img-${now}-${i}`, role: 'assistant', content: img, conversation_id: convoId, fresh: true }));
-        const assistantMsg = { id: 'assistant-' + now, role: 'assistant', content, conversation_id: convoId, fresh: true, humor: shouldLaugh(content) };
+        const assistantMsg = { id: 'assistant-' + now, role: 'assistant', content, conversation_id: convoId, fresh: true, humor: shouldLaugh(content), github_fix: result.data.github_fix || null };
         setMessages(prev => [...prev, ...extra, assistantMsg]);
       }
 
@@ -386,6 +385,31 @@ export default function Converse() {
       }
     }
   };
+
+
+  // Chat code-push approval: sends the exact server-prepared, hash-bound
+  // payload to the existing governed githubRelease (fresh branch + PR,
+  // never base, never auto-merge). Cancel just discards it locally; the
+  // single-use token expires on its own.
+  const [fixBusy, setFixBusy] = useState(null);
+  const approveFix = async (m) => {
+    if (!m.github_fix || fixBusy) return;
+    setFixBusy(m.id);
+    try {
+      const { diffs, ...payload } = m.github_fix;
+      const res = await base44.functions.invoke('githubRelease', payload);
+      const pr = res?.data?.pull_request;
+      const note = pr
+        ? `Pull request #${pr.number} opened from branch ${pr.branch}: ${pr.url} — review and merge it in GitHub when ready. Nothing was pushed to the base branch.`
+        : 'GitHub did not return a pull request. Nothing was merged; check GitHub before retrying.';
+      setMessages(prev => prev.map(x => x.id === m.id ? { ...x, github_fix: null, content: x.content + '\n\n' + note } : x));
+    } catch (e) {
+      const err = e?.response?.data?.error || e?.data?.error || e?.message || 'Release failed';
+      setMessages(prev => prev.map(x => x.id === m.id ? { ...x, github_fix: null, content: x.content + `\n\nApproval failed: ${err} Nothing was pushed or merged. Ask me to prepare the fix again.` } : x));
+    } finally { setFixBusy(null); }
+  };
+  const cancelFix = (m) => setMessages(prev => prev.map(x => x.id === m.id
+    ? { ...x, github_fix: null, content: x.content + '\n\nCancelled — nothing was pushed.' } : x));
 
   const callTurns = useCallTurns({
     active: voiceMode, messages, isSending, isSendingRef, listening, lastSpokenIdRef, speakReply,
@@ -593,12 +617,25 @@ export default function Converse() {
                 (currentContext === 'yours' ? messages : sisterMessages).map((m, i) => {
                   const msgs = currentContext === 'yours' ? messages : sisterMessages;
                   return (
-                    <MessageBubble
-                      key={m.id}
-                      message={m}
-                      isLatest={i === msgs.length - 1}
-                      onOpenEmail={(runId) => { setEmailFocus(runId); setEmailOpen(true); }}
-                    />
+                    <div key={m.id}>
+                      <MessageBubble
+                        message={m}
+                        isLatest={i === msgs.length - 1}
+                        onOpenEmail={(runId) => { setEmailFocus(runId); setEmailOpen(true); }}
+                      />
+                      {m.github_fix && (
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <button disabled={fixBusy === m.id} onClick={() => approveFix(m)}
+                            className="px-4 py-2 rounded-lg bg-indigo-500 text-white text-sm disabled:opacity-40">
+                            {fixBusy === m.id ? 'Opening pull request…' : 'Approve & open pull request'}
+                          </button>
+                          <button disabled={fixBusy === m.id} onClick={() => cancelFix(m)}
+                            className="px-4 py-2 rounded-lg border border-border text-sm disabled:opacity-40">
+                            Cancel
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   );
                 })
               )}
