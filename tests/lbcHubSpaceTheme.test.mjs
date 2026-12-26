@@ -22,3 +22,11 @@ test('speech text strips markers/code/urls',async()=>{
  assert.match(src,/speechText/); assert.match(src,/__CONNECT__/);
  assert.doesNotMatch(read('src/hooks/useCallTurns.js'),/fresh = last && last\.id !== lastSpokenIdRef\.current && !String/);
 });
+
+test('logo has no black box: transparent frame + screen blend into space',()=>{
+ const logo=read('src/components/brand/BrandLogo.jsx');
+ assert.match(logo,/bg-transparent/); assert.doesNotMatch(logo,/bg-black/);
+ const css=read('src/index.css');
+ assert.match(css,/\.brand-logo-img \{ mix-blend-mode: screen;/);
+ assert.match(css,/\.brand-logo-frame \{ position: relative; background: transparent; \}/);
+});
