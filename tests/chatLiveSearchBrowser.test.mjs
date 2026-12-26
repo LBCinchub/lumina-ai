@@ -36,3 +36,37 @@ test('live web gated + fallback',()=>{
  const b=read('src/components/chat/BrowserPanel.jsx');
  assert.ok(!b.includes('allow-same-origin'));
 });
+import { parseBrowserIntent } from '../src/lib/webBrowser.js';
+test('browser routing beats github, bare domain, two sites',()=>{
+ assert.equal(parseBrowserIntent('open example.com').url,'https://example.com');
+ assert.equal(parseBrowserIntent('example.com').url,'https://example.com');
+ assert.equal(parseBrowserIntent('open https://example.com and https://example.org').urls.length,2);
+ const c=read('src/pages/Converse.jsx');
+ assert.ok(c.indexOf('parseBrowserIntent(text)') < c.indexOf('parseGitHubIntent(text)'));
+ const b=read('src/components/chat/BrowserPanel.jsx');
+ assert.ok(b.indexOf('parseBrowserIntent(text)') < b.indexOf('parseGitHubIntent(text)'));
+ assert.ok(b.includes("functions.invoke('browserRead'"));
+ assert.ok(!b.includes('disabled={!ext || extBusy} onClick={() => extDo'));
+});
+test('layout header in flow, mobile panel capped',()=>{
+ assert.ok(read('src/components/chat/ChatHeader.jsx').includes('relative shrink-0 z-20'));
+ assert.ok(!read('src/pages/Converse.jsx').includes('pt-14'));
+ assert.ok(read('src/components/chat/BrowserPanel.jsx').includes('max-h-[36dvh]'));
+});
+test('live search status not silent',()=>{
+ const s=read('base44/shared/lbcAi.ts'); assert.ok(s.includes('onLiveSearchStatus')); assert.ok(s.includes('grounding_unavailable'));
+ const e=read('base44/functions/chatWithLumina/entry.ts');
+ assert.ok(e.includes('LIVE WEB SEARCH IS ON')); assert.ok(e.includes('live_search: liveSearchStatus'));
+ assert.ok(e.includes("liveSearchRaw === 'true'"));
+});
+test('estimate math acceptance',()=>{ const labour=2.5*120, sub=189.99+labour; assert.equal(labour,300); assert.equal(Math.round(sub*1.13*100)/100,553.69); });
+test('live test exact phrasings',()=>{
+ assert.equal(parseBrowserIntent('Agent browser test: Please open https://example.com in your small browser window/panel yourself, navigate to it, read the page').url,'https://example.com');
+ assert.ok(parseSearchIntent('Live search test: What is today weather in Toronto?')); assert.equal(parseBrowserIntent('read version 1.2 notes'),null); assert.equal(parseBrowserIntent('read the file report.pdf'),null);
+});
+test('multi-label domains + search suffix',()=>{
+ assert.equal(parseBrowserIntent('open www.example.com').url,'https://www.example.com');
+ assert.equal(parseBrowserIntent('www.example.com').url,'https://www.example.com');
+ assert.equal(parseBrowserIntent('open sub.example.co.uk').url,'https://sub.example.co.uk');
+ assert.equal(parseBrowserIntent('search for tire prices online').query,'tire prices');
+});

@@ -71,12 +71,20 @@ function parseJsonReply(text: string): unknown {
  * @returns String reply, or parsed object when response_json_schema is set.
  */
 export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promise<any> {
+  const { onLiveSearchStatus: _cb, ...cleanParams } = params as any; if (!params.add_context_from_internet) params = cleanParams;
   // Live web search must actually search. The LBC API cannot, so grounded
   // calls go through Base44 InvokeLLM even when LBC_API_KEY is set.
   if (params.add_context_from_internet) {
+    const { onLiveSearchStatus, ...grounded } = params as any;
     try {
-      return await client.integrations.Core.InvokeLLM({ ...params, model: params.model || 'gemini_3_flash' });
+      let out;
+      try { out = await client.integrations.Core.InvokeLLM({ ...grounded, model: params.model || 'gemini_3_flash' }); }
+      catch (_) { out = await client.integrations.Core.InvokeLLM({ ...grounded, model: params.model || 'gemini_3_flash' }); }
+      onLiveSearchStatus?.({ requested: true, used: true, degraded: false });
+      return out;
     } catch (e) {
+      console.error('live search grounding failed', String((e as any)?.message || e).slice(0, 200));
+      onLiveSearchStatus?.({ requested: true, used: false, degraded: true, error_code: 'grounding_unavailable' });
       if (!lbcApiKey()) throw e;
       // Grounded search failed (e.g. credits): fall through to LBC API
       // ungrounded rather than taking chat down. Caller prompt already

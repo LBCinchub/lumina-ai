@@ -82,7 +82,8 @@ export default function Converse() {
   const [deepSearchOpen, setDeepSearchOpen] = useState(false);
   const [docOpen, setDocOpen] = useState(false);
   const [browserPanel, setBrowserPanel] = useState(null); // {url, key}
-  const [liveSearch, setLiveSearch] = useState(false);
+  const [liveSearch, setLiveSearch] = useState(() => { try { return localStorage.getItem('lbc-live-search') === '1'; } catch { return false; } });
+  useEffect(() => { try { localStorage.setItem('lbc-live-search', liveSearch ? '1' : '0'); } catch {} }, [liveSearch]);
   const { logInteraction } = useTwinLearning();
 
   // Wire composerRef to startMicRef once available
@@ -242,7 +243,9 @@ export default function Converse() {
     // GitHub intent answered from the user's connected account — never a
     // Google search, never "I can't". Fix requests get the governed
     // branch+PR path explained; writes need explicit approval.
-    const ghIntent = !attachments.length && parseGitHubIntent(text);
+    const searchIntent = !attachments.length && parseSearchIntent(text);
+    const browserIntent = !searchIntent && !attachments.length && parseBrowserIntent(text);
+    const ghIntent = !searchIntent && !browserIntent && !attachments.length && parseGitHubIntent(text);
     if (ghIntent && ghIntent.action !== 'open') {
       const now = Date.now();
       setMessages(prev => [...prev,
@@ -260,12 +263,10 @@ export default function Converse() {
       return;
     }
 
-    const searchIntent = !attachments.length && parseSearchIntent(text);
     if (searchIntent) setBrowserPanel({ url: searchIntent.url, key: Date.now() });
 
     // Browser intent opens the embedded browser panel right in chat —
     // the agent has a browser and never says it can't open one.
-    const browserIntent = !searchIntent && !attachments.length && parseBrowserIntent(text);
     if (browserIntent) {
       const now = Date.now();
       setBrowserPanel({ url: browserIntent.url, key: now });
@@ -275,6 +276,15 @@ export default function Converse() {
           content: `Browser open — ${browserIntent.url} is loading in the panel below. Tell me a site or a search and I'll open it here.` },
       ]);
       pin();
+      if (/\b(read|heading|first sentence|compare|summar)/i.test(text)) {
+        const urls = (browserIntent.urls || [browserIntent.url]).slice(0, 2);
+        Promise.all(urls.map(u => base44.functions.invoke('browserRead', { url: u }).then(r => r?.data || r).catch(() => null)))
+          .then(pages => {
+            const ok = pages.filter(x => x?.text);
+            const reply = ok.length ? ok.map(x => `${x.url}\n${x.text.slice(0, 900)}`).join('\n\n') : 'Browser open, but I could not read that page server-side. Use Read page in the panel or New tab.';
+            setMessages(prev => prev.map(m => m.id === 'assistant-' + now ? { ...m, content: reply } : m)); pin();
+          });
+      }
       return;
     }
 
@@ -342,7 +352,10 @@ export default function Converse() {
         throw new Error('Empty response from LBC AI');
       }
 
-      const content = result.data.content;
+      let content = result.data.content;
+      const ls = result.data.live_search;
+      if (ls?.requested && ls.used && !/\]\(https?:\/\//.test(content)) content += '\n\nLive search ran but returned no citation links.';
+      if (ls?.requested && !ls.used && !ls.degraded) content += '\n\nLive search was requested but not used for this answer.';
 
       // Insert the full reply once, only into the thread it belongs to. If the
       // user switched threads, the server copy appears when they return.
@@ -581,7 +594,7 @@ export default function Converse() {
         <div
           ref={scrollRef}
           onScroll={onScroll}
-          className="h-full overflow-y-auto overscroll-contain scrollbar-minimal pt-14 [scrollbar-gutter:stable] [overflow-anchor:none]"
+          className="h-full overflow-y-auto overscroll-contain scrollbar-minimal [scrollbar-gutter:stable] [overflow-anchor:none]"
         >
           {showEmpty ? (
             <ChatEmptyState
@@ -619,9 +632,9 @@ export default function Converse() {
         {browserPanel && <BrowserPanel key={browserPanel.key} initialUrl={browserPanel.url} onClose={() => setBrowserPanel(null)} />}
 
         {/* Composer */}
-        <div className="shrink-0 border-t border-border/60 bg-background md:pb-[env(safe-area-inset-bottom)] [overflow-anchor:none]">
-          <div className="w-full max-w-4xl mx-auto px-3 sm:px-6 md:px-8 py-3">
-            <div className="flex items-center justify-between gap-2 mb-2">
+        <div className="relative z-20 shrink-0 border-t border-border/60 bg-background pb-[env(safe-area-inset-bottom)] [overflow-anchor:none]">
+          <div className="w-full max-w-4xl mx-auto px-3 sm:px-6 md:px-8 py-2 md:py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5 md:mb-2">
               <div className="flex items-center gap-2 min-w-0">
                 <AssistantModePicker />
                 <button type="button" aria-pressed={liveSearch} onClick={() => setLiveSearch(v => !v)}
@@ -652,7 +665,7 @@ export default function Converse() {
               onBargeIn={() => { callTurns.onCallerSpeech(); stopSpeaking(); }}
               getSpoken={getSpoken}
             />
-            <p className="text-[10.5px] uppercase tracking-[0.14em] text-muted-foreground/60 text-center mt-3">
+            <p className="hidden sm:block text-[10.5px] uppercase tracking-[0.14em] text-muted-foreground/60 text-center mt-3">
               LBC AI · Reflects · Not Advises
             </p>
           </div>

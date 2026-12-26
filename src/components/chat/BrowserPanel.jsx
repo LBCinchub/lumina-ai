@@ -4,6 +4,7 @@ import { toBrowserUrl, needsApproval } from '@/lib/webBrowser';
 import { extensionRequest, EXT_INSTALL_STEPS, extensionStatusLabel, summarizeExtensionResult, dispatchBrowserInput } from '@/lib/chromeExtension';
 import { useExtensionStatus } from '@/components/chat/ExtensionStatus';
 import { parseGitHubIntent, formatGitHubSummary, invokeGitHubOverview } from '@/lib/githubIntent';
+import { parseBrowserIntent, parseSearchIntent } from '@/lib/webBrowser';
 import { base44 } from '@/api/base44Client';
 import { agentComputerStatus, agentComputerRun, agentComputerTask, agentComputerApprove, planSteps, AGENT_COMPUTER_SETUP } from '@/lib/agentComputer';
 
@@ -51,7 +52,19 @@ export default function BrowserPanel({ initialUrl, onClose }) {
       return r;
     } finally { setExtBusy(false); }
   };
+  const serverRead = async (target = url) => {
+    if (!target) return;
+    setStatus('Reading page server-side…');
+    try {
+      const r = await base44.functions.invoke('browserRead', { url: target });
+      const d = r?.data || r;
+      if (d?.text) { setPageText((d.title || d.url || target) + '\n' + (d.url || target) + '\n\n' + d.text.slice(0, 3000)); setStatus('Read page (server) — ' + (d.url || target)); }
+      else setStatus(d?.error || 'Could not read that page server-side. Try New tab or the extension.');
+    } catch { setStatus('Could not read that page server-side. Try New tab or the extension.'); }
+  };
   const runChromeTask = async (text) => {
+    const bi = parseBrowserIntent(text) || parseSearchIntent(text);
+    if (bi) { if (needsApproval(text) && !approved) { setStatus('Approval needed first. Tick approve, then run.'); return; } open(bi.url); if (bi.kind === 'browser') serverRead(bi.url); return; }
     const gh = parseGitHubIntent(text);
     if (gh && gh.action !== 'open') {
       setStatus('Checking your GitHub…');
@@ -77,7 +90,7 @@ export default function BrowserPanel({ initialUrl, onClose }) {
     setSources(s => [next, ...s.filter(x => x !== next)].slice(0, 8));
   };
   return (
-    <section aria-label="Agent web browser" className="shrink-0 max-h-[52dvh] overflow-y-auto overscroll-contain border-t border-border/60 bg-background">
+    <section aria-label="Agent web browser" className="relative z-10 shrink min-h-0 max-h-[36dvh] md:max-h-[52dvh] overflow-y-auto overscroll-contain border-t border-border/60 bg-background">
       <div className="w-full max-w-4xl mx-auto px-3 sm:px-6 md:px-8 py-3 space-y-2">
         <div className="flex items-center gap-2">
           <Globe className="w-4 h-4 shrink-0" />
@@ -96,6 +109,8 @@ export default function BrowserPanel({ initialUrl, onClose }) {
             <Search className="w-4 h-4" /> Open
           </button>
         </div>
+        {url && <div className="flex gap-2"><button type="button" onClick={() => serverRead()} className="min-h-[40px] px-3 rounded-lg border border-border text-sm">Read page</button><span className="text-xs text-muted-foreground self-center">Works even if preview is blank.</span></div>}
+        {pageText && <div className="text-xs whitespace-pre-wrap max-h-40 overflow-auto rounded-lg bg-background/60 p-2">{pageText}</div>}
         {risky && (
           <label className="flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
             <input type="checkbox" checked={approved} onChange={e => setApproved(e.target.checked)} />
@@ -104,14 +119,14 @@ export default function BrowserPanel({ initialUrl, onClose }) {
         )}
         {url && (
           <iframe key={url} title="Web page preview" src={url} sandbox="allow-scripts" referrerPolicy="no-referrer"
-            className="w-full h-[30dvh] min-h-[200px] max-h-[380px] rounded-xl border border-border bg-white"
+            className="w-full h-[18dvh] min-h-[140px] md:h-[30dvh] md:min-h-[200px] max-h-[380px] rounded-xl border border-border bg-white"
             onLoad={() => setStatus('Preview loaded. If it looks blank, that site blocks previews — use New tab.')} />
         )}
         <details className="rounded-xl border border-teal-500/40 bg-teal-500/5 px-3 py-2 space-y-2"><summary className="text-sm font-medium cursor-pointer">Control in your Chrome</summary>
           <div className="text-sm font-medium" role="status">{extensionStatusLabel(extState)}</div>
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={!url || !ext || extBusy} onClick={() => extDo('openTab', { url })} className="min-h-[40px] px-3 rounded-lg bg-teal-600 text-white text-sm disabled:opacity-40">Open in Chrome</button>
-            <button type="button" disabled={!ext || extBusy} onClick={() => extDo('readPage', {})} className="min-h-[40px] px-3 rounded-lg border border-border text-sm disabled:opacity-40">Read page</button>
+            <button type="button" disabled={!url || extBusy} onClick={() => ext ? extDo('readPage', {}) : serverRead()} className="min-h-[40px] px-3 rounded-lg border border-border text-sm disabled:opacity-40">Read page</button>
             <button type="button" onClick={() => extDo('stopTask', {})} className="min-h-[40px] px-3 rounded-lg bg-red-600 text-white text-sm">■ Stop task</button>
           </div>
           <div className="flex gap-2">
