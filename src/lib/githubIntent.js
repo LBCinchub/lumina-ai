@@ -9,13 +9,21 @@ export const GITHUB_CONNECTOR_ID = '69e9a63841ece86c3a6ac789';
 // confirm account. A repo URL in the scope field grants public data only.
 export const GITHUB_REQUIRED_SCOPES = ['repo', 'read:user'];
 
-const REPO_RE = /\b([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\b/;
+const REPO_RE = /\b([A-Za-z][A-Za-z0-9_.-]*)\/([A-Za-z][A-Za-z0-9_.-]*)\b/;
+const NOT_REPO = new Set(['part','labour','labor','km','h','hr','and','or','per','customer','invoice','estimate']);
+export function plausibleRepo(m){ return !!m && !NOT_REPO.has(m[1].toLowerCase()) && !NOT_REPO.has(m[2].toLowerCase()) && !/github\.com/i.test(m[0]); }
 export function parseGitHubIntent(input = '') {
   const text = String(input).trim().replace(/\s+/g, ' ');
-  if (!/\bgit\s?hub\b/i.test(text) && !REPO_RE.test(text)) return null;
-  if (/^(search|google|look up)\b/i.test(text)) return null;
+  // Another primary task wins: live search / estimate / weather / prices are
+  // never a GitHub check just because they mention github or contain x/y.
+  const explicitFix = /\b(fix|repair|edit|change|update|push|commit)\b/i.test(text) && (/\b[A-Za-z][\w.-]*\/[A-Za-z][\w.-]*\b/.test(text) || /\bon git\s?hub\b/i.test(text));
+  if (!explicitFix && /\b(live search|search|google|look up|estimate|invoice|quote|weather|market price|price online|cite sources)\b/i.test(text)
+      && !/^(check|open|connect|reconnect|show|list)\b[^.?!]{0,40}\bgit\s?hub\b\.?$/i.test(text)) return null;
   const repoMatch = text.match(REPO_RE);
-  const repo = repoMatch && !/github\.com/i.test(repoMatch[0]) ? `${repoMatch[1]}/${repoMatch[2]}` : null;
+  const repo = plausibleRepo(repoMatch) ? `${repoMatch[1]}/${repoMatch[2].replace(/[.,;:!?]+$/,'')}` : null;
+  if (!/\bgit\s?hub\b/i.test(text) && !repo) return null;
+  // Bare owner/repo with no github word needs a repo verb, else fall to chat.
+  if (!/\bgit\s?hub\b/i.test(text) && !/\b(fix|repair|edit|change|update|push|commit|check|open|prs?|pull requests?|issues?|repos?)\b/i.test(text)) return null;
   if (/\b(connect|link|authorize|reconnect)\b/i.test(text) || /\b(sign|log) in\b/i.test(text)) return { kind: 'github', action: 'connect', repo };
   if (/^(open|go to|launch|show me)\s+(my\s+)?git\s?hub\.?(com)?$/i.test(text)) return { kind: 'github', action: 'open', repo };
   if (/\b(fix|repair|edit|change|update|push|commit)\b/i.test(text)) return { kind: 'github', action: 'fix', repo };

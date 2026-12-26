@@ -9,6 +9,7 @@ import UserNotRegisteredError from '@/components/UserNotRegisteredError';
 import AppShell from '@/components/layout/AppShell';
 import { base44 } from '@/api/base44Client';
 import RootGate from '@/components/RootGate';
+import { CallProvider } from '@/components/call/CallProvider';
 import BrandLogo from '@/components/brand/BrandLogo';
 import Landing from '@/pages/Landing';
 import OAuthConsent from '@/pages/OAuthConsent';
@@ -127,7 +128,9 @@ function App() {
     <AuthProvider>
       <QueryClientProvider client={queryClientInstance}>
         <Router>
-          <AuthenticatedApp />
+          <CallProvider>
+            <AuthenticatedApp />
+          </CallProvider>
         </Router>
         <Toaster />
       </QueryClientProvider>

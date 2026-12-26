@@ -13,6 +13,7 @@ import { invokeLbcAi } from './lbcAi.ts';
 // scenes are done, then plays them back-to-back as one video. Free for
 // everyone: no plan/premium gate.
 import { sha256Hex, randomToken } from './hash.ts';
+import { lbcApiKey } from './lbcApiKey.ts';
 
 export const VIDEO_DAILY_LIMIT = 20;
 export const VIDEO_MAX_ATTEMPTS = 3; // consecutive failures per scene
@@ -26,14 +27,6 @@ export const VIDEO_MARKER = '__VIDEO__';
 const LBC_VIDEO_API = 'https://lbc-ai-api.vercel.app/v1/video';
 const SCENE_TIMEOUT_MS = 20 * 60 * 1000; // give up on a stuck scene render
 
-function lbcApiKey(): string {
-  try {
-    const deno = (globalThis as any).Deno;
-    return (deno?.env?.get?.('LBC_API_KEY') || '').trim();
-  } catch {
-    return '';
-  }
-}
 
 // Sanitized upstream detail for job errors (never keys/tokens).
 export function upstreamDetail(data: any): string {
@@ -46,10 +39,10 @@ export function upstreamDetail(data: any): string {
 // Video client over the LBC AI API (which holds the fal.ai key server-side).
 // Returns null when LBC_API_KEY is not set in Base44 — caller then falls
 // back to Base44 GenerateVideo (pre-setup behaviour). A 503 from the API
-// means FAL_KEY is missing in Vercel: surfaced as video_not_configured so
+// means FAL_KEY is missing in Vercel: surfaced as fal_not_configured so
 // the user sees a clear setup message instead of a generic failure.
-export function lbcVideoClient(fetchImpl: any = fetch) {
-  const key = lbcApiKey();
+export async function lbcVideoClient(fetchImpl: any = fetch) {
+  const key = await lbcApiKey();
   if (!key) return null;
   const headers = { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
   return {
@@ -59,7 +52,7 @@ export function lbcVideoClient(fetchImpl: any = fetch) {
         body: JSON.stringify({ prompt, duration_seconds, aspect_ratio, audio: true }),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.status === 503 || data?.error === 'video_not_configured') throw new Error('video_not_configured');
+      if (res.status === 503 || data?.error === 'video_not_configured') throw new Error('fal_not_configured');
       if (!res.ok || !data?.request_id) throw new Error(`video_submit_failed:${res.status}:${upstreamDetail(data)}`);
       return { request_id: String(data.request_id) };
     },
@@ -68,7 +61,7 @@ export function lbcVideoClient(fetchImpl: any = fetch) {
         headers, signal: AbortSignal.timeout(30000),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.status === 503 || data?.error === 'video_not_configured') throw new Error('video_not_configured');
+      if (res.status === 503 || data?.error === 'video_not_configured') throw new Error('fal_not_configured');
       if (!res.ok) throw new Error(`video_status_failed:${res.status}:${upstreamDetail(data)}`);
       return data; // {status: IN_QUEUE|IN_PROGRESS|COMPLETED|FAILED, video_url?}
     },
@@ -254,7 +247,7 @@ export async function videoJobView(base44: any, job: any) {
   }
   return {
     id: job.id, status: job.status, prompt: job.prompt, aspect_ratio: job.aspect_ratio || '16:9',
-    error: job.error || '', attempts: job.attempts || 0,
+    error: job.error || '', error_code: /LBC_API_KEY is missing/.test(job.error||'') ? 'lbc_api_key_missing' : /not set up/.test(job.error||'') ? 'fal_not_configured' : /Video auth failed|fal\.ai rejected/.test(job.error||'') ? 'video_auth_failed' : '', attempts: job.attempts || 0,
     duration_seconds: job.duration_seconds || durations.reduce((a: number, b: number) => a + b, 0),
     segments_total: total,
     segments_done: Math.min(done, total),
@@ -298,7 +291,7 @@ export async function runVideoJob({ base44, db, user, jobId, fetchImpl = fetch, 
   const scenePrompt = (Array.isArray(job.segment_prompts) && job.segment_prompts[sceneIndex]) || job.prompt;
   const fullPrompt = `${scenePrompt} Sound: rich, clear, audible audio matching the scene — natural ambient sound, sound effects, dialogue and music as the scene calls for, at a comfortable volume, never silent.`;
   const aspect = job.aspect_ratio === '9:16' ? '9:16' : '16:9';
-  const client = videoClient !== undefined ? videoClient : lbcVideoClient(fetchImpl);
+  const client = videoClient !== undefined ? videoClient : await lbcVideoClient(fetchImpl);
 
   const release = (patch: any = {}) => db.entities.VideoJob.update(job.id, {
     lease_token: '', lease_until: new Date(0).toISOString(), ...patch,
@@ -310,7 +303,7 @@ export async function runVideoJob({ base44, db, user, jobId, fetchImpl = fetch, 
     if (!client) {
       // No LBC_API_KEY secret in Base44: do NOT fall back to Base44
       // GenerateVideo (spends Base44 integration credits, which are out).
-      throw new Error('video_not_configured');
+      throw new Error('lbc_api_key_missing');
     } else if (!job.segment_request_id) {
       // Submit this scene to fal (via LBC API) and return; the client
       // re-calls "run" to poll. Resumable: request_id is stored on the job.
@@ -372,19 +365,21 @@ export async function runVideoJob({ base44, db, user, jobId, fetchImpl = fetch, 
     const detail = code.split(':').slice(2).join(':').trim();
     const status = Number(code.split(':')[1]) || 0;
     const lower = `${code} ${detail}`.toLowerCase();
-    const error = code === 'video_not_configured'
-      ? 'Video API not set up yet — the owner needs to add the fal.ai key (FAL_KEY) to the LBC AI API in Vercel and redeploy. Finished scenes are saved; tap Try Again after setup.'
+    const error = code === 'lbc_api_key_missing'
+      ? 'Video is not set up yet — LBC_API_KEY is missing in Base44 secrets for this app. Owner: add it in Base44 (same value as Vercel lbc-ai-api), then tap Try Again. Finished scenes are saved.'
+      : code === 'fal_not_configured'
+      ? 'Video API not set up yet — the owner needs to add the fal.ai key (FAL_KEY) to the LBC AI API in Vercel (Production) and redeploy. Finished scenes are saved; tap Try Again after setup.'
       : status === 402 || /insufficient|balance|credit|payment required|exhausted/.test(lower)
         ? `fal.ai has no balance for API video generation (upstream ${status || 402}${detail ? `: ${detail}` : ''}). Free dashboard generations do not cover API calls — add credits at fal.ai, then tap Try Again. Finished scenes are saved.`
         : status === 401 || status === 403 || /unauthorized|invalid.*key|authentication/.test(lower)
-          ? `fal.ai rejected the API key (upstream ${status || 401}${detail ? `: ${detail}` : ''}). Check FAL_KEY in Vercel (lbc-ai-api, Production) is a valid fal key with no extra spaces, redeploy, then tap Try Again.`
+          ? `Video auth failed (upstream ${status || 401}${detail ? `: ${detail}` : ''}) — one of the two keys was rejected. Owner checks in order: 1) Base44 LBC_API_KEY matches the Vercel lbc-ai-api password, 2) FAL_KEY in Vercel (lbc-ai-api, Production) is a valid fal key with no extra spaces, then redeploy and tap Try Again. Finished scenes are saved.`
           : code === 'not_video'
             ? `${sceneLabel} did not come back as a playable video, so it is not shown. Finished scenes are saved — tap Try Again to continue.`
             : `${sceneLabel} could not be created this time${status ? ` (upstream ${status})` : ''}${detail ? `: ${detail}` : ''}. Finished scenes are saved — tap Try Again to continue.`;
     await release({
       status: 'failed', error,
       segment_attempts: (job.segment_attempts || 0) + 1,
-      ...(code === 'video_not_configured' ? {} : { segment_request_id: '', segment_submitted_at: '' }),
+      ...(['lbc_api_key_missing','fal_not_configured'].includes(code) || status === 401 || status === 403 ? {} : { segment_request_id: '', segment_submitted_at: '' }),
     });
   }
   return db.entities.VideoJob.get(job.id);
@@ -396,6 +391,6 @@ export async function retryVideoJob({ base44, db, user, jobId, fetchImpl, videoC
   if (job.status !== 'failed') return job;
   // Resume from the first unfinished scene; a manual retry resets the
   // per-scene failure counter.
-  await db.entities.VideoJob.update(job.id, { status: 'queued', error: '', segment_attempts: 0, segment_request_id: '', segment_submitted_at: '' });
+  await db.entities.VideoJob.update(job.id, { status: 'queued', error: '', segment_attempts: 0 }); // keep segment_request_id: resume polling, never resubmit
   return runVideoJob({ base44, db, user, jobId, fetchImpl, videoClient, nowMs });
 }

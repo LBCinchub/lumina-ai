@@ -11,7 +11,7 @@ function AttachmentPreview({ attachments, onRemove }) {
     <div className="flex flex-wrap gap-2 px-4 pt-3 pb-1">
       {attachments.map((a, i) => (
         <div key={i} className="relative flex items-center gap-1.5 bg-accent rounded-lg px-2.5 py-1.5 pr-7 max-w-[200px]">
-          {a.type === 'image' && <Image className="w-3.5 h-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />}
+          {a.type === 'image' && (a.previewUrl || a.url) ? <img src={a.previewUrl || a.url} alt="" className="w-8 h-8 rounded object-cover shrink-0" /> : a.type === 'image' && <Image className="w-3.5 h-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />}
           {a.type === 'video' && <Video className="w-3.5 h-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />}
           {a.type === 'file' && <FileText className="w-3.5 h-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />}
           <span className="text-xs text-foreground/80 truncate">{a.name}</span>
@@ -28,13 +28,14 @@ function AttachmentPreview({ attachments, onRemove }) {
 }
 
 const Composer = forwardRef(function Composer(
-  { value, onChange, onSubmit, disabled, placeholder = "Speak plainly.", luminaSpeaking = false, onListeningChange, onMicErrorChange, onBargeIn, getSpoken },
+  { value, onChange, onSubmit, disabled, placeholder = "Speak plainly.", luminaSpeaking = false, voiceMode = false, onListeningChange, onMicErrorChange, onBargeIn, getSpoken },
   ref
 ) {
   const textareaRef = useRef(null);
   const fileInputRef = useRef(null);
   const [attachments, setAttachments] = useState([]);
   const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
   const [showPreview, setShowPreview] = useState(false);
 
   const onSubmitRef = useRef(onSubmit);
@@ -54,10 +55,11 @@ const Composer = forwardRef(function Composer(
     getSpoken,
   });
 
-  useImperativeHandle(ref, () => ({ start: startVoice, stop: stopVoice, restart: restartVoice, callerStarted }), [startVoice, stopVoice, restartVoice, callerStarted]);
+  useImperativeHandle(ref, () => ({ start: startVoice, stop: stopVoice, restart: restartVoice, callerStarted, clearAttachments: () => { setAttachments([]); setUploadError(''); } }), [startVoice, stopVoice, restartVoice, callerStarted]);
 
   useEffect(() => { onListeningChange?.(listening); }, [listening, onListeningChange]);
   useEffect(() => { onMicErrorChange?.(micError); }, [micError, onMicErrorChange]);
+  useEffect(() => { if (voiceMode) stopVoice?.(); /* eslint-disable-next-line */ }, [voiceMode]);
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -82,20 +84,30 @@ const Composer = forwardRef(function Composer(
     }
   };
 
-  const handleFileChange = async (e) => {
-    const files = Array.from(e.target.files);
+  const handleFiles = async (fileList) => {
+    const files = Array.from(fileList || []).slice(0, 10);
     if (!files.length) return;
-    e.target.value = '';
-    setUploading(true);
-    const uploaded = await Promise.all(files.map(async (file) => {
-      const { file_url } = await base44.integrations.Core.UploadFile({ file });
-      const mime = file.type;
-      const type = mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : 'file';
-      return { url: file_url, name: file.name, type, mime, size: file.size };
-    }));
-    setAttachments(prev => [...prev, ...uploaded]);
-    setUploading(false);
+    setUploadError(''); setUploading(true);
+    try {
+      const results = await Promise.allSettled(files.map(async (file) => {
+        if (!file.size) throw new Error(`${file.name}: empty file`);
+        if (file.size > 10 * 1024 * 1024) throw new Error(`${file.name}: over 10 MB — use a smaller photo`);
+        if (/heic|heif/i.test(file.type + file.name)) throw new Error(`${file.name}: HEIC not supported — share/export as JPEG`);
+        const res = await base44.integrations.Core.UploadFile({ file });
+        const file_url = res?.file_url || res?.data?.file_url || res?.url;
+        if (!file_url) throw new Error(`${file.name}: upload returned no URL`);
+        const mime = file.type || 'application/octet-stream';
+        const type = mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : 'file';
+        return { url: file_url, previewUrl: type === 'image' ? URL.createObjectURL(file) : '', name: file.name, type, mime, size: file.size };
+      }));
+      const ok = results.filter(r => r.status === 'fulfilled').map(r => r.value);
+      const bad = results.filter(r => r.status === 'rejected').map(r => String(r.reason?.message || r.reason));
+      if (ok.length) setAttachments(prev => [...prev, ...ok].slice(0, 10));
+      if (bad.length) setUploadError(`Upload failed: ${bad.join('; ')}. Try again — text still sends.`);
+    } catch (err) { setUploadError(`Upload failed: ${String(err?.message || err).slice(0,180)}`); }
+    finally { setUploading(false); }
   };
+  const handleFileChange = (e) => { const f = e.target.files; e.target.value = ''; handleFiles(f); };
 
   const canSend = (value.trim() || attachments.length) && !disabled && !uploading;
 
@@ -106,6 +118,7 @@ const Composer = forwardRef(function Composer(
         "transition-all duration-300",
         "focus-within:border-foreground/30 focus-within:shadow-[0_2px_20px_-8px_hsl(var(--foreground)/0.15)]",
       )}>
+        {uploadError && <div role="alert" className="mx-4 mt-3 rounded-lg bg-red-500/10 border border-red-500/30 px-3 py-2 text-xs text-red-200">{uploadError}</div>}
         <AttachmentPreview
           attachments={attachments}
           onRemove={(i) => setAttachments(prev => prev.filter((_, idx) => idx !== i))}
@@ -137,25 +150,24 @@ const Composer = forwardRef(function Composer(
             showPreview && "border-r border-border/50"
           )}>
             <div className="flex items-end gap-2 px-4 py-3 flex-1 min-h-0">
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={disabled || uploading}
-                className="shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-all disabled:opacity-30 disabled:cursor-not-allowed"
-                aria-label="Attach file"
+              <label
+                htmlFor="lbc-chat-file-input"
+                className="shrink-0 w-11 h-11 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-all cursor-pointer"
+                aria-label="Attach photo or file" title="Attach photo or file"
               >
                 {uploading
                   ? <span className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
                   : <Paperclip className="w-4 h-4" strokeWidth={1.75} />
                 }
-              </button>
+              </label>
 
               <input
+                id="lbc-chat-file-input"
                 ref={fileInputRef}
                 type="file"
                 accept="image/*,video/*,.pdf,.doc,.docx,.txt,.csv,.xls,.xlsx"
                 multiple
-                className="hidden"
+                className="sr-only absolute w-px h-px opacity-0"
                 onChange={handleFileChange}
               />
 
@@ -164,6 +176,9 @@ const Composer = forwardRef(function Composer(
                 value={value}
                 onChange={(e) => onChangeRef.current(e.target.value)}
                 onKeyDown={handleKeyDown}
+                onPaste={(e) => { const f = e.clipboardData?.files; if (f?.length) { e.preventDefault(); handleFiles(f); } }}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => { e.preventDefault(); handleFiles(e.dataTransfer?.files); }}
                 placeholder={uploading ? "Uploading…" : listening ? "Listening…" : luminaSpeaking ? "Assistant is speaking…" : placeholder}
                 rows={1}
                 aria-label="Message LBC AI"
@@ -180,7 +195,7 @@ const Composer = forwardRef(function Composer(
                   <button
                     type="button"
                     onClick={toggleVoice}
-                    disabled={disabled || luminaSpeaking}
+                    disabled={disabled || luminaSpeaking || voiceMode}
                     className={cn(
                       "shrink-0 w-8 h-8 rounded-full flex items-center justify-center transition-all",
                       listening
