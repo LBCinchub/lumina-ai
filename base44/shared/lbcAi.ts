@@ -15,8 +15,8 @@
 //
 // Known differences vs Base44 InvokeLLM:
 // - add_context_from_internet: the LBC API has no live-web tool yet, so
-//   the model is told it has no live web access and must not invent
-//   citations. Callers that already fetch pages themselves are fine.
+//   live-search calls route to Base44 InvokeLLM (Gemini grounding) —
+//   real search with citations, never a fake "searched" answer.
 // - file_urls: URLs are passed to the model as references in the prompt;
 //   file contents are not fetched by the API yet.
 
@@ -71,6 +71,20 @@ function parseJsonReply(text: string): unknown {
  * @returns String reply, or parsed object when response_json_schema is set.
  */
 export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promise<any> {
+  // Live web search must actually search. The LBC API cannot, so grounded
+  // calls go through Base44 InvokeLLM even when LBC_API_KEY is set.
+  if (params.add_context_from_internet) {
+    try {
+      return await client.integrations.Core.InvokeLLM({ ...params, model: params.model || 'gemini_3_flash' });
+    } catch (e) {
+      if (!lbcApiKey()) throw e;
+      // Grounded search failed (e.g. credits): fall through to LBC API
+      // ungrounded rather than taking chat down. Caller prompt already
+      // forbids inventing citations when search is off.
+      params = { ...params, add_context_from_internet: false,
+        prompt: String(params.prompt || '') + '\n\nNote: live web search failed for this answer. Say so plainly, state uncertainty, and do not invent sources or citations.' };
+    }
+  }
   const key = lbcApiKey();
   if (!key) {
     // Fallback until the owner adds the LBC_API_KEY secret in Base44.
@@ -80,9 +94,6 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
   let prompt = String(params.prompt || '');
   if (Array.isArray(params.file_urls) && params.file_urls.length) {
     prompt += `\n\nAttached file URLs (reference only; contents are not fetched in this call):\n${params.file_urls.join('\n')}`;
-  }
-  if (params.add_context_from_internet) {
-    prompt += '\n\nNote: you do not have live web access in this call. Answer from your knowledge, state uncertainty plainly, and do not invent sources or citations.';
   }
   if (params.response_json_schema) {
     prompt += `\n\nRespond with ONLY a JSON object matching this JSON schema. No markdown, no code fences, no commentary:\n${JSON.stringify(params.response_json_schema)}`;

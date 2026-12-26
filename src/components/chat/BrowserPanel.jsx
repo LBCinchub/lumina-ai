@@ -77,8 +77,8 @@ export default function BrowserPanel({ initialUrl, onClose }) {
     setSources(s => [next, ...s.filter(x => x !== next)].slice(0, 8));
   };
   return (
-    <section aria-label="Agent web browser" className="shrink-0 border-t border-border/60 bg-background">
-      <div className="max-w-3xl mx-auto px-3 md:px-8 py-3 space-y-2">
+    <section aria-label="Agent web browser" className="shrink-0 max-h-[52dvh] overflow-y-auto overscroll-contain border-t border-border/60 bg-background">
+      <div className="w-full max-w-4xl mx-auto px-3 sm:px-6 md:px-8 py-3 space-y-2">
         <div className="flex items-center gap-2">
           <Globe className="w-4 h-4 shrink-0" />
           <span className="text-sm font-medium">Browser</span>
@@ -103,11 +103,11 @@ export default function BrowserPanel({ initialUrl, onClose }) {
           </label>
         )}
         {url && (
-          <iframe key={url} title="Web page preview" src={url} sandbox="allow-scripts allow-same-origin allow-forms"
-            className="w-full h-[42vh] rounded-xl border border-border bg-white"
+          <iframe key={url} title="Web page preview" src={url} sandbox="allow-scripts" referrerPolicy="no-referrer"
+            className="w-full h-[30dvh] min-h-[200px] max-h-[380px] rounded-xl border border-border bg-white"
             onLoad={() => setStatus('Preview loaded. If it looks blank, that site blocks previews — use New tab.')} />
         )}
-        <div className="rounded-xl border border-teal-500/40 bg-teal-500/5 px-3 py-2 space-y-2">
+        <details className="rounded-xl border border-teal-500/40 bg-teal-500/5 px-3 py-2 space-y-2"><summary className="text-sm font-medium cursor-pointer">Control in your Chrome</summary>
           <div className="text-sm font-medium" role="status">{extensionStatusLabel(extState)}</div>
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={!url || !ext || extBusy} onClick={() => extDo('openTab', { url })} className="min-h-[40px] px-3 rounded-lg bg-teal-600 text-white text-sm disabled:opacity-40">Open in Chrome</button>
@@ -125,8 +125,8 @@ export default function BrowserPanel({ initialUrl, onClose }) {
           {pageText && <div className="text-xs whitespace-pre-wrap max-h-32 overflow-auto rounded-lg bg-background/60 p-2">{pageText}</div>}
           {!ext && <details className="text-xs"><summary className="cursor-pointer underline">Install LBC Browser extension (2 min)</summary>
             <ol className="list-decimal ml-4 mt-1 space-y-1">{EXT_INSTALL_STEPS.map((s, i) => <li key={i}>{s}</li>)}</ol></details>}
-        </div>
-        <div className="rounded-xl border border-violet-500/40 bg-violet-500/5 px-3 py-2 space-y-2">
+        </details>
+        <details className="rounded-xl border border-violet-500/40 bg-violet-500/5 px-3 py-2 space-y-2"><summary className="text-sm font-medium cursor-pointer">Agent computer</summary>
           <div className="text-sm font-medium">Agent computer {ac?.connected ? 'connected ✓ — his own browser, no extension needed' : 'not connected yet'}</div>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={acRun} className="min-h-[40px] px-3 rounded-lg bg-violet-600 text-white text-sm">Run on agent computer</button>
@@ -138,7 +138,7 @@ export default function BrowserPanel({ initialUrl, onClose }) {
           {acTask?.logs?.length > 0 && <div className="text-xs whitespace-pre-wrap max-h-32 overflow-auto rounded-lg bg-background/60 p-2">{acTask.logs.map((l, i) => <div key={i}>{l.status}: {l.message}</div>)}</div>}
           {!ac?.connected && <details className="text-xs"><summary className="cursor-pointer underline">Set up the agent computer (server)</summary>
             <ol className="list-decimal ml-4 mt-1 space-y-1">{AGENT_COMPUTER_SETUP.map((s, i) => <li key={i}>{s}</li>)}</ol></details>}
-        </div>
+        </details>
         {sources.length > 0 && (
           <div className="text-xs text-muted-foreground">Sources / opened: {sources.map(s => (
             <a key={s} className="underline break-all mr-2" href={s} target="_blank" rel="noreferrer">{s}</a>))}
