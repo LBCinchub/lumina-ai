@@ -606,4 +606,4 @@ body:has(.brand-logo-variant-ultra):not(:has(.brand-logo-variant-hub,.brand-logo
 @keyframes brand-logo-led-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
 @keyframes brand-logo-led-float{0%,100%{transform:translate(0,0) rotate(-1.2deg) scale(1.03)}25%{transform:translate(2px,-4px) rotate(.6deg) scale(1.06)}50%{transform:translate(0,-6px) rotate(1.2deg) scale(1.08)}75%{transform:translate(-2px,-3px) rotate(.2deg) scale(1.06)}}
 @keyframes brand-logo-led-speak{0%,100%{transform:translateY(-2px) scale(1.04)}50%{transform:translateY(-5px) scale(1.1)}}
-@media(prefers-reduced-motion:reduce){.brand-logo-live .brand-logo-img{animation:none!important}}
+@media(prefers-reduced-motion:reduce){.brand-logo-live .brand-logo-img,.brand-logo-live.brand-logo-living .brand-logo-img,.brand-logo-live.brand-logo-speaking .brand-logo-img{animation:none!important}}

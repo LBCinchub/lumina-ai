@@ -88,3 +88,13 @@ test('corners transparent regardless of ancestor stacking contexts (clip + radia
   assert.match(logo, /brand-logo-frame[^`]*overflow-hidden[^`]*rounded-full/);
   assert.doesNotMatch(logo, /overflow-visible/);
 });
+
+// Reduced-motion must beat the living/speaking img rules on specificity:
+// both are !important, and `.brand-logo-live.brand-logo-living .brand-logo-img`
+// (3 classes) outranks a plain `.brand-logo-live .brand-logo-img` (2), so the
+// reduced-motion block must name the living/speaking selectors explicitly.
+test('reduced-motion disables living/speaking img animation (specificity)', () => {
+  const css = read('src/index.css');
+  const led = css.slice(css.indexOf('In-app logo LED blend fix'));
+  assert.match(led, /@media\(prefers-reduced-motion:reduce\)\{\.brand-logo-live \.brand-logo-img,\.brand-logo-live\.brand-logo-living \.brand-logo-img,\.brand-logo-live\.brand-logo-speaking \.brand-logo-img\{animation:none!important\}\}/);
+});
