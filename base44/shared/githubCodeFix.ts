@@ -22,7 +22,8 @@ export const MAX_FIX_FILE_CHARS = 200_000;
 export const MAX_READ_FILE_CHARS = 60_000;
 export const FIX_CONFIRMATION_TTL_SECONDS = 900;
 
-const REPO_RE = /\b([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\b/;
+const REPO_RE = /\b([A-Za-z][A-Za-z0-9_.-]*)\/([A-Za-z][A-Za-z0-9_.-]*)\b/;
+const NOT_REPO = new Set(['part','labour','labor','km','h','hr','and','or','per','customer','invoice','estimate']);
 const FIX_RE = /\b(fix|repair|edit|change|update|patch|push|commit)\b/i;
 
 // "fix the header in LBCinchub/lumina-ai", "fix X on github".
@@ -32,8 +33,10 @@ const FIX_RE = /\b(fix|repair|edit|change|update|patch|push|commit)\b/i;
 export function detectCodeFixIntent(message: unknown) {
   const text = String(message || '').trim().replace(/\s+/g, ' ');
   if (!text || !FIX_RE.test(text)) return null;
+  if (/\b(live search|weather|market price)\b/i.test(text) && !(/\b[A-Za-z][\w.-]*\/[A-Za-z][\w.-]*\b/.test(text) || /\bon git\s?hub\b/i.test(text))) return null;
+  if (/\b(estimate|invoice|quote|customer)\b/i.test(text) && !(/\b[A-Za-z][\w.-]*\/[A-Za-z][\w.-]*\b/.test(text) || /\bon git\s?hub\b/i.test(text))) return null;
   const m = text.match(REPO_RE);
-  const repo = m && !/github\.com/i.test(m[0]) ? `${m[1]}/${m[2].replace(/[.,;:!?]+$/, '')}` : null;
+  const repo = m && !NOT_REPO.has(m[1].toLowerCase()) && !NOT_REPO.has(m[2].toLowerCase()) && !/github\.com/i.test(m[0]) ? `${m[1]}/${m[2].replace(/[.,;:!?]+$/, '')}` : null;
   if (!repo && !/\bgit\s?hub\b/i.test(text)) return null;
   if (/\b(connect|reconnect|link|authorize)\b/i.test(text) || /\b(sign|log) in\b/i.test(text)) return null;
   const task = text

@@ -46,24 +46,67 @@ function setVoiceSpeaking(on) {
   document.documentElement.dataset.lbcVoiceSpeaking = speaking ? 'true' : 'false';
   window.dispatchEvent(new CustomEvent(VOICE_SPEAKING_EVENT, { detail: { speaking } }));
 }
-// Speak via LBC API. Returns cancel fn. onDone(ok) always called once
-// unless cancelled. No browser-voice fallback (clean single plug).
+// Shared audio element primed inside a user gesture (iOS autoplay policy:
+// a fresh Audio after an async fetch is blocked). unlockLbcVoice must be
+// called synchronously from tap/click handlers.
+let sharedAudio = null; let activeCancel = null; let unlockGen = 0;
+export function unlockLbcVoice() {
+  try {
+    if (!sharedAudio) sharedAudio = new Audio();
+    sharedAudio.src = 'data:audio/mp3;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4Ljc2LjEwMAAAAAAAAAAAAAAA//tQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWGluZwAAAA8AAAACAAADhAC7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7//////////////////////////////////////////////////////////////////8AAAAATGF2YzU4LjEzAAAAAAAAAAAAAAAAJAAAAAAAAAAAAYYoRwH/AAAAAAAAAAAAAAAAAAAA//tQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWGluZwAAAA8AAAACAAADhAC7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7//////////////////////////////////////////////////////////////////8AAAAATGF2YzU4LjEzAAAAAAAAAAAAAAAAJAAAAAAAAAAAAYYoRwH/AAAAAAAAAAAAAAAAAAAA';
+    const g = ++unlockGen; const pr = sharedAudio.play(); pr?.then(() => { if (g === unlockGen && !activeCancel) { sharedAudio.pause(); sharedAudio.currentTime = 0; } }).catch(() => {});
+    try { window.speechSynthesis?.getVoices(); } catch {}
+  } catch {}
+}
+function browserVoiceFallback(text, finish, signal, onStart) {
+  try {
+    const synth = window.speechSynthesis; if (!synth) return finish(false, 'not_allowed');
+    const u = new SpeechSynthesisUtterance(text.slice(0, 900));
+    const voices = synth.getVoices() || [];
+    u.voice = voices.find(v => /en/i.test(v.lang) && /female|samantha|zira|aria|jenny/i.test(v.name)) || voices.find(v => /en/i.test(v.lang)) || null;
+    u.onstart = () => { signal(true); onStart?.(); };
+    u.onend = () => finish(true); u.onerror = () => finish(false, 'fallback_failed');
+    synth.cancel(); synth.speak(u);
+  } catch { finish(false, 'fallback_failed'); }
+}
+// Speak via LBC API, browser-voice fallback so user always hears something.
+// onDone(ok, errorKind) always called once unless cancelled.
 export function speakLbcVoice(text, { voice = loadVoice(), onStart, onDone } = {}) {
-  let cancelled = false; let audio = null; let signalled = false; let finished = false;
+  activeCancel?.(); unlockGen++; // single owner of shared audio
+  let cancelled = false; let signalled = false; let finished = false;
   const signal = (on) => { if (on !== signalled) { signalled = on; setVoiceSpeaking(on); } };
-  const finish = (ok) => { if (finished || cancelled) return; finished = true; signal(false); onDone?.(ok); };
+  const finish = (ok, err) => { if (finished) return; finished = true; signal(false); onDone?.(ok, err); };
+  const chunks = String(text || '').match(/[^.!?]+[.!?]+|[^.!?]+$/g)?.map(c => c.trim()).filter(Boolean) || [];
+  const queue = []; let cur = '';
+  for (const c of chunks) { if ((cur + ' ' + c).length > 900 && cur) { queue.push(cur); cur = c; } else cur = cur ? cur + ' ' + c : c; }
+  if (cur) queue.push(cur);
   (async () => {
-    try {
-      const res = await base44.functions.invoke('lbcVoice', { text: String(text || '').slice(0, 2000), voice });
-      const d = res?.data || res || {};
+    const all = queue.length ? queue : [String(text || '')];
+    for (let qi = 0; qi < all.length; qi++) { const chunk = all[qi];
       if (cancelled) return;
-      if (!d.audio_base64) throw new Error(d.error || 'voice failed');
-      audio = new Audio(`data:audio/${d.format || 'mp3'};base64,${d.audio_base64}`);
-      audio.onplay = () => { signal(true); onStart?.(); };
-      audio.onended = () => finish(true);
-      audio.onerror = () => finish(false);
-      await audio.play();
-    } catch { finish(false); }
+      try {
+        const res = await base44.functions.invoke('lbcVoice', { text: chunk.slice(0, 2000), voice });
+        const d = res?.data || res || {};
+        if (cancelled) return;
+        if (!d.audio_base64) throw new Error(d.error || 'voice failed');
+        const fmt = String(d.format || 'mp3').replace(/^audio\//, '').replace(/^\./, '').replace('mpeg', 'mp3');
+        if (!sharedAudio) sharedAudio = new Audio();
+        const audio = sharedAudio;
+        await new Promise((resolve, reject) => {
+          audio.onplay = () => { signal(true); onStart?.(); };
+          audio.onended = resolve; audio.onerror = () => reject(new Error('decode'));
+          audio.src = `data:audio/${fmt};base64,${d.audio_base64}`;
+          audio.play().catch(reject);
+        });
+      } catch (e) {
+        console.warn('LBC voice failed, browser fallback', e?.name || e?.message || e);
+        if (!cancelled) return browserVoiceFallback(all.slice(qi).join(' '), finish, signal, onStart); // only unplayed remainder
+        return;
+      }
+    }
+    finish(true);
   })();
-  return () => { cancelled = true; signal(false); try { audio?.pause(); } catch {} };
+  const cancel = () => { if (cancelled) return; cancelled = true; signal(false); try { sharedAudio?.pause(); } catch {} try { window.speechSynthesis?.cancel(); } catch {} if (activeCancel === cancel) activeCancel = null; finish(false, 'cancelled'); };
+  activeCancel = cancel;
+  return cancel;
 }

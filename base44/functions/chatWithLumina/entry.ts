@@ -220,7 +220,8 @@ export default async function(req) {
     await saveMessageAttachments(db, user, conversation_id, userMessage.id, normalizeAttachments(attachments, file_urls));
 
     // --- Plugin commands (typed, server-resolved): show/install/enable/use.
-    const pluginCmd = detectPluginCommand(msgStr);
+    const searchTask = live_search && /\b(live search|search|google|look up|weather|news|price|market|cite|sources|score|stock|exchange rate|current|latest|today|yesterday)\b/i.test(msgStr);
+    const pluginCmd = (searchTask || file_urls?.length) ? null : detectPluginCommand(msgStr);
     if (pluginCmd) {
       const content = await handlePluginCommand(pluginCmd, { base44, db, user, timezone });
       await db.entities.Message.create({ conversation_id, role: 'assistant', content, owner_email: user.email });
@@ -231,7 +232,7 @@ export default async function(req) {
     // are recognised here, before delegation, so a connect request explains the
     // access and hands off to the real OAuth flow behind a button. Nothing is
     // connected from chat, and no token is ever produced.
-    const connectorIntent = detectConnectorIntent(msgStr);
+    const connectorIntent = (searchTask || file_urls?.length) ? null : detectConnectorIntent(msgStr);
     if (connectorIntent) {
       const { content } = await handleConnectorIntent(connectorIntent, { base44, user });
       await db.entities.Message.create({ conversation_id, role: 'assistant', content, owner_email: user.email });
@@ -245,7 +246,7 @@ export default async function(req) {
     // githubRelease (fresh branch + PR, never base, never auto-merge),
     // using the one existing GitHub connector. Founder/admin only, same
     // gate as githubRelease itself.
-    const codeFixIntent = detectCodeFixIntent(msgStr);
+    const codeFixIntent = (searchTask || file_urls?.length) ? null : detectCodeFixIntent(msgStr);
     if (codeFixIntent) {
       const outcome = (isFounderEmail(user.email) || isAdmin(user))
         ? await handleCodeFix(codeFixIntent, {
@@ -356,7 +357,8 @@ export default async function(req) {
     // Model Tier, the user's own choice in Settings: 'highest' answers with the
     // main model, which cannot search, so per-message live web search is off.
     // Attachments and live web search are never combined in one call.
-    const liveWeb = webEnabled && !(file_urls && file_urls.length) && live_search === true; // gated: toggle/intent only, default chat stays on LBC API
+    const needsLive = /\b(live search|search|google|look up|weather|news|price|market|cite|sources|score|stock|exchange rate|current|latest|today|yesterday|who won|who is the)\b/i.test(msgStr) && !/^(hi|hello|hey|thanks|thank you|ok|okay)\b[^.]{0,30}$/i.test(msgStr.trim()); // greetings/tasks never trigger live-search warnings
+    const liveWeb = webEnabled && needsLive && !(file_urls && file_urls.length) && live_search === true;
     const noLiveWebNote = liveWeb ? '\nLIVE WEB SEARCH IS ON FOR THIS ANSWER: you must ground current facts in live web results and cite named markdown links for sources actually used. Never say live search is disabled or off; earlier turns saying so are superseded. Compare sources when asked and show where they agree/disagree.\n' : '\nLIVE WEB SEARCH IS OFF FOR THIS ANSWER: do not claim you searched, and cite only sources present above. For news, prices or other current facts, say your information may be out of date.\n';
 
     // --- Live page reading: when the user's message contains links, LBC AI
@@ -480,7 +482,7 @@ Respond directly without prefixing your role name.`;
     // Deterministic: a detected image request ALWAYS goes through the
     // server-side image tool and returns an inline-image marker — never code
     // that draws the image. Any failure returns an honest, specific error.
-    const hasImageIntent = /\b(generate|create|draw|make|design|paint|imagine|show|render|visualize|produce|sketch|illustrate|depict)\b/i.test(message) &&
+    const hasImageIntent = !(file_urls?.length) && /\b(generate|create|draw|make|design|paint|imagine|show|render|visualize|produce|sketch|illustrate|depict)\b/i.test(message) &&
       /\b(image|picture|photo|pic|artwork|illustration|visual|art|painting|portrait|scene|landscape|logo|icon|poster|wallpaper|drawing|render|graphic|meme|thumbnail|banner|avatar|mockup|cover|sprite|sticker)\b/i.test(message);
 
     let assistantContent;
@@ -542,7 +544,7 @@ Respond directly without prefixing your role name.`;
       if (text) await db.entities.Message.create({ conversation_id, role: 'assistant', content: text, owner_email: user.email });
       (async () => { try { await base44.entities.Conversation.update(conversation_id, { last_message_at: new Date().toISOString() }); } catch (_) {} })();
       const primary = text || toolImages[toolImages.length - 1];
-      return Response.json({ content: primary, images: text ? toolImages : toolImages.slice(0, -1), live_search: { requested: live_search, used: wantsResearch, degraded: false } });
+      return Response.json({ content: primary, images: text ? toolImages : toolImages.slice(0, -1), live_search: { requested: live_search, used: wantsResearch && /\]\(<?https?:\/\//.test(primary), degraded: wantsResearch && !/\]\(<?https?:\/\//.test(primary) } });
     }
 
     // --- Memory extraction and the first-turn title need only the user's

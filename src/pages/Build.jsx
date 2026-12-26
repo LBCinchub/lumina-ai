@@ -149,10 +149,8 @@ export default function Build() {
 
   const loadProjects = useCallback(async () => {
     setLoadingProjects(true);
-    const data = await base44.entities.BuildProject.list('-last_built_at', 50);
-    setProjects(data);
-    setLoadingProjects(false);
-    return data;
+    try { const data = await base44.entities.BuildProject.list('-last_built_at', 50); setProjects(data); return data; }
+    catch { return []; } finally { setLoadingProjects(false); }
   }, []);
 
   useEffect(() => {
@@ -283,24 +281,34 @@ export default function Build() {
       setMessages(finalMessages); setLatestHTML(nextHTML); if (imageUrl) setLatestImageUrl(imageUrl);
       // Chunked save retries: full payload, then trimmed messages/no image,
       // then html-only minimal — fuller sites exceed entity payload limits.
+      const clean = (o) => Object.fromEntries(Object.entries(o).filter(([,v]) => v !== null && v !== undefined));
       const saveAttempts = [
-        projectData,
-        { ...projectData, image_url: undefined, messages: finalMessages.slice(-6).map(m => ({ ...m, content: String(m.content || '').slice(0, 2000) })) },
-        { html: nextHTML, messages: finalMessages.slice(-2), last_built_at: projectData.last_built_at },
+        clean(projectData),
+        clean(projectData), // identical retry for transient failures before degrading
+        clean({ ...projectData, image_url: undefined, messages: finalMessages.slice(-6).map(m => ({ ...m, content: String(m.content || '').slice(0, 2000) })) }),
+        clean({ title, html: nextHTML, last_built_at: projectData.last_built_at }),
       ];
       let saved = null, saveError = null;
       for (const attempt of saveAttempts) {
         try {
-          saved = activeProjectId
-            ? await base44.entities.BuildProject.update(activeProjectId, attempt)
-            : await base44.entities.BuildProject.create({ title: title || 'Untitled project', ...attempt });
+          try {
+            saved = activeProjectId
+              ? await base44.entities.BuildProject.update(activeProjectId, attempt)
+              : await base44.entities.BuildProject.create({ title: title || 'Untitled project', ...attempt });
+          } catch (e) {
+            if (activeProjectId && (e?.status === 404 || e?.response?.status === 404)) saved = await base44.entities.BuildProject.create({ title: title || 'Untitled project', ...attempt });
+            else throw e;
+          }
           break;
         } catch (e) { saveError = e; }
       }
-      if (!saved) throw saveError || new Error('save failed');
-      const projectId = activeProjectId || saved.id;
+      if (!saved) {
+        const kb = nextHTML ? Math.round(new Blob([nextHTML]).size/1024) : 0;
+        throw new Error(`save failed (${saveError?.status || saveError?.response?.status || 'no status'}: ${String(saveError?.message || saveError || '').slice(0,160)}) html ${kb}KB — preview is showing but not saved. Retry or ask for a simpler page.`);
+      }
+      const projectId = saved.id || activeProjectId;
       setActiveProjectId(projectId);
-      setProjects(prev => [saved, ...prev.filter(project => project.id !== projectId)].slice(0, 50));
+      setProjects(prev => [saved, ...prev.filter(project => project.id !== projectId && project.id !== activeProjectId)].slice(0, 50));
       setMessages(finalMessages);
       setLatestHTML(nextHTML);
       if (imageUrl) setLatestImageUrl(imageUrl);
@@ -309,14 +317,13 @@ export default function Build() {
         base44.entities.ProjectHistory.create({
           project_id: projectId,
           html: nextHTML,
-          image_url: imageUrl || latestImageUrl,
-          messages: finalMessages,
+          messages: finalMessages.slice(-6),
           is_auto: true
-        }).catch(() => {});
+        }).catch((e) => console.warn('ProjectHistory save failed', e?.message || e));
       }
     } catch (err) {
       setInput(prev => prev || trimmed);
-      setMessages(prev => [...prev, { role: 'assistant', content: 'That build step failed — if a preview is showing it may not be saved. Try again, or ask for a simpler page.', id: Date.now() + 1 }]);
+      setMessages(prev => [...prev, { role: 'assistant', content: `That build step failed — ${String(err?.message || err).slice(0,220)}`, id: Date.now() + 1 }]);
     } finally {
       buildInFlight.current = false;
       setSending(false);

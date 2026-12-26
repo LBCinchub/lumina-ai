@@ -3,7 +3,9 @@ import TypewriterMarkdown from '@/components/chat/TypewriterMarkdown';
 import LbcAvatar from '@/components/brand/LbcAvatar';
 import CopyResponse from '@/components/chat/CopyResponse';
 import markdownComponents from '@/components/chat/markdownComponents';
-import { Download, RefreshCw } from 'lucide-react';
+import { Download, RefreshCw, Volume2, Square } from 'lucide-react';
+import { speakLbcVoice, unlockLbcVoice } from '@/lib/lbcVoice';
+import { speechText } from '@/hooks/useSpeechOutput';
 import { cn } from '@/lib/utils';
 import ChatTaskCard from '@/components/chat/ChatTaskCard';
 import VideoJobCard from '@/components/chat/VideoJobCard';
@@ -80,6 +82,7 @@ function GeneratedImage({ url, caption }) {
 }
 
 export default function MessageBubble({ message, isLatest, onOpenEmail }) {
+  const [listening, setListening] = useState(false); const cancelListen = React.useRef(null);
   const isUser = message.role === 'user';
   // Only the turn on screen animates; older replies keep a still avatar so a
   // long thread costs nothing to scroll.
@@ -97,7 +100,7 @@ export default function MessageBubble({ message, isLatest, onOpenEmail }) {
     imageCaption = parts[1]?.trim() || '';
   }
 
-  const fileUrls = message.file_urls || [];
+  const fileUrls = (message.attachments?.length ? [] : message.file_urls || []); // attachments render once
 
   if (isUser) {
     return (
@@ -156,7 +159,15 @@ export default function MessageBubble({ message, isLatest, onOpenEmail }) {
         {video && <VideoJobCard jobId={video.jobId} />}
         {connect && <ConnectServiceCta serviceId={connect.serviceId} conversationId={message.conversation_id} />}
         {email && <EmailDraftCard runId={email.runId} onOpen={onOpenEmail} />}
-        {!isImageMessage && !isError && message.content && <CopyResponse text={bodyText} />}
+        {!isImageMessage && !isError && message.content && (
+          <div className="flex items-center gap-1">
+            <CopyResponse text={bodyText} />
+            <button type="button" aria-label={listening ? 'Stop listening' : 'Listen to this message'}
+              className="min-w-11 min-h-11 inline-flex items-center gap-1 rounded-lg px-2 text-xs text-muted-foreground hover:bg-accent"
+              onClick={() => { if (listening) { cancelListen.current?.(); setListening(false); return; } unlockLbcVoice(); setListening(true); cancelListen.current = speakLbcVoice(speechText(bodyText), { onDone: () => setListening(false) }); }}>
+              {listening ? <Square className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />} {listening ? 'Stop' : 'Listen'}
+            </button>
+          </div>)}
       </div>
     </div>
   );

@@ -32,15 +32,24 @@ export function parseBingRss(xml: string): LiveSource[] {
   return out;
 }
 
+export function cleanSearchQuery(raw: string): string {
+  return String(raw||'').replace(/^live search( test)?:\s*/i,'').replace(/\blive search\s*(for|about)?\b/i,'')
+    .replace(/please cite.*$/i,'').replace(/cite (your )?sources.*$/i,'')
+    .replace(/is git\s?hub connected\??/i,'').replace(/\s+/g,' ').trim().slice(0,300);
+}
+export function sourcesFooter(sources: LiveSource[]): string {
+  const esc=(s:string)=>s.replace(/[\[\]]/g,''); return sources.length ? '\n\nSources:\n' + sources.map((s,i)=>`${i+1}. [${esc(s.title)}](<${s.url.replace(/[()<>\s]/g,'')}>)`).join('\n') : '';
+}
 export function deriveSearchQuery(prompt: string, explicit?: string): string {
-  if (explicit && explicit.trim()) return explicit.trim().slice(0, 300);
+  if (explicit && explicit.trim()) return cleanSearchQuery(explicit);
   const lines = String(prompt || '').split('\n').map(s => s.trim()).filter(Boolean);
   const user = [...lines].reverse().find(l => /^(user|human)[:：]/i.test(l));
   const raw = (user ? user.replace(/^(user|human)[:：]\s*/i, '') : lines[lines.length - 1] || '');
-  return raw.replace(/^live search( test)?:\s*/i,'').replace(/please cite.*$/i,'').replace(/cite (your )?sources.*$/i,'').slice(0,300);
+  return cleanSearchQuery(raw);
 }
 
 export async function hostedLiveSearch(query: string, fetchFn: typeof fetch = fetch): Promise<LiveSource[]> {
+  if (!String(query||'').trim()) return [];
   const q = encodeURIComponent(query);
   const attempts: Array<[string, (t: string) => LiveSource[]]> = [
     [`https://html.duckduckgo.com/html/?q=${q}`, parseDuckDuckGo],

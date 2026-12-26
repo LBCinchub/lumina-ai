@@ -38,7 +38,7 @@ function fixture({ plan = 'ultra', allowed = true, videoUrl = 'https://media.inv
   let submits = 0;
   const videoClient = {
     submit: vi.fn(async () => {
-      if (videoNotConfigured) throw new Error('video_not_configured');
+      if (videoNotConfigured) throw new Error('fal_not_configured');
       if (genFails) throw new Error('video_submit_failed');
       return { request_id: `req-${++submits}` };
     }),

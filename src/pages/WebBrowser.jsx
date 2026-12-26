@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { toBrowserUrl, needsApproval } from '@/lib/webBrowser';
+import { toBrowserUrl, needsApproval, parseSearchIntent, parseBrowserIntent } from '@/lib/webBrowser';
 import {
   extensionRequest, dispatchBrowserInput, summarizeExtensionResult,
   sanitizePlanSteps, EXT_INSTALL_STEPS,
@@ -149,9 +149,9 @@ export default function WebBrowser() {
       setStatus({ tone: 'warn', text: 'Approval needed first: this looks like submit / login / purchase. Tick approve below, then run — Chrome will ask again before the risky step.' });
       return;
     }
-    // GitHub intents first: answered from the user's connected GitHub
-    // account (server-side token), never degraded to a Google search.
-    const gh = parseGitHubIntent(text);
+    // Search/browser/estimate first — GitHub must not hijack them.
+    const searchFirst = parseSearchIntent(text) || parseBrowserIntent(text);
+    const gh = searchFirst ? null : parseGitHubIntent(text);
     if (gh) {
       // Every GitHub attempt is recorded in the log — success or blocked.
       const logGh = (status, message) => setTaskLog(prev => [...prev, { status, message }].slice(-30));

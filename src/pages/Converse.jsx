@@ -18,10 +18,8 @@ import ContextSelector from '@/components/converse/ContextSelector';
 import DeepSearchDialog from '@/components/research/DeepSearchDialog';
 import DocumentDialog from '@/components/documents/DocumentDialog';
 import { useExportPDF } from '@/hooks/useExportPDF';
-import { useSpeechOutput, speechText } from '@/hooks/useSpeechOutput';
-import { useCallTurns } from '@/hooks/useCallTurns';
-import { useVoiceOnset } from '@/hooks/useVoiceOnset';
-import LiveCallOverlay from '@/components/chat/LiveCallOverlay';
+import { useSpeechOutput } from '@/hooks/useSpeechOutput';
+import { useCall } from '@/components/call/CallProvider';
 import ExportDialog from '@/components/chat/ExportDialog';
 import ImageStudio from '@/components/twin/ImageStudio';
 import PluginLibrary from '@/components/plugins/PluginLibrary';
@@ -66,18 +64,16 @@ export default function Converse() {
   const activeIdRef = useRef(null);
   const [sendingConvoId, setSendingConvoId] = useState(null);
   const [isAuthenticated, setIsAuthenticated] = useState(null); // null = checking
-  const [voiceMode, setVoiceMode] = useState(false);
-  const [listening, setListening] = useState(false);
-  const [muted, setMuted] = useState(false);
-  const mutedRef = useRef(false);
+  const call = useCall();
+  const voiceMode = !!call?.active;
+  const listening = !!call?.listening;
+  const muted = !!call?.muted;
   const [micError, setMicError] = useState(null);
-  const [callReply, setCallReply] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
-  const lastSpokenIdRef = useRef(null);
   const voiceModeRef = useRef(false);
-  const startMicRef = useRef(null);
   const composerRef = useRef(null);
-  const { speak, stop: stopSpeaking, speaking, unlock: unlockSpeech, getSpoken } = useSpeechOutput();
+  const { stop: stopSpeaking, speaking: localSpeaking, getSpoken } = useSpeechOutput();
+  const speaking = !!call?.speaking || localSpeaking;
   const [imageOpen, setImageOpen] = useState(false);
   const [deepSearchOpen, setDeepSearchOpen] = useState(false);
   const [docOpen, setDocOpen] = useState(false);
@@ -86,20 +82,7 @@ export default function Converse() {
   useEffect(() => { try { localStorage.setItem('lbc-live-search', liveSearch ? '1' : '0'); } catch {} }, [liveSearch]);
   const { logInteraction } = useTwinLearning();
 
-  // Wire composerRef to startMicRef once available
-  useEffect(() => {
-    startMicRef.current = () => composerRef.current?.start();
-  }, []);
 
-  // In voice mode the mic runs for the whole call: while she thinks, so the
-  // caller can keep talking, and while she speaks, so they can cut in.
-  const restartMicRef = useRef(null);
-  useEffect(() => {
-    // A muted call never reopens the mic, whatever the turn logic asks for.
-    restartMicRef.current = () => {
-      if (!mutedRef.current) composerRef.current?.restart();
-    };
-  }, []);
 
   const loadConversations = useCallback(async () => {
     setIsLoadingConvos(true);
@@ -127,7 +110,7 @@ export default function Converse() {
       list.push(row);
       byMessage.set(row.message_id, list);
     }
-    const withAttachments = data.map(m => (byMessage.has(m.id) ? { ...m, attachments: byMessage.get(m.id) } : m));
+    const withAttachments = data.map(m => (byMessage.has(m.id) ? { ...m, attachments: byMessage.get(m.id).map(a => ({ ...a, url: a.url || a.file_uri || '' })) } : m));
     // Ignore a late load for a thread the user already left.
     if (activeIdRef.current !== convoId) return;
     setMessages(withAttachments);
@@ -198,27 +181,24 @@ export default function Converse() {
   // Keep ref in sync so callbacks don't close over stale voiceMode
   useEffect(() => { voiceModeRef.current = voiceMode; }, [voiceMode]);
 
-  // Say a reply in the call, also as a caption so it can be read with the
-  // sound off. When each reply is said is decided by useCallTurns below.
-  const speakReply = useCallback((msg) => {
-    setCallReply(String(msg.content).startsWith('__IMAGE__') ? '' : speechText(msg.content));
-    speak(msg.content, () => {
-      // Lumina finished speaking naturally — restart mic if not already running
-      if (voiceModeRef.current && restartMicRef.current) {
-        restartMicRef.current();
-      }
-    });
-    // Listen while she talks too, so the caller can interrupt her.
-    restartMicRef.current?.();
-  }, [speak]);
 
   const handleSelect = (id) => {
+    call?.rebind(id);
     setSearchParams({ c: id });
     setSidebarOpen(false);
   };
 
   const handleNew = () => {
-    setSearchParams({});
+    // Synchronous full reset — must clear even when URL has no ?c= (local-only
+    // messages), where setSearchParams({}) alone is a no-op.
+    sendTokenRef.current = null; isSendingRef.current = false;
+    setIsSending(false); setSendingConvoId(null);
+    activeIdRef.current = null; setActiveId(null);
+    setMessages([]); setSisterMessages([]); setCurrentContext('yours');
+    setInput(''); try { sessionStorage.removeItem('lbc-draft:new'); } catch {}
+    setBrowserPanel(null); composerRef.current?.clearAttachments?.(); setSelectedContext({ documents: [], conversations: [] });
+    setIsLoadingMessages(false); call?.rebind(null);
+    setSearchParams({}, { replace: true });
     setSidebarOpen(false);
   };
 
@@ -243,9 +223,10 @@ export default function Converse() {
     // GitHub intent answered from the user's connected account — never a
     // Google search, never "I can't". Fix requests get the governed
     // branch+PR path explained; writes need explicit approval.
-    const searchIntent = !attachments.length && parseSearchIntent(text);
+    const explicitGh = !attachments.length ? parseGitHubIntent(text) : null;
+    const searchIntent = !attachments.length && !(explicitGh && explicitGh.action === 'fix') && parseSearchIntent(text);
     const browserIntent = !searchIntent && !attachments.length && parseBrowserIntent(text);
-    const ghIntent = !searchIntent && !browserIntent && !attachments.length && parseGitHubIntent(text);
+    const ghIntent = !searchIntent && !browserIntent && !attachments.length && explicitGh;
     if (ghIntent && ghIntent.action !== 'open') {
       const now = Date.now();
       setMessages(prev => [...prev,
@@ -354,8 +335,9 @@ export default function Converse() {
 
       let content = result.data.content;
       const ls = result.data.live_search;
-      if (ls?.requested && ls.used && !/\]\(https?:\/\//.test(content)) content += '\n\nLive search ran but returned no citation links.';
-      if (ls?.requested && !ls.used && !ls.degraded && !content.includes('Live search paused')) content += '\n\nLive search was requested but not used for this answer.';
+      if (ls?.sources?.length && !ls.sources.some(u => content.includes(u))) content += '\n\nSources:\n' + ls.sources.map((u,i)=>`${i+1}. [${u}](${u})`).join('\n');
+      else if (searchIntent && ls?.requested && ls.used && !/\]\(<?https?:\/\//.test(content)) content += '\n\nLive search ran but returned no citation links.';
+      if (searchIntent && ls?.requested && !ls.used && !ls.degraded && !content.includes('Live search paused')) content += '\n\nLive search was requested but not used for this answer.';
 
       // Insert the full reply once, only into the thread it belongs to. If the
       // user switched threads, the server copy appears when they return.
@@ -407,22 +389,7 @@ export default function Converse() {
     }
   };
 
-  const callTurns = useCallTurns({
-    active: voiceMode, messages, isSending, isSendingRef, listening, lastSpokenIdRef, speakReply,
-    submit: handleSubmit,
-    restartMic: () => restartMicRef.current?.(),
-  });
 
-  // The mic level shows the caller starting to talk over her, before any word
-  // is recognized: she stops at once, and what they say is their turn.
-  useVoiceOnset({
-    active: voiceMode,
-    speaking,
-    onOnset: () => {
-      composerRef.current?.callerStarted();
-      stopSpeaking();
-    },
-  });
 
   const { exportThread } = useExportPDF();
   const activeTitle = activeId ? (conversations.find(c => c.id === activeId)?.title || 'Conversation') : 'New Chat';
@@ -434,53 +401,32 @@ export default function Converse() {
   // Returns the saved file (name + a link to open it) so the Export dialog can confirm it.
   const handleExport = () => exportThread(activeTitle, messages);
 
+  // Call lives in CallProvider (side dock, survives page switches).
+  // Header button starts it, or expands the dock if already on a call.
   const toggleVoiceMode = () => {
-    if (voiceMode) {
-      stopSpeaking();
-      composerRef.current?.stop();
-      callTurns.reset();
-      voiceModeRef.current = false;
-      mutedRef.current = false;
-      setMuted(false);
-      setVoiceMode(false);
-      setListening(false);
-    } else {
-      unlockSpeech(); // unlock speech synthesis on this direct user gesture
-      // Only replies that arrive during the call are spoken.
-      lastSpokenIdRef.current = [...messages].reverse().find(m => m.role === 'assistant')?.id ?? null;
-      setCallReply('');
-      mutedRef.current = false;
-      setMuted(false);
-      voiceModeRef.current = true;
-      setVoiceMode(true);
-      // Start mic immediately — it will stay on for the whole call
-      setTimeout(() => {
-        if (startMicRef.current) startMicRef.current();
-      }, 100);
-    }
+    if (call?.active) call.setExpanded(true);
+    else call?.startCall(activeIdRef.current || activeId);
   };
-
-  // Mute closes the microphone and keeps it closed; unmute opens it again.
-  const toggleMute = () => {
-    if (!voiceMode) return;
-    if (mutedRef.current) {
-      mutedRef.current = false;
-      setMuted(false);
-      startMicRef.current?.();
-    } else {
-      mutedRef.current = true;
-      setMuted(true);
-      composerRef.current?.stop();
-    }
-  };
-
-  // Mic unavailable during a call: a typed turn goes through the same send,
-  // and if it fails the words come back into the box.
-  const sendTyped = () => {
-    if (isSendingRef.current) return;
-    setInput('');
-    handleSubmit(input);
-  };
+  const toggleMute = () => call?.toggleMute();
+  // Mirror call turns into the visible thread; dedup by id.
+  useEffect(() => {
+    if (!call) return;
+    return call.registerBridge((msg) => {
+      if (msg.conversation_id && activeIdRef.current && msg.conversation_id !== activeIdRef.current) return; // server copy loads in its own thread
+      if (msg.conversation_id && !activeIdRef.current) { activeIdRef.current = msg.conversation_id; setActiveId(msg.conversation_id); setSearchParams({ c: msg.conversation_id }, { replace: true }); }
+      setMessages(prev => prev.some(m => m.id === msg.id) ? prev : [...prev, msg]);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Typed-chat replies during a call are spoken by the dock.
+  const callSeedRef = useRef(null);
+  useEffect(() => {
+    if (!call?.active) { callSeedRef.current = null; return; }
+    const last = [...messages].reverse().find(m => m.role === 'assistant' && m.fresh);
+    if (callSeedRef.current === null) { callSeedRef.current = last?.id || 'none'; return; } // don't speak pre-call reply
+    if (last && last.id !== callSeedRef.current) call.speakExternal(last);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages, call?.active]);
 
   const showEmpty = !activeId && messages.length === 0;
 
@@ -524,23 +470,6 @@ export default function Converse() {
     <ImageStudio open={imageOpen} onOpenChange={setImageOpen} />
     <DeepSearchDialog open={deepSearchOpen} onOpenChange={setDeepSearchOpen} />
     <DocumentDialog open={docOpen} onOpenChange={setDocOpen} conversationId={activeId} messages={messages} />
-    {voiceMode && (
-      <LiveCallOverlay
-        speaking={speaking}
-        listening={listening}
-        isSending={isSending}
-        micError={micError}
-        muted={muted}
-        onToggleMute={toggleMute}
-        onRetryMic={() => composerRef.current?.start()}
-        transcript={listening ? input : ''}
-        reply={isSending ? '' : callReply}
-        typed={input}
-        onTypedChange={setInput}
-        onSendTyped={sendTyped}
-        onEnd={toggleVoiceMode}
-      />
-    )}
     <ChatHistoryDrawer
       open={sidebarOpen}
       onOpenChange={setSidebarOpen}
@@ -653,16 +582,12 @@ export default function Converse() {
               ref={composerRef}
               value={input}
               onChange={setInput}
-              onSubmit={(text, attachments) => {
-                if (voiceModeRef.current) callTurns.onVoiceTurn(text);
-                else handleSubmit(text, attachments);
-              }}
+              onSubmit={(text, attachments) => handleSubmit(text, attachments)}
               disabled={isSending}
               voiceMode={voiceMode}
               luminaSpeaking={speaking}
-              onListeningChange={setListening}
               onMicErrorChange={setMicError}
-              onBargeIn={() => { callTurns.onCallerSpeech(); stopSpeaking(); }}
+              onBargeIn={() => stopSpeaking()}
               getSpoken={getSpoken}
             />
             <p className="hidden sm:block text-[10.5px] uppercase tracking-[0.14em] text-muted-foreground/60 text-center mt-3">

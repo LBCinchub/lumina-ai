@@ -30,7 +30,7 @@ test('search intent phrasings',()=>{
 });
 test('live web gated + fallback',()=>{
  const e=read('base44/functions/chatWithLumina/entry.ts');
- assert.ok(e.includes('live_search === true; // gated'));
+ assert.ok(e.includes('needsLive')); assert.ok(e.includes('greetings/tasks never trigger'));
  const s=read('base44/shared/lbcAi.ts');
  assert.ok(s.includes('live web search failed'));
  const b=read('src/components/chat/BrowserPanel.jsx');
@@ -42,7 +42,7 @@ test('browser routing beats github, bare domain, two sites',()=>{
  assert.equal(parseBrowserIntent('example.com').url,'https://example.com');
  assert.equal(parseBrowserIntent('open https://example.com and https://example.org').urls.length,2);
  const c=read('src/pages/Converse.jsx');
- assert.ok(c.indexOf('parseBrowserIntent(text)') < c.indexOf('parseGitHubIntent(text)'));
+ assert.ok(c.includes("explicitGh.action === 'fix'")); // explicit GitHub fix beats search; browser/search beat bare github mentions
  const b=read('src/components/chat/BrowserPanel.jsx');
  assert.ok(b.indexOf('parseBrowserIntent(text)') < b.indexOf('parseGitHubIntent(text)'));
  assert.ok(b.includes("functions.invoke('browserRead'"));

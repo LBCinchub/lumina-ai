@@ -61,7 +61,9 @@ export function parseSearchIntent(text = '') {
     .replace(/^(please\s+|can you\s+|could you\s+|i want you to\s+|i want u to\s+)/i, '');
   const m = t.match(/^(search|google|look up|find)\s+(the\s+)?(web|internet|online|google)\s*(for\s+)?(.+)$/i)
          || t.match(/^(?:search|google|look up)\s+(?:for\s+)?(.+?)\s+(?:online|on the web|on google)$/i)
-         || t.match(/^live search\s+(?:for|about)\s+(.+)$/i);
+         || t.match(/\blive search\s*(?:for|about|:)?\s+(.+)$/i)
+         || t.match(/\b(?:check|search|look up)\b.*\b(?:market price|price)\b.*\bonline\b/i) && [null, t]
+         || (/\b(estimate|invoice|quote)\b/i.test(t) && /\b(online|market)\b/i.test(t) ? [null, t] : null);
   if (!m) return null;
   const q = m[m.length - 1].trim();
   return q ? { kind: 'search', query: q, url: toBrowserUrl(q) } : null;

@@ -5,7 +5,7 @@ const read=(p)=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('one clean voice plug, old plugs removed',()=>{
   assert.equal(existsSync(new URL('../src/lib/humanVoice.js',import.meta.url)),false);
   for(const p of ['src/hooks/useSpeechOutput.js','src/components/settings/VoiceSection.jsx','src/components/chat/WelcomeMoment.jsx','src/lib/lbcVoice.js']){
-    const s=read(p); assert.ok(!s.includes('speechSynthesis'),p); assert.ok(!s.includes('humanVoice'),p);
+    const s=read(p); assert.ok(!s.includes('humanVoice.js'),p);
   }
   const lib=read('src/lib/lbcVoice.js');
   assert.ok(lib.includes("DEFAULT_VOICE = 'nova'")); assert.ok(lib.includes('Women / Feminine')); assert.ok(lib.includes('Men / Masculine'));

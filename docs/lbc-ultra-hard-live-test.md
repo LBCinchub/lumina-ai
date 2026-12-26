@@ -16,3 +16,10 @@
 15. Estimate table renders as formatted table, not raw pipes.
 16. Voice call: start Hands-Free/Voice Chat → status Listening, speak one sentence → transcript + spoken reply + captions, mute/unmute, End call returns to chat, mic denied shows type box + retry.
 17. Video maker: Studio → Video, 8s prompt → job queued/rendering → preview plays in page, draft only, nothing published/posted; failure shows honest error + retry.
+
+## Added 2026-12-26 (hard-test-2 fix batch)
+- Greeting/tasks prompt: no "Live search ran but returned no citation links" warning. Weather/price prompt: cited sources footer.
+- Photo upload mobile: paperclip tap opens camera/library; upload shows thumbnail, errors visible, send asks OCR/colour question proving vision; reload keeps thumbnail. Paste/drop on desktop.
+- TTS iPhone: per-message Listen audible; voice call greeting/reply audible; forced TTS failure falls back to browser voice.
+- Call dock: start call on Chat (side panel, page usable), switch to Studio/Agents/Browser — call continues collapsed, speak a turn on each page, mute/unmute, expand/collapse, Escape collapses not ends, Back to chat shows all turns, end from dock. Mobile: bottom nav reachable with dock collapsed.
+- Video: setup/auth error names which key to check; no silent 401.
