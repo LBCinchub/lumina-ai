@@ -39,6 +39,46 @@ justifications, privacy policy draft, checklist) live in `store/`.
 `activeTab, tabs, scripting, storage, sidePanel` + host access only to lbchub.site.
 Page access on other sites is optional and granted by you in the side panel.
 
+## What's new in 2.9.1 — video-failure fix: aliases, customer search, estimate math, reviewer
+
+- Step aliases (`mouse_click`, `action:`, "Mouse Click"...) normalize to
+  canonical executor types at planner, goal loop, background, DOM and
+  mouse layers — "Unknown step mouseClick" cannot recur; approval retry
+  uses the same dispatch as the first try (that hardcoded DOM retry was
+  the root bug).
+- `customerSearch`: typing a customer name/phone into search/filter
+  collapses to one deterministic step — types into the actual customer
+  filter ("Search By Name, Phone, Email, Or Vehicle..."), never global
+  Search Everything, clicks the matching card (not edit/delete icons).
+- Visible mouse glides to click/type targets before acting.
+- Anti-loop: same blocked step at most twice, then its signature is
+  banned, planner must change strategy; a third identical plan stops
+  and asks instead of looping.
+- Estimate workflow with specialist roles (lightweight; simple tasks
+  skip them): planner -> research tab (part market price + labor
+  hours) -> deterministic calculation (labour = hours x LBC Auto rate,
+  part + labour totals, missing pieces named, rate never invented) ->
+  executor fills part/labour lines and verifies values landed ->
+  verifier reads the form -> reviewer gate sends wrong/incomplete
+  estimates back before ready preview. Final save/submit still needs
+  your one approval.
+
+## What's new in 2.9.0 — tab discipline + persistent mouse + faster seeing
+
+- Tab roles: your current tab is the pinned **work tab** (e.g. LBC Auto
+  invoice). Market/price checks go to one reused **research tab**; the
+  lbchub.site planner bridge stays in the background and is **never**
+  brought to the front mid-task. Returning activates your exact work
+  tab **without reloading**, so form state is kept.
+- Anti-loop: repeated tab switching with nothing productive between is
+  detected and stopped on your work tab instead of opening/closing.
+- Researched values (part/labor prices, hours, totals) are remembered
+  and carried back to the work tab for the estimate — no re-research.
+- Persistent mouse: the LBC cursor is re-injected after navigation and
+  tab switches at its last position, and shows for plain click/type too.
+- Faster seeing: DOM + element map first, page-read cache, screenshot
+  only when blocked / sparse DOM / first look (vision still opt-in).
+
 ## What's new in 2.8.0 — organized task brain + mouse control
 
 - Organized automation: every goal is understood first — intent, goal,

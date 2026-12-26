@@ -1,4 +1,4 @@
-// v2.8.0: organized task brain + visible mouse control inside the page.
+// v2.9.1: organized task brain + visible mouse control inside the page.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -93,13 +93,13 @@ test('goal loop: organized understanding announced, checklist progress, persiste
   assert.ok(createGoal('post on facebook').understanding.approvalAtEnd);
 });
 
-test('server prompt + wiring + version 2.8.0 everywhere', () => {
+test('server prompt + wiring + version 2.9.1 everywhere', () => {
   const server = read('base44/functions/lbcExtensionPlan/entry.ts');
   for (const s of ['ORGANIZED BRAIN', 'MOUSE CONTROL', 'mouseDrag', 'understanding', 'taskBrain', 'checklist'])
     assert.ok(server.includes(s), s);
-  assert.equal(JSON.parse(read('extensions/lbc-browser/manifest.json')).version, '2.8.0');
-  assert.ok(read('extensions/lbc-browser/background.js').includes("VERSION = '2.8.0'"));
-  assert.ok(read('extensions/lbc-browser/content.js').includes("VERSION = '2.8.0'"));
+  assert.equal(JSON.parse(read('extensions/lbc-browser/manifest.json')).version, '2.9.1');
+  assert.ok(read('extensions/lbc-browser/background.js').includes("VERSION = '2.9.1'"));
+  assert.ok(read('extensions/lbc-browser/content.js').includes("VERSION = '2.9.1'"));
   assert.ok(read('extensions/lbc-browser/sidepanel.js').includes('taskBrain: state.understanding'));
-  assert.ok(read('extensions/lbc-browser/README.md').includes('2.8.0'));
+  assert.ok(read('extensions/lbc-browser/README.md').includes('2.9.1'));
 });
