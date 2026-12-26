@@ -116,6 +116,31 @@ export default function WebBrowser() {
     }
   };
 
+
+  // Server read/compare without the extension: browserRead fetches public
+  // pages server-side (SSRF-guarded), so read/compare never needs Chrome.
+  const serverRead = async (urls) => {
+    setPage(null); setBusy(true); setStatus({ tone: 'info', text: `Reading ${urls.length} page(s) on the server…` });
+    try {
+      const results = await Promise.all(urls.slice(0, 4).map(u =>
+        base44.functions.invoke('browserRead', { url: u }).then(r => r?.data || r).catch(e => ({ url: u, error: String(e?.message || e) }))));
+      const ok = results.filter(r => r && !r.error && (r.text || r.title || r.heading));
+      setSources(prev => [...urls, ...prev.filter(x => !urls.includes(x))].slice(0, 8));
+      if (ok.length) {
+        const lines = ok.map(r => `${r.url || ''} — heading: ${r.heading || r.title || '(none found)'}`);
+        const same = ok.length > 1 && ok.every(r => (r.heading || r.title || '') === (ok[0].heading || ok[0].title || ''));
+        setPage({ title: ok.map(r => r.title || r.url).join('  vs  '), url: ok[0].url || urls[0],
+          text: ok.map(r => `${r.url || ''}\nHeading: ${r.heading || r.title || '(none found)'}\n${String(r.text || '').slice(0, 3000)}`).join('\n\n---\n\n') });
+        const failed=results.filter(r=>!ok.includes(r)); setStatus({ tone: failed.length?'warn':'ok', text: `Read ${ok.length} page(s) without the extension.${failed.length?` Could not read: ${failed.map(f=>f.url||'').join(', ')}.` : ''}  ${lines.join(' · ')}${ok.length > 1 ? (same ? ' — headings match.' : ' — headings differ.') : ''}` });
+        setTaskLog(prev => [...prev, ...ok.map(r => ({ status: 'done', message: `Server-read ${r.url || ''}: ${r.heading || r.title || 'page read'}` }))].slice(-30));
+      } else {
+        setStatus({ tone: 'warn', text: 'Server could not read those pages (blocked or unreachable). Preview below, or connect the extension for your Chrome.' });
+        setPreviewUrl(urls[0]);
+      }
+      return ok.length > 0;
+    } finally { setBusy(false); }
+  };
+
   const open = async (value = input) => {
     const text = String(value).trim();
     if (!text || busy) return;
@@ -146,7 +171,7 @@ export default function WebBrowser() {
           const data = await invokeGitHubOverview((n, p) => base44.functions.invoke(n, p));
           const summary = formatGitHubSummary(data);
           const fixNote = gh.action === 'fix' && data.connected
-            ? ' To push a fix, ask in the main chat: "fix <what> in <owner/repo>" — I prepare the change, show the plan and diff, and open a pull request only after you approve. Nothing merges without you.' : '';
+            ? ' Tell me the exact fix and repo; I will prepare a branch + pull request for your approval — nothing merges without you.' : '';
           setStatus({ tone: data.connected ? 'ok' : 'warn', text: summary + fixNote });
           logGh(data.connected ? 'done' : 'blocked', summary);
           if (data.connected) {
@@ -160,6 +185,9 @@ export default function WebBrowser() {
       } finally { setBusy(false); }
       return;
     }
+    const urlsInText = [...new Set([...(text.match(/https?:\/\/[^\s)]+/gi) || []), ...((text.match(/\b(?:www\.)?[a-z0-9-]+\.[a-z]{2,}(?:\.[a-z]{2})?\b/gi)||[]).map(d=>'https://'+d))].map(u => u.replace(/[.,;]+$/, '')))];
+    if (!connected && urlsInText.length && /\b(read|open|compare|heading|check|what)/i.test(text)) { await serverRead(urlsInText); return; }
+    if (!connected && /^read( the)? page$/i.test(text) && (previewUrl || sources[0])) { await serverRead([previewUrl || sources[0]]); return; }
     const route = dispatchBrowserInput(text, { connected, url: toBrowserUrl(text) });
     if (route.kind === 'chat') {
       setBusy(true);
@@ -239,7 +267,7 @@ export default function WebBrowser() {
                 ? 'Tasks below run in your real Chrome. Approval is asked in Chrome before submit, login, purchase, or send.'
                 : checking
                   ? 'One moment — verifying the extension answers.'
-                  : 'Without it this page can only preview sites, and many block previewing. Connect LBC Ultra for hands-on browsing.'}
+                  : 'Without it I can still read and compare public pages on the server; connect LBC Ultra for hands-on control of your Chrome.'}
             </p>
           </div>
           {!connected && !checking && (
@@ -278,9 +306,9 @@ export default function WebBrowser() {
         <Button className="min-h-[48px]" variant="outline" disabled={busy} onClick={voice}>
           <Mic className="w-4 h-4 mr-1" aria-hidden="true" /> Voice
         </Button>
-        {connected && (
+        {(connected || previewUrl || sources[0]) && (
           <>
-            <Button className="min-h-[48px]" variant="outline" disabled={busy} onClick={() => extDo('readPage', {})}>
+            <Button className="min-h-[48px]" variant="outline" disabled={busy} onClick={() => connected ? extDo('readPage', {}) : serverRead([previewUrl || sources[0]])}>
               <BookOpenText className="w-4 h-4 mr-1" aria-hidden="true" /> Read page
             </Button>
             <Button className="min-h-[48px]" variant="destructive" onClick={() => extDo('stopTask', {})} aria-label="Stop the task running in Chrome">
@@ -386,7 +414,7 @@ export default function WebBrowser() {
           </figcaption>
           <iframe
             key={previewUrl} title="Web page preview (extension not detected)" src={previewUrl}
-            sandbox="allow-scripts allow-same-origin allow-forms"
+            sandbox="allow-scripts"
             className="w-full h-[62vh] rounded-xl border border-border bg-white"
             onLoad={() => setStatus({ tone: 'warn', text: 'Preview loaded. If it looks blank, that site blocks previews — connect the extension, or use New tab.' })}
           />

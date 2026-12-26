@@ -17,7 +17,7 @@ const HTML_RULES = `You are a senior front-end engineer. Turn the request into O
 - Real, specific copy for this subject, never lorem ipsum.
 - Visuals: CSS gradients, emoji or inline SVG only. Forms must not submit anywhere.
 - Use inline vanilla JavaScript only where interaction needs it. Build features that can work without a server or account; never present simulated backend actions as real.
-- Keep it under about 350 lines.`;
+- Keep it under about 350 lines and under 45,000 characters total — compact CSS, no repeated blocks.`;
 
 // The model's reply is untrusted text: keep only one complete HTML document.
 function extractHtml(raw) {
@@ -85,15 +85,14 @@ Respond with a detailed image description (2-3 sentences) that captures the comp
 
       const res = await invokeLbcAi(base44, {
         prompt,
-        add_context_from_internet: true,
-        model: 'gemini_3_1_pro',
+        model: 'gemini_3_1_pro', // no live search: design must not die on grounding credits
       });
       const content = typeof res === 'string' ? res : (res?.content || String(res));
 
       // The design image and the live page are built in parallel from the same direction.
       const [imageUrl, html] = await Promise.all([
         base44.integrations.Core.GenerateImage({ prompt: content }).then(r => r?.url || null).catch(() => null),
-        buildHtml(base44, { request: message, design: content, currentHtml: current_html }),
+        buildHtml(base44, { request: message, design: content, currentHtml: current_html }).then(h => h || buildHtml(base44, { request: message + ' Keep it compact: under 300 lines.', design: content, currentHtml: '' })),
       ]);
 
       return Response.json({ content, image_url: imageUrl, html });

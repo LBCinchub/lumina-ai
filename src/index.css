@@ -158,6 +158,8 @@
     }
   }
 
+  .scrollbar-none { scrollbar-width: none; }
+  .scrollbar-none::-webkit-scrollbar { width: 0; height: 0; }
   .scrollbar-minimal::-webkit-scrollbar {
     width: 6px;
   }
@@ -511,3 +513,5 @@ body:has(.brand-logo-variant-hub){--lbc-nebula-a:rgba(13,68,168,.20);--lbc-nebul
 body:has(.brand-logo-variant-auto){--lbc-nebula-a:rgba(140,55,0,.20);--lbc-nebula-b:rgba(120,25,0,.18);--lbc-glass:rgba(24,8,1,.78);--lbc-edge:rgba(184,58,1,.32)}
 body:has(.brand-logo-variant-protocol){--lbc-nebula-a:rgba(70,25,140,.22);--lbc-nebula-b:rgba(58,10,120,.20);--lbc-glass:rgba(14,4,34,.78);--lbc-edge:rgba(107,63,184,.34)}
 @media(max-width:767px){.bg-card,.bg-popover,header,nav[aria-label='Primary']{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}body::before,body::after{opacity:.42!important}}
+
+nav[aria-label="Primary"]{overflow:hidden} nav[aria-label="Primary"]>*{min-width:0}

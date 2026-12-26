@@ -355,7 +355,7 @@ export default function Converse() {
       let content = result.data.content;
       const ls = result.data.live_search;
       if (ls?.requested && ls.used && !/\]\(https?:\/\//.test(content)) content += '\n\nLive search ran but returned no citation links.';
-      if (ls?.requested && !ls.used && !ls.degraded) content += '\n\nLive search was requested but not used for this answer.';
+      if (ls?.requested && !ls.used && !ls.degraded && !content.includes('Live search paused')) content += '\n\nLive search was requested but not used for this answer.';
 
       // Insert the full reply once, only into the thread it belongs to. If the
       // user switched threads, the server copy appears when they return.

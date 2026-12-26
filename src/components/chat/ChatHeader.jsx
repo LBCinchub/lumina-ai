@@ -1,5 +1,5 @@
 import React from 'react';
-import { History, Plus, SlidersHorizontal, Search, FileText, Download, AudioLines, ListChecks, Puzzle, Mail } from 'lucide-react';
+import { History, Plus, Sparkles, Search, FileText, Download, AudioLines, ListChecks, Puzzle, Mail } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import ChatHeaderMore from './ChatHeaderMore';
 
@@ -31,7 +31,7 @@ export default function ChatHeader({ title, hasThread, voiceMode, onHistory, onN
     hasThread && { icon: Download, label: 'Export Chat', onClick: onExport },
     onPlugins && { icon: Puzzle, label: 'Plugins', onClick: onPlugins },
     { icon: Mail, label: 'Email', onClick: onEmail },
-    { icon: SlidersHorizontal, label: 'Memory', onClick: onContext },
+    { icon: Sparkles, label: 'My Twin', onClick: onContext },
   ].filter(Boolean);
   return (
     <div className="relative shrink-0 z-20 bg-background/95 border-b border-border/70">

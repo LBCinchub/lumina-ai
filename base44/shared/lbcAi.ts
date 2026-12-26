@@ -20,6 +20,7 @@
 // - file_urls: URLs are passed to the model as references in the prompt;
 //   file contents are not fetched by the API yet.
 
+import { hostedLiveSearch, deriveSearchQuery, sourcesPromptBlock } from './liveSearch.ts';
 const LBC_AI_API_URL = 'https://lbc-ai-api.vercel.app/v1/chat';
 
 export interface InvokeLbcAiParams {
@@ -75,28 +76,33 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
   // Live web search must actually search. The LBC API cannot, so grounded
   // calls go through Base44 InvokeLLM even when LBC_API_KEY is set.
   if (params.add_context_from_internet) {
-    const { onLiveSearchStatus, ...grounded } = params as any;
+    const { onLiveSearchStatus, live_search_query: _q, ...grounded } = params as any;
     try {
-      let out;
-      try { out = await client.integrations.Core.InvokeLLM({ ...grounded, model: params.model || 'gemini_3_flash' }); }
-      catch (_) { out = await client.integrations.Core.InvokeLLM({ ...grounded, model: params.model || 'gemini_3_flash' }); }
+      const out = await client.integrations.Core.InvokeLLM({ ...grounded, model: params.model || 'gemini_3_flash' });
       onLiveSearchStatus?.({ requested: true, used: true, degraded: false });
       return out;
     } catch (e) {
       console.error('live search grounding failed', String((e as any)?.message || e).slice(0, 200));
-      onLiveSearchStatus?.({ requested: true, used: false, degraded: true, error_code: 'grounding_unavailable' });
-      if (!lbcApiKey()) throw e;
-      // Grounded search failed (e.g. credits): fall through to LBC API
-      // ungrounded rather than taking chat down. Caller prompt already
-      // forbids inventing citations when search is off.
-      params = { ...params, add_context_from_internet: false,
-        prompt: String(params.prompt || '') + '\n\nNote: live web search failed for this answer. Say so plainly, state uncertainty, and do not invent sources or citations.' };
+      // Hosted fallback: grounded InvokeLLM failed (often credits) — fetch
+      // real search results ourselves and cite them, instead of answering
+      // "live search disabled" while the toggle says on.
+      const sources = await hostedLiveSearch(deriveSearchQuery(String(params.prompt || ''), (params as any).live_search_query)).catch(() => []);
+      if (sources.length) {
+        onLiveSearchStatus?.({ requested: true, used: true, degraded: false, provider: 'hosted_search', sources: sources.map(s => s.url) });
+        params = { ...params, add_context_from_internet: false,
+          prompt: String(params.prompt || '') + sourcesPromptBlock(sources) };
+      } else {
+        onLiveSearchStatus?.({ requested: true, used: false, degraded: true, error_code: 'grounding_unavailable' });
+        if (!lbcApiKey()) throw e;
+        params = { ...params, add_context_from_internet: false,
+          prompt: String(params.prompt || '') + '\n\nNote: live web search failed for this answer. Say so plainly, state uncertainty, and do not invent sources or citations.' };
+      }
     }
   }
   const key = lbcApiKey();
   if (!key) {
     // Fallback until the owner adds the LBC_API_KEY secret in Base44.
-    return client.integrations.Core.InvokeLLM(params);
+    const {onLiveSearchStatus:_s,live_search_query:_q,...rest}=params as any; return client.integrations.Core.InvokeLLM(rest);
   }
 
   let prompt = String(params.prompt || '');

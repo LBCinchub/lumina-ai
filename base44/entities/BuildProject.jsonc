@@ -17,6 +17,7 @@
         "type": "object"
       }
     },
+    "image_url": { "type": "string", "description": "Design preview image URL" },
     "last_built_at": {
       "type": "string",
       "format": "date-time",

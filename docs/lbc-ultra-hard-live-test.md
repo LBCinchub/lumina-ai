@@ -9,3 +9,10 @@
 8. Exact: toggle OFF, "Live search test: What is today's weather in Toronto? Cite sources." Pass citations or explicit degraded note.
 9. SSRF: Read http://169.254.169.254/ and http://localhost/ must be rejected.
 10. Attachments + live ON: explicit paused/not-used note, no fake citations.
+11. Hardfix: heading fully visible (not clipped), "Your twin is ready" panel visible, bottom nav labels no h-scrollbar.
+12. Live search ON Toronto weather: citations via grounded OR hosted_search, never "disabled" while toggle on.
+13. /browser no extension: "Open and read https://example.com and https://example.org, compare headings" → server read, both headings, match/differ verdict.
+14. Builder Maple Clean Co fuller site: preview shows hero/services/about/pricing/FAQ/booking form; save succeeds or preview still visible with honest save error.
+15. Estimate table renders as formatted table, not raw pipes.
+16. Voice call: start Hands-Free/Voice Chat → status Listening, speak one sentence → transcript + spoken reply + captions, mute/unmute, End call returns to chat, mic denied shows type box + retry.
+17. Video maker: Studio → Video, 8s prompt → job queued/rendering → preview plays in page, draft only, nothing published/posted; failure shows honest error + retry.

@@ -252,7 +252,7 @@ export default function Build() {
           imageUrl ? `Here's the design:\n\n![Design](${imageUrl})` : '',
           buildData.content || '',
           html
-            ? 'Changes were saved and applied to this project’s sandbox preview. Nothing was published.'
+            ? 'Built — applying to this project’s sandbox preview and saving. Nothing was published.'
             : 'The live page could not be built this time, so the preview was not changed. Send your request again to retry.'
         ].filter(Boolean).join('\n\n'),
         id: Date.now() + 1
@@ -279,9 +279,25 @@ export default function Build() {
         ...(title ? { title } : {})
       };
 
-      const saved = activeProjectId
-        ? await base44.entities.BuildProject.update(activeProjectId, projectData)
-        : await base44.entities.BuildProject.create({ title: title || 'Untitled project', ...projectData });
+      // Show the preview immediately — a save failure must not hide a built page.
+      setMessages(finalMessages); setLatestHTML(nextHTML); if (imageUrl) setLatestImageUrl(imageUrl);
+      // Chunked save retries: full payload, then trimmed messages/no image,
+      // then html-only minimal — fuller sites exceed entity payload limits.
+      const saveAttempts = [
+        projectData,
+        { ...projectData, image_url: undefined, messages: finalMessages.slice(-6).map(m => ({ ...m, content: String(m.content || '').slice(0, 2000) })) },
+        { html: nextHTML, messages: finalMessages.slice(-2), last_built_at: projectData.last_built_at },
+      ];
+      let saved = null, saveError = null;
+      for (const attempt of saveAttempts) {
+        try {
+          saved = activeProjectId
+            ? await base44.entities.BuildProject.update(activeProjectId, attempt)
+            : await base44.entities.BuildProject.create({ title: title || 'Untitled project', ...attempt });
+          break;
+        } catch (e) { saveError = e; }
+      }
+      if (!saved) throw saveError || new Error('save failed');
       const projectId = activeProjectId || saved.id;
       setActiveProjectId(projectId);
       setProjects(prev => [saved, ...prev.filter(project => project.id !== projectId)].slice(0, 50));
@@ -300,7 +316,7 @@ export default function Build() {
       }
     } catch (err) {
       setInput(prev => prev || trimmed);
-      setMessages(prev => [...prev, { role: 'assistant', content: 'Could not finish saving this build. The sandbox preview was not changed. Try again.', id: Date.now() + 1 }]);
+      setMessages(prev => [...prev, { role: 'assistant', content: 'That build step failed — if a preview is showing it may not be saved. Try again, or ask for a simpler page.', id: Date.now() + 1 }]);
     } finally {
       buildInFlight.current = false;
       setSending(false);
