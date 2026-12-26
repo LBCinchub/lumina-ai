@@ -66,8 +66,8 @@ export function rewriteSearchQuery(query:string,nowMs:number=Date.now(),timezone
  return q.includes(d)?q:`${q} ${d}`;
 }
 async function weatherSource(query:string,fetchFn:typeof fetch):Promise<LiveSource[]>{
- if(!WEATHER.test(query))return[];
- const m=query.match(/weather[^a-z]+(?:in|for|at)\s+([A-Za-z][A-Za-z .'-]{1,40})/i)||query.match(/([A-Za-z][A-Za-z .'-]{1,40}?)\s+weather/i);
+ if(!WEATHER.test(query)||/\b(tomorrow|weekend|next week)\b/i.test(query))return[];
+ const m=query.match(/(?:weather|forecast)(?:\s+like)?[^a-z]+(?:in|for|at)\s+([A-Za-z][A-Za-z .'-]{1,40})/i)||query.match(/([A-Za-z][A-Za-z .'-]{1,40}?)\s+(?:weather|forecast|temperature)/i);
  const place=(m?.[1]||'').replace(/\b(today|current|forecast|December|January|February|March|April|May|June|July|August|September|October|November)\b.*$/i,'').trim();
  if(!place)return[];
  try{

@@ -74,7 +74,7 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
       const text = typeof out === 'string' ? out : String(out?.content || '');
       const query = deriveSearchQuery(String(params.prompt || ''), (params as any).live_search_query);
       const links=[...text.matchAll(/\[([^\]]+)\]\(<?(https?:\/\/[^)>\s]+)>?\)/g)].map(m=>({title:m[1],url:m[2],snippet:''}));
-      if (links.length && filterRelevantSources(query,links).length) { onLiveSearchStatus?.({ requested: true, used: true, degraded: false, provider: 'grounded' }); return out; }
+      if (links.length && filterRelevantSources(query,links).length===links.length) { onLiveSearchStatus?.({ requested: true, used: true, degraded: false, provider: 'grounded' }); return out; }
       // No relevant citations in grounded text: fetch relevant sources and
       // re-synthesize below so claims come from them, never staple junk on.
       const sources = await hostedLiveSearch(query, fetch, { timezone:(params as any).timezone }).catch(() => []);
@@ -119,7 +119,7 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
       let raw=String(u); let trustedSigned=false;
       if (!/^https:\/\//i.test(raw)) { const signed=await client?.integrations?.Core?.CreateFileSignedUrl?.({file_uri:raw}).catch(()=>null); raw=signed?.signed_url||''; trustedSigned=!!raw; if(!raw) continue; }
       const url = new URL(raw);
-      if (url.protocol !== 'https:' || (!trustedSigned && !(url.host==='media.base44.com'||url.host.endsWith('.base44.com')))) continue;
+      if (url.protocol !== 'https:' || !(url.host==='media.base44.com' || (trustedSigned && (url.host.endsWith('.base44.com')||url.host==='storage.googleapis.com')))) continue;
       const r = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(20000) });
       const type = (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
       if (!r.ok || !['image/png','image/jpeg','image/webp','image/gif'].includes(type)) continue;
