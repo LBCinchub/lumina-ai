@@ -1,4 +1,4 @@
-// LBC Ultra estimate math (v2.9.1) — deterministic, carried in goal state.
+// LBC Ultra estimate math (v2.9.2) — deterministic, carried in goal state.
 //
 // Live workflow: existing customer in LBC Auto -> check the market price
 // of the part -> put that price in LBC Auto -> check labor hours needed

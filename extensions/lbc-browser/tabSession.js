@@ -1,4 +1,4 @@
-// LBC Ultra tab discipline (v2.9.1).
+// LBC Ultra tab discipline (v2.9.2).
 //
 // Live failure (v2.8.0, invoice task): user in LBC Auto asked for an
 // invoice for an existing customer — check market part/labor prices,

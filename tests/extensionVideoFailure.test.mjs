@@ -1,4 +1,4 @@
-// v2.9.1 live-video failure reproduction: "That step was blocked
+// v2.9.2 live-video failure reproduction: "That step was blocked
 // (Unknown step mouseClick)" looping plan 1/5 while filtering Customers
 // by Tarek name/phone, global lookup opened, profile/estimate never
 // opened, mouse parked. Plus full workflow: market part price -> LBC
@@ -168,7 +168,7 @@ test('goal loop estimate workflow: research values carried, calc shown, reviewer
   assert.equal(r.state.estimate.subtotal, 489.99);
 });
 
-test('simple tasks bypass estimate/reviewer heaviness; version 2.9.1 everywhere', async () => {
+test('simple tasks bypass estimate/reviewer heaviness; version 2.9.2 everywhere', async () => {
   const r = await runGoalLoop('open GitHub', {
     plan: async (goal, page, obs, rnd, mode) => mode === 'verify'
       ? { source: 'lbc-ai', done: true, reply: 'GitHub open.', steps: [] }
@@ -178,9 +178,9 @@ test('simple tasks bypass estimate/reviewer heaviness; version 2.9.1 everywhere'
   });
   assert.equal(r.status, 'done');
   assert.equal(r.state.estimate, null);
-  assert.equal(JSON.parse(read('extensions/lbc-browser/manifest.json')).version, '2.9.1');
-  assert.ok(read('extensions/lbc-browser/background.js').includes("VERSION = '2.9.1'"));
-  assert.ok(read('extensions/lbc-browser/content.js').includes("VERSION = '2.9.1'"));
+  assert.equal(JSON.parse(read('extensions/lbc-browser/manifest.json')).version, '2.9.2');
+  assert.ok(read('extensions/lbc-browser/background.js').includes("VERSION = '2.9.2'"));
+  assert.ok(read('extensions/lbc-browser/content.js').includes("VERSION = '2.9.2'"));
   const server = read('base44/functions/lbcExtensionPlan/entry.ts');
   assert.ok(server.includes('customerSearch'));
   assert.ok(server.includes('Labour line = labor hours x LBC Auto shop rate'));

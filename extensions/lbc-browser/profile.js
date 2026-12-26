@@ -49,7 +49,7 @@ export function detectMediaPost(text = '') {
 // draft text: generate a real caption from the saved business profile +
 // recent LBC Ultra release context instead.
 export const LBC_ULTRA_UPDATE = {
-  version: '2.9.1',
+  version: '2.9.2',
   points: [
     'plain-chat side panel that stays with you on any tab',
     'AI-first planning that understands vague requests exactly',

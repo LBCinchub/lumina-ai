@@ -9,7 +9,7 @@ import { createTabSession, classifyOpen, stepTabRole, recordSwitch, recordProduc
 // purchase/send. No secrets stored, sent, or typed into password/payment
 // fields. Only lbchub.site pages or this extension's own side panel may
 // command it (allowlist checked on every message below).
-const VERSION = '2.9.1';
+const VERSION = '2.9.2';
 const ALLOWED = /^https:\/\/(www\.)?lbchub\.site\//;
 // One global side panel (no tabId): it stays open beside the user on any
 // tab, and clicking the toolbar icon opens it. No duplicate popup UI.
@@ -31,7 +31,7 @@ chrome.tabs.onActivated.addListener(({ tabId }) => {
   if (tabId === tabSession.work?.tabId || tabId === tabSession.research?.tabId) showCursor(tabId);
 });
 let queue = [], running = false, stopFlag = false, log = [], currentTabId = null;
-// Tab discipline (v2.9.1): one pinned WORK tab (invoice/estimate home),
+// Tab discipline (v2.9.2): one pinned WORK tab (invoice/estimate home),
 // one RESEARCH tab (market checks), one BRIDGE tab (lbchub planner,
 // background only, never activated). See tabSession.js.
 let tabSession = null;
@@ -63,7 +63,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 // gradual scroll, real mouse/keyboard events, one tab per task. This is
 // pacing/politeness only — NO fingerprint spoofing, NO CAPTCHA solving,
 // NO evasion. CAPTCHA / rate-limit = stop and ask the user.
-const humanDelay = (min = 250, max = 650) // faster, still human-paced => sleep(min + Math.random() * (max - min));
+// Faster, still human-paced.
+const humanDelay = (min = 250, max = 650) => sleep(min + Math.random() * (max - min));
 async function saveLog() { try { await chrome.storage.local.set({ lbcTaskLog: log.slice(-60), lbcTaskRunning: running }); } catch {} }
 function note(status, message) { log.push({ at: new Date().toISOString(), status, message }); saveLog(); }
 async function approve(tabId, what) {
@@ -175,7 +176,7 @@ async function domStep(tabId, step) {
   const [r] = await chrome.scripting.executeScript({
     target: { tabId }, args: [step],
     func: async (s0) => {
-      // Alias-proof in-page (v2.9.1): mouseClick & friends execute here
+      // Alias-proof in-page (v2.9.2): mouseClick & friends execute here
       // as clicks if they ever arrive — "Unknown step" is impossible.
       const s = { ...s0 };
       const key = String(s.type || s.action || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -206,7 +207,7 @@ async function domStep(tabId, step) {
           || document.querySelector(`[placeholder*="${q.replace(/["\\]/g, '\\$&')}" i],[name*="${q.replace(/["\\]/g, '\\$&')}" i],[id*="${q.replace(/["\\]/g, '\\$&')}" i]`);
       };
       const findAny = (targets) => { for (const t of targets || []) { const el = find(t); if (el) return el; } return null; };
-      // Visible LBC mouse for plain click/type too (v2.9.1): the cursor
+      // Visible LBC mouse for plain click/type too (v2.9.2): the cursor
       // moves to the element and STAYS there — it used to exist only
       // during mouse steps and vanish between them.
       const showCursorAt = (x, y) => {
@@ -222,7 +223,7 @@ async function domStep(tabId, step) {
         cur.style.opacity = '1'; cur.style.visibility = 'visible'; cur.style.display = 'block';
         return { x: Math.round(x / innerWidth * 1000), y: Math.round(y / innerHeight * 1000) };
       };
-      // VISIBLE movement (v2.9.1): glide from the last position along a
+      // VISIBLE movement (v2.9.2): glide from the last position along a
       // slight arc over ~500ms before acting — in the live video the
       // cursor sat parked while steps failed around it.
       const moveCursorTo = async (x, y) => {
@@ -249,7 +250,7 @@ async function domStep(tabId, step) {
         return { ok: true, cursor, detail: 'LBC cursor hovering “' + (s.target || 'target') + '”' };
       }
       if (s.type === 'customerSearch') {
-        // Deterministic customer lookup (v2.9.1, live-video fix): type
+        // Deterministic customer lookup (v2.9.2, live-video fix): type
         // into the ACTUAL customer filter — "Search By Name, Phone,
         // Email, Or Vehicle..." — NOT the global "Search Everything"
         // box the planner kept opening. Then click the matching card

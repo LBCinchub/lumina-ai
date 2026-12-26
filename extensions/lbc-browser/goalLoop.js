@@ -1,4 +1,4 @@
-// LBC Ultra autonomous goal loop (v2.9.1) + organized task brain.
+// LBC Ultra autonomous goal loop (v2.9.2) + organized task brain.
 // One goal from the user -> plan, execute, observe (DOM + screenshot when
 // vision is on), replan, and KEEP GOING until the goal is done, ready for
 // the single final approval, or blocked on something only the user can
@@ -50,7 +50,7 @@ export function resumableGoal(saved) {
 }
 
 
-// ---- Reviewer (v2.9.1): planner -> executor -> verifier -> REVIEWER ----
+// ---- Reviewer (v2.9.2): planner -> executor -> verifier -> REVIEWER ----
 // Lightweight deterministic reviewer, independent of the planner model:
 // before anything is called done or ready-for-approval, it checks the
 // evidence. Wrong/incomplete -> sent BACK with specific corrections
@@ -199,7 +199,7 @@ export async function runGoalLoop(goalText, deps) {
 
     const steps = collapseCustomerSearch(plan.steps).slice(0, limits.maxStepsPerRound);
     const signature = stepsSignature(steps);
-    // Anti-loop (v2.9.1): a signature that already blocked twice is
+    // Anti-loop (v2.9.2): a signature that already blocked twice is
     // BANNED — if the planner sends it again, do not execute it a third
     // time. Stop and ask, with the exact blocker, instead of looping
     // plan 1/5 like the live video.
@@ -241,7 +241,7 @@ export async function runGoalLoop(goalText, deps) {
           return finish('blocked', { question: blocked.message });
         }
         // Ordinary blocker: replan a DIFFERENT way — but the same
-        // blocked step at most twice total (v2.9.1). Second time, its
+        // blocked step at most twice total (v2.9.2). Second time, its
         // signature is banned and the planner is told explicitly; a
         // third identical plan stops and asks (gate above).
         state.blockedCounts = state.blockedCounts || {};
