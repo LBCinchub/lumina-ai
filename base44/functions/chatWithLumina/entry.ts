@@ -268,7 +268,7 @@ export default async function(req) {
     // --- Daily digest on request: "read my digest" shows it here; "send my
     // digest" emails it from the user's own Gmail to that same mailbox. Runs
     // before the email and Gmail routes, which would otherwise claim it.
-    const digestIntent = detectDigestIntent(msgStr);
+    const digestIntent = inline_images.length ? null : detectDigestIntent(msgStr);
     if (digestIntent) {
       const content = await handleDigestIntent(digestIntent, { base44, db, user, timezone });
       await db.entities.Message.create({ conversation_id, role: 'assistant', content, owner_email: user.email });
@@ -291,7 +291,7 @@ export default async function(req) {
     // --- Email drafting/sending: the whole flow stays on this page. The reply
     // creates an owner-scoped DRAFT in the chat's email workspace; the owner
     // reviews and confirms there, and the existing approval action sends it.
-    const actionIntent = detectActionIntent(message);
+    const actionIntent = inline_images.length ? null : detectActionIntent(message);
     if (actionIntent === 'email_send') {
       const outcome = await handleChatEmail({ base44, db, user, conversationId: conversation_id, message, history });
       await db.entities.Message.create({ conversation_id, role: 'assistant', content: outcome.content, owner_email: user.email });
@@ -310,7 +310,7 @@ export default async function(req) {
 
     // --- Read-only Gmail: the signed-in user's own mailbox, answered in chat
     // before control/delegation/LLM fallback can swallow it. Never writes.
-    const gmailIntent = detectGmailRead(msgStr);
+    const gmailIntent = inline_images.length ? null : detectGmailRead(msgStr);
     if (gmailIntent) {
       const content = await handleGmailRead(base44, user, gmailIntent, { timezone });
       await db.entities.Message.create({ conversation_id, role: 'assistant', content, owner_email: user.email });
@@ -319,7 +319,7 @@ export default async function(req) {
     }
 
     // --- Chat → Build project tasks (created right away; internal only).
-    const taskIntent = live_search ? null : detectTaskIntent(message);
+    const taskIntent = (live_search || inline_images.length) ? null : detectTaskIntent(message);
     if (taskIntent) {
       const content = await handleTaskIntent(taskIntent, { base44, db, user, conversationId: conversation_id, message, history });
       await db.entities.Message.create({ conversation_id, role: 'assistant', content, owner_email: user.email });
@@ -328,7 +328,7 @@ export default async function(req) {
 
     // --- Chat control point: catalog, connections, own records, owner-only
     // history. Deterministic and read-only; never starts or writes anything.
-    const controlIntent = live_search ? null : detectControlIntent(message);
+    const controlIntent = (live_search || inline_images.length) ? null : detectControlIntent(message);
     if (controlIntent) {
       const content = await handleControl({ base44, db, user, conversationId: conversation_id, intent: controlIntent });
       await db.entities.Message.create({ conversation_id, role: 'assistant', content, owner_email: user.email });
@@ -545,6 +545,7 @@ Respond directly without prefixing your role name.`;
           const synth = await invokeLbcAi(base44, {
             prompt: synthesisPrompt(`${LBC_SYSTEM_PROMPT}\n${ecosystemSection}`, msgText, report),
             model: MAIN_CHAT_MODEL,
+            ...(inline_images.length ? { inline_images, vision_question: msgText } : {}),
           });
           const body = typeof synth === 'string' ? synth : String(synth?.content || '');
           toolNotes.push(`${repairGroundingMarkers(body)}\n\n${sourcesFooter(report, new Date().toISOString().slice(0, 10))}`);

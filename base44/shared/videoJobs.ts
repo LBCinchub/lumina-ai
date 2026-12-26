@@ -63,16 +63,16 @@ export async function lbcVideoClient(fetchImpl: any = fetch) {
         try {
           const res = await fetchImpl(LBC_VIDEO_API, {
             method: 'POST', headers, signal: AbortSignal.timeout(30000),
-            body: JSON.stringify({ prompt, duration_seconds, aspect_ratio, audio: true, ...variants[i] }),
+            body: JSON.stringify({ prompt, duration_seconds, aspect_ratio, audio: true, idempotency_key: `${prompt.slice(0,80)}:${duration_seconds}:${aspect_ratio}`, ...variants[i] }),
           });
           const data = await res.json().catch(() => ({}));
           if (res.status === 503 || data?.error === 'video_not_configured') throw new Error('fal_not_configured');
           if (res.ok && data?.request_id) return { request_id: variants[i].model ? `${data.request_id}|${variants[i].model}` : String(data.request_id) };
           lastErr = new Error(`video_submit_failed:${res.status}:${upstreamDetail(data)}`);
-          if (![401, 403, 404, 422, 429].includes(res.status) && res.status < 500) break;
+          if (![401, 403, 404, 422].includes(res.status)) break; // only definitive model-access errors fall back; timeout/429/5xx may have landed upstream
         } catch (e: any) {
           if (e?.message === 'fal_not_configured') throw e;
-          lastErr = e;
+          throw e; // network/timeout: submit may have landed — never resubmit variants
         }
         if (i < variants.length - 1) await new Promise((r) => setTimeout(r, 400 * (i + 1)));
       }

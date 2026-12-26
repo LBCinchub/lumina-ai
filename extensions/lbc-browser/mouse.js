@@ -177,7 +177,7 @@ export async function runMouseInPage(s0) {
       || document.elementFromPoint(x, y);
     return { el: e, label: labelOf(e).slice(0, 80) || e?.tagName?.toLowerCase() || '' };
   };
-  const finalRe = /^(post|publish|share now|submit|send|pay|pay now|buy|buy now|purchase|checkout|place order|confirm order|confirm|book|book now|delete|remove|save|save estimate|save invoice)(\b|$)/;
+  const finalRe = /\b(post|publish|share|submit|send|pay|buy|purchase|checkout|place( your)? order|confirm|book|delete|remove|save)\b/;
   const secretEl = e => e && (e.type === 'password'
     || /password|passcode|one[- ]?time|otp|card|cvc|cvv|secret|cc-/.test(norm([e.type, e.name, e.id, e.placeholder, e.getAttribute?.('autocomplete')].join(' '))));
 

@@ -130,7 +130,7 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
     prompt += `\n\nRespond with ONLY a JSON object matching this JSON schema. No markdown, no code fences, no commentary:\n${JSON.stringify(params.response_json_schema)}`;
   }
 
-  const DENIAL = /no (photo|image|picture).{0,30}(attached|provided|shared)|can(?:not|'t) see (the|any|your) (photo|image|picture)|don'?t see (a|any|the) (photo|image)|no image (was|is) (attached|provided)|don'?t have a view of (that|the|your) (photo|image|picture)|unable to (view|see) (the|that|your) (photo|image)|try uploading it again/i;
+  const DENIAL = /(no|not|n'?t|never|unable|can(?:not|'t)|don'?t have access|haven'?t).{0,40}(photo|image|picture|attachment)|(photo|image|picture|attachment).{0,30}(not (attached|provided|shared)|missing|wasn'?t provided)|can(?:not|'t) (view|look at)|don'?t have a view of|try uploading it again/i;
   const callApi = async (input: string, tier: string, withImages: boolean) => {
     const r = await fetch(LBC_AI_API_URL, {
       method: 'POST',

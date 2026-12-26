@@ -35,12 +35,12 @@ const NAV_GUARD = `<script>
       // Old pages also navigate from buttons/cards: onclick="location.href=…"
       // or data-href/data-url/data-route. Keep those inside the preview too;
       // plain buttons (cart, menu) are left alone.
-      var nav=e.target.closest&&e.target.closest('[data-href],[data-url],[onclick*="location"],[onclick*="window.open"]');
+      var nav=e.target.closest&&e.target.closest('[data-href],[data-url],[data-route],[onclick*="location"],[onclick*="window.open"]');
       if(!nav)return;
       var oc=nav.getAttribute('onclick')||'';
       var m=oc.match(/(?:location(?:\.href)?\s*=|location\.(?:assign|replace)\(|window\.open\()\s*['"]([^'"]+)['"]/);
-      var dest=nav.getAttribute('data-href')||nav.getAttribute('data-url')||(m&&m[1])||'';
-      if(!dest||/^(mailto:|tel:|javascript:)/i.test(dest))return;
+      var dest=nav.getAttribute('data-href')||nav.getAttribute('data-url')||nav.getAttribute('data-route')||(m&&m[1])||'';
+      if(/^(mailto:|tel:|javascript:)/i.test(dest))return; // unparseable location dest still stopped below
       e.preventDefault(); e.stopImmediatePropagation(); e.stopPropagation();
       var card2=nav.closest('article,li,div');
       var title2=((card2&&card2.querySelector('h1,h2,h3,h4'))||nav).textContent.trim();
@@ -67,7 +67,8 @@ const NAV_GUARD = `<script>
     var title=(card&&card.querySelector('h1,h2,h3,h4')||a).textContent.trim();
     detail(title,(card?card.innerText:a.textContent).trim());
   },true);
-  document.addEventListener('submit',function(e){e.preventDefault()},true);
+  document.addEventListener('submit',function(e){e.preventDefault();e.stopImmediatePropagation()},true);
+  try{window.open=function(){return null};HTMLFormElement.prototype.submit=function(){}}catch(_){}
 })();
 <\/script>`;
 export function withPreviewNavGuard(html) {

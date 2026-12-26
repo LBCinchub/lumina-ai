@@ -96,7 +96,7 @@ export async function weatherSource(query:string,fetchFn:typeof fetch=fetch,time
  const known=KNOWN_PLACES[place.toLowerCase()];
  try{
   let loc:any=known;
-  if(!loc){const g=await fetchFn(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(place)}&count=5&language=en&format=json`,{signal:AbortSignal.timeout(8000)});
+  if(!loc){let g; for(let a=0;a<2;a++){ try{g=await fetchFn(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(place)}&count=5&language=en&format=json`,{signal:AbortSignal.timeout(6000)}); if(g.ok)break;}catch(e){ if(a)throw e; await new Promise(r=>setTimeout(r,300)); } }
    if(!g.ok)return[]; const gj:any=await g.json(); const results=gj?.results||[];
    loc=(/\b(ontario|canada)\b/i.test(query)?results.find((r:any)=>r.country_code==='CA'):null)||results[0]; if(!loc)return[];}
   const url=`https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto`;
