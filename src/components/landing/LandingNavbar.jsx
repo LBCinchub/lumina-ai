@@ -15,12 +15,15 @@ export default function LandingNavbar() {
           <a href="#features" className="hidden sm:inline-block px-2 py-2 text-sm text-zinc-400 hover:text-white transition-colors">
             Features
           </a>
+          <a href="/browser" className="hidden md:inline-block px-2 py-2 text-sm text-zinc-400 hover:text-teal-300 transition-colors">Browser</a>
+          <a href="/github" className="hidden md:inline-block px-2 py-2 text-sm text-zinc-400 hover:text-teal-300 transition-colors">GitHub</a>
+          <a href="#market" className="hidden sm:inline-block px-2 py-2 text-sm text-zinc-400 hover:text-teal-300 transition-colors">Market</a>
           <a href="#pricing" className="hidden sm:inline-block px-2 py-2 text-sm text-zinc-400 hover:text-white transition-colors">
             Pricing
           </a>
           <button
             onClick={() => window.location.assign('/SignIn')}
-            className="ml-1 md:ml-2 px-4 py-2 rounded-full text-sm font-medium text-white bg-gradient-to-r from-pink-500 to-purple-600 hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-400"
+            className="ml-1 md:ml-2 px-4 py-2 rounded-full text-sm font-medium text-zinc-950 font-semibold bg-gradient-to-r from-teal-400 to-cyan-400 hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
           >
             Get Started Free
           </button>

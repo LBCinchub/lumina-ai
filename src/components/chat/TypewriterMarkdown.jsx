@@ -24,7 +24,7 @@ export default function TypewriterMarkdown({ id, text, animate, components, onTy
         <button
           type="button"
           onClick={skip}
-          className="mt-2 text-[12px] text-pink-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+          className="mt-2 text-[12px] text-teal-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
         >
           Show Full Reply
         </button>

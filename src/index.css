@@ -335,7 +335,7 @@
 }
 
 /* Premium living-space theme (Mister T): deep space behind the whole app —
-   slow drifting stars and a gold/teal nebula, everything moving gently in
+   slow drifting stars and a logo teal/cyan nebula, everything moving gently in
    the back so the app feels alive. Pure CSS, transform/background-position
    only, no flicker/on-off. Content sits on calm glass surfaces above it so
    text stays readable; the chat itself does not move. Reusable across the
@@ -353,9 +353,9 @@ body::before {
   content: ''; position: fixed; inset: -25%; z-index: 0; pointer-events: none;
   background:
     radial-gradient(38% 30% at 18% 22%, rgba(20, 184, 166, 0.28), transparent 70%),
-    radial-gradient(34% 28% at 82% 16%, rgba(212, 175, 55, 0.20), transparent 70%),
+    radial-gradient(34% 28% at 82% 16%, rgba(6, 182, 212, 0.22), transparent 70%),
     radial-gradient(42% 34% at 72% 82%, rgba(34, 211, 238, 0.16), transparent 70%),
-    radial-gradient(30% 26% at 24% 86%, rgba(99, 102, 241, 0.18), transparent 70%);
+    radial-gradient(30% 26% at 24% 86%, rgba(20, 184, 166, 0.14), transparent 70%);
   opacity: 0.85;
   animation: lbc-nebula-drift 42s ease-in-out infinite alternate !important;
   transition: opacity 1.2s ease;
@@ -366,7 +366,7 @@ body::after {
   background-image:
     radial-gradient(1.5px 1.5px at 20px 30px, rgba(255,255,255,0.9), transparent 60%),
     radial-gradient(1px 1px at 130px 90px, rgba(153,246,228,0.8), transparent 60%),
-    radial-gradient(2px 2px at 70px 160px, rgba(246,211,101,0.85), transparent 60%),
+    radial-gradient(2px 2px at 70px 160px, rgba(94,234,212,0.85), transparent 60%),
     radial-gradient(1px 1px at 190px 40px, rgba(255,255,255,0.65), transparent 60%),
     radial-gradient(1.5px 1.5px at 240px 200px, rgba(165,243,252,0.75), transparent 60%);
   background-size: 280px 280px, 340px 340px, 420px 420px, 260px 260px, 380px 380px;
@@ -409,7 +409,7 @@ html[data-lbc-voice-speaking='true'] body::before { opacity: 1; }
 .dark .lbc-space-shell .bg-card {
   background-color: rgba(8, 17, 38, 0.78);
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-  box-shadow: inset 0 1px 0 rgba(246, 211, 101, 0.08), 0 10px 30px rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 1px 0 rgba(94, 234, 212, 0.10), 0 10px 30px rgba(0, 0, 0, 0.35);
 }
 .dark .lbc-space-shell header, .dark .lbc-space-shell nav[aria-label='Primary'] {
   background-color: rgba(3, 8, 22, 0.82);
@@ -426,4 +426,20 @@ html[data-lbc-voice-speaking='true'] body::before { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
   body::before, body::after { animation: none !important; }
+}
+
+/* LBC Hub space upgrade: logo palette (#14b8a6 teal, #06b6d4 cyan,
+   #5eead4 spark, #22d3ee cyan-300) on deep space #020617. */
+:root { --lbc-space:#020617; --lbc-logo-teal:#14b8a6; --lbc-logo-cyan:#06b6d4; --lbc-logo-spark:#5eead4; }
+::selection { background: rgba(20,184,166,.35); }
+.lbc-entry-chip { border:1px solid rgba(94,234,212,.35); background:rgba(8,47,46,.55); color:#ccfbf1; border-radius:999px; padding:.5rem .9rem; transition:border-color .2s, background .2s, transform .2s; }
+.lbc-entry-chip:hover { border-color:rgba(94,234,212,.8); background:rgba(20,184,166,.18); transform:translateY(-1px); }
+.lbc-entry-chip:focus-visible, a:focus-visible, button:focus-visible { outline:2px solid var(--lbc-logo-spark); outline-offset:2px; }
+.lbc-glass-card { background:linear-gradient(160deg, rgba(20,184,166,.08), rgba(6,182,212,.04) 55%, rgba(255,255,255,.02)); box-shadow:inset 0 1px 0 rgba(94,234,212,.12), 0 12px 32px rgba(0,0,0,.28); }
+@media (max-width:767px){
+  body::before{opacity:.65}
+  .dark .lbc-space-shell .bg-sidebar,.dark .lbc-space-shell .bg-card,.dark .lbc-space-shell header,.dark .lbc-space-shell nav[aria-label='Primary']{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+}
+@media (prefers-reduced-motion: reduce){
+  .lbc-entry-chip,.lbc-glass-card{transition:none!important;transform:none!important}
 }

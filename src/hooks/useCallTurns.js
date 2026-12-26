@@ -25,7 +25,7 @@ export function useCallTurns({ active, messages, isSending, isSendingRef, listen
     if (!active) return;
     const last = [...messages].reverse().find(m => m.role === 'assistant');
     // Optimistic (tmp-) messages and replies already handled are never spoken.
-    const fresh = last && last.id !== lastSpokenIdRef.current && !String(last.id).startsWith('tmp-');
+    const fresh = last && last.id !== lastSpokenIdRef.current && !/^(tmp|error|note)-/.test(String(last.id)) && !/^Checking your GitHub/.test(String(last.content||''));
     if (fresh) lastSpokenIdRef.current = last.id;
     if (!isSending && pendingRef.current) {
       const text = pendingRef.current;

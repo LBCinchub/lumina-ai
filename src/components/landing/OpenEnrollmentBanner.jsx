@@ -27,11 +27,11 @@ export default function OpenEnrollmentBanner() {
   return (
     <section
       aria-label="Free plan open enrollment"
-      className="border-y border-white/5 bg-gradient-to-r from-pink-500/10 via-purple-600/10 to-cyan-500/10"
+      className="border-y border-white/5 bg-gradient-to-r from-teal-500/10 via-cyan-600/10 to-cyan-500/10"
     >
       <div className="max-w-6xl mx-auto px-5 py-6 md:py-7 flex flex-col md:flex-row md:items-center gap-4 md:gap-8">
         <div className="flex-1">
-          <p className="text-[11px] uppercase tracking-[0.18em] text-pink-300">Open Enrollment</p>
+          <p className="text-[11px] uppercase tracking-[0.18em] text-teal-300">Open Enrollment</p>
           <h2 className="mt-1.5 text-lg md:text-xl font-semibold tracking-tight">
             The Free Plan Is Open To Everyone
           </h2>
@@ -42,7 +42,7 @@ export default function OpenEnrollmentBanner() {
         </div>
         <button
           onClick={() => window.location.assign('/SignIn')}
-          className="shrink-0 px-5 py-2.5 rounded-full text-sm font-medium text-white bg-gradient-to-r from-pink-500 to-purple-600 hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-400"
+          className="shrink-0 px-5 py-2.5 rounded-full text-sm font-medium text-zinc-950 font-semibold bg-gradient-to-r from-teal-400 to-cyan-400 hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
         >
           Create Your Free Account
         </button>

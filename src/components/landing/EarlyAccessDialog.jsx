@@ -74,7 +74,7 @@ export default function EarlyAccessDialog({ plan, onClose }) {
             </p>
             <button
               onClick={onClose}
-              className="mt-6 w-full py-2.5 rounded-full text-sm font-medium text-white bg-gradient-to-r from-pink-500 to-purple-600 hover:opacity-90 transition-opacity"
+              className="mt-6 w-full py-2.5 rounded-full text-sm font-medium text-zinc-950 font-semibold bg-gradient-to-r from-teal-400 to-cyan-400 hover:opacity-90 transition-opacity"
             >
               Done
             </button>
@@ -99,7 +99,7 @@ export default function EarlyAccessDialog({ plan, onClose }) {
                 value={email}
                 onChange={e => { setEmail(e.target.value); if (state === 'error') setState('idle'); }}
                 placeholder="you@example.com"
-                className="w-full rounded-xl border border-white/10 bg-zinc-950 px-4 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:ring-pink-400/60"
+                className="w-full rounded-xl border border-white/10 bg-zinc-950 px-4 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:ring-teal-400/60"
               />
               {state === 'error' && (
                 <p className="text-[12px] text-red-400" role="alert">{error}</p>
@@ -107,7 +107,7 @@ export default function EarlyAccessDialog({ plan, onClose }) {
               <button
                 type="submit"
                 disabled={state === 'saving'}
-                className="w-full py-2.5 rounded-full text-sm font-medium text-white bg-gradient-to-r from-pink-500 to-purple-600 hover:opacity-90 transition-opacity disabled:opacity-50 inline-flex items-center justify-center gap-2"
+                className="w-full py-2.5 rounded-full text-sm font-medium text-zinc-950 font-semibold bg-gradient-to-r from-teal-400 to-cyan-400 hover:opacity-90 transition-opacity disabled:opacity-50 inline-flex items-center justify-center gap-2"
               >
                 {state === 'saving' && <Loader2 className="w-4 h-4 animate-spin" />}
                 {state === 'saving' ? 'Saving…' : 'Join Early Access'}
