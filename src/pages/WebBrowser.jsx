@@ -120,7 +120,7 @@ export default function WebBrowser() {
   // Server read/compare without the extension: browserRead fetches public
   // pages server-side (SSRF-guarded), so read/compare never needs Chrome.
   const serverRead = async (urls) => {
-    setBusy(true); setStatus({ tone: 'info', text: `Reading ${urls.length} page(s) on the server…` });
+    setPage(null); setBusy(true); setStatus({ tone: 'info', text: `Reading ${urls.length} page(s) on the server…` });
     try {
       const results = await Promise.all(urls.slice(0, 4).map(u =>
         base44.functions.invoke('browserRead', { url: u }).then(r => r?.data || r).catch(e => ({ url: u, error: String(e?.message || e) }))));
@@ -185,7 +185,7 @@ export default function WebBrowser() {
       } finally { setBusy(false); }
       return;
     }
-    const urlsInText = [...new Set((text.match(/https?:\/\/[^\s)]+/gi) || []).map(u => u.replace(/[.,;]+$/, '')))];
+    const urlsInText = [...new Set([...(text.match(/https?:\/\/[^\s)]+/gi) || []), ...((text.match(/\b(?:www\.)?[a-z0-9-]+\.[a-z]{2,}(?:\.[a-z]{2})?\b/gi)||[]).map(d=>'https://'+d))].map(u => u.replace(/[.,;]+$/, '')))];
     if (!connected && urlsInText.length && /\b(read|open|compare|heading|check|what)/i.test(text)) { await serverRead(urlsInText); return; }
     if (!connected && /^read( the)? page$/i.test(text) && (previewUrl || sources[0])) { await serverRead([previewUrl || sources[0]]); return; }
     const route = dispatchBrowserInput(text, { connected, url: toBrowserUrl(text) });

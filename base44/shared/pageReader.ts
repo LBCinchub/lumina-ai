@@ -30,7 +30,7 @@ export async function fetchPageText(url, options) {
         if (parsed.username || parsed.password) return null;
         if (parsed.port && !['80','443'].includes(parsed.port)) return null;
         if (!isPublicHost(parsed.hostname.replace(/\.$/,''))) return null;
-        try { const dns=(globalThis as any).Deno?.resolveDns; if(dns){ const ips=[...(await dns(parsed.hostname,'A').catch(()=>[])),...(await dns(parsed.hostname,'AAAA').catch(()=>[]))]; if(ips.some(ip=>!isPublicHost(String(ip)))) return null; } } catch {}
+        try { const dns=(globalThis as any).Deno?.resolveDns; if(dns){ const ips=[...(await dns(parsed.hostname,'A').catch(()=>[]))]; if(ips.some(ip=>!isPublicHost(String(ip)))) return null; } } catch {}
         res = await fetch(parsed.href, { signal: ctrl.signal, redirect: 'manual' });
         if (![301,302,303,307,308].includes(res.status)) break;
         const loc = res.headers.get('location'); if (!loc || hop === 3) return null;

@@ -286,7 +286,7 @@ export default function Build() {
       const saveAttempts = [
         projectData,
         { ...projectData, image_url: undefined, messages: finalMessages.slice(-6).map(m => ({ ...m, content: String(m.content || '').slice(0, 2000) })) },
-        { html: nextHTML, messages: [], last_built_at: projectData.last_built_at },
+        { html: nextHTML, messages: finalMessages.slice(-2), last_built_at: projectData.last_built_at },
       ];
       let saved = null, saveError = null;
       for (const attempt of saveAttempts) {

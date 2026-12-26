@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { speakLbcVoice } from '@/lib/lbcVoice';
 export function speechText(text) {
   return stripMarkdown(String(text||'')
-    .replace(/__IMAGE__[\s\S]*$/,'').replace(/```[\s\S]*?```/g,' ')
+    .replace(/__IMAGE__[\s\S]*$/,'').replace(/__VIDEO__\S+/g,'').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/```[\s\S]*?```/g,' ')
     .replace(/https?:\/\/\S+/g,' ').replace(/^\|.*\|$/gm,' ')
     .replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu,' '));
 }
