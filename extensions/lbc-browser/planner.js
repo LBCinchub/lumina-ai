@@ -11,15 +11,18 @@
 // Server-side fix needed (site track): authenticate extension requests
 // (cookie session or page-bridge planner call) — do NOT copy the page token
 // into extension storage.
-import { parseIntent, routeRequest, RISKY, isFinalStep } from './taskParser.js';
+import { parseIntent, routeRequest, RISKY, isFinalStep, normalizeStep, collapseCustomerSearch, STEP_TYPES } from './taskParser.js';
 import { sanitizeUnderstanding } from './taskBrain.js';
 import { MOUSE_TYPES, clamp1000 } from './mouse.js';
 export { routeRequest };
 export const PLAN_URL = 'https://lbchub.site/functions/lbcExtensionPlan';
-const TYPES = ['open', 'search', 'click', 'type', 'fill', 'scroll', 'read', 'wait', 'note', 'attach', ...MOUSE_TYPES];
+const TYPES = STEP_TYPES; // canonical types only — aliases normalized below
 export function sanitizeSteps(raw) {
   if (!Array.isArray(raw)) return [];
-  return raw.slice(0, 20).filter(s => s && TYPES.includes(s.type)).map(s => ({
+  // Normalize aliases FIRST (mouse_click / action / text...): an alias
+  // must never be dropped here or reach the executor as "Unknown step".
+  // Then collapse click-search-box + type-name into customerSearch.
+  return collapseCustomerSearch(raw.slice(0, 20).map(normalizeStep).filter(Boolean)).map(s => ({
     type: s.type,
     url: typeof s.url === 'string' ? s.url.slice(0, 2000) : undefined,
     query: typeof s.query === 'string' ? s.query.slice(0, 500) : undefined,
@@ -32,12 +35,15 @@ export function sanitizeSteps(raw) {
     button: ['left','right','middle'].includes(s.button) ? s.button : undefined,
     clickCount: Number.isFinite(s.clickCount) ? Math.min(3, Math.max(1, Math.round(s.clickCount))) : undefined,
     deltaY: Number.isFinite(s.deltaY) ? Math.min(4000, Math.max(-4000, s.deltaY)) : undefined,
-    value: typeof s.value === 'string' ? s.value.slice(s.type === 'attach' ? 2000000 : 2000) : undefined,
+    value: typeof s.value === 'string' ? s.value.slice(0, s.type === 'attach' ? 2000000 : 2000) : undefined, // slice(0,n) — slice(n) emptied every planner type value
     direction: s.direction === 'up' ? 'up' : 'down',
     label: String(s.label || s.type).slice(0, 300),
     risky: isFinalStep(s), // approval only at the end, not per-step
-    composeOpen: !!s.composeOpen, compose: !!s.compose, finalSubmit: !!s.finalSubmit,
-    tabRole: ['work','research'].includes(s.tabRole) ? s.tabRole : undefined, explicit: !!s.explicit,
+    // Planner flags are not trusted for approval bypass: composeOpen
+    // only for a non-final composer opener; explicit never from planner.
+    composeOpen: !!s.composeOpen && !isFinalStep(s), compose: !!s.compose, finalSubmit: !!s.finalSubmit || isFinalStep(s),
+    tabRole: ['work','research'].includes(s.tabRole) ? s.tabRole : undefined, explicit: false,
+    customer: typeof s.customer === 'string' ? s.customer.slice(0, 200) : undefined,
     targets: Array.isArray(s.targets) ? s.targets.map(x => String(x).slice(0, 120)).slice(0, 6) : undefined,
   }));
 }

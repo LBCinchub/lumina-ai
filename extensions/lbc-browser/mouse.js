@@ -1,4 +1,4 @@
-// LBC Ultra mouse control (v2.9.0) — a visible LBC cursor INSIDE the
+// LBC Ultra mouse control (v2.9.1) — a visible LBC cursor INSIDE the
 // Chrome page: move / hover / click / double-click / right-click /
 // drag & drop / scroll wheel, at coordinates (0-1000 relative) or on a
 // named element, along a human eased path, with real pointer/mouse
@@ -13,7 +13,19 @@
 // only accept trusted input may still need the user's own click, and
 // the agent says so instead of pretending.
 export const MOUSE_TYPES = ['mouseMove', 'mouseHover', 'mouseClick', 'mouseDrag', 'mouseScroll'];
-export function isMouseStep(step) { return MOUSE_TYPES.includes(step?.type); }
+export function isMouseStep(step) {
+  const key = String(step?.type || step?.action || step?.kind || step?.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  return ['mousemove','movemouse','move','point','pointto','mousehover','hover','hoverover',
+    'mouseclick','clickmouse','mousedrag','drag','dragdrop','mousescroll','scrollwheel','wheel'].includes(key);
+}
+export function canonicalMouseType(raw) {
+  const key = String(raw || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  return { mousemove:'mouseMove', movemouse:'mouseMove', move:'mouseMove', point:'mouseMove', pointto:'mouseMove',
+    mousehover:'mouseHover', hover:'mouseHover', hoverover:'mouseHover',
+    mouseclick:'mouseClick', clickmouse:'mouseClick',
+    mousedrag:'mouseDrag', drag:'mouseDrag', dragdrop:'mouseDrag',
+    mousescroll:'mouseScroll', scrollwheel:'mouseScroll', wheel:'mouseScroll' }[key] || null;
+}
 export const clamp1000 = v => Number.isFinite(v) ? Math.min(1000, Math.max(0, v)) : undefined;
 // Human path: cubic bezier with a slight arc + ease-in-out, sampled.
 export function mousePath(from, to, steps = 24) {
@@ -38,7 +50,7 @@ export function mouseDurationMs(from, to) {
   return Math.round(Math.min(1100, Math.max(280, 280 + d * 0.55)));
 }
 
-// Persistent cursor (v2.9.0): background re-injects this after every
+// Persistent cursor (v2.9.1): background re-injects this after every
 // navigation / tab activation / step during a task, at the last known
 // relative position, so the LBC mouse never "disappears" between steps,
 // pages, or tabs. Self-contained page function, like runMouseInPage.
@@ -65,7 +77,18 @@ export function ensureCursorInPage(pos = {}) {
 
 // Self-contained page function (serialized by chrome.scripting): no
 // imports, no closure over module scope. Keep it that way.
-export async function runMouseInPage(s) {
+export async function runMouseInPage(s0) {
+  // Alias-proof inside the page too: whatever spelling arrived, the
+  // executor only ever sees a canonical mouse type (v2.9.1 — the
+  // "Unknown step mouseClick" loop must be impossible at every layer).
+  const s = { ...s0 };
+  const key = String(s.type || s.action || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  s.type = { mousemove:'mouseMove', movemouse:'mouseMove', move:'mouseMove', point:'mouseMove', pointto:'mouseMove',
+    mousehover:'mouseHover', hover:'mouseHover', hoverover:'mouseHover', mouseclick:'mouseClick',
+    clickmouse:'mouseClick', click:'mouseClick', tap:'mouseClick', mousedrag:'mouseDrag', drag:'mouseDrag',
+    dragdrop:'mouseDrag', mousescroll:'mouseScroll', scrollwheel:'mouseScroll', wheel:'mouseScroll',
+    scroll:'mouseScroll' }[key] || s.type;
+  if (!s.target) s.target = s.element || s.field || s.name || undefined;
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const norm = x => (x || '').toLowerCase().replace(/\s+/g, ' ').trim();
   // --- visible LBC cursor overlay ---
@@ -81,8 +104,10 @@ export async function runMouseInPage(s) {
     document.documentElement.appendChild(cur);
   }
   const pos = window.__lbcCursorPos || { x: (Number.isFinite(s.fromX) ? s.fromX / 1000 * innerWidth : innerWidth / 2), y: (Number.isFinite(s.fromY) ? s.fromY / 1000 * innerHeight : innerHeight / 2) };
+  cur.style.opacity = '1'; cur.style.visibility = 'visible'; cur.style.display = 'block';
   const place = (x, y) => { pos.x = x; pos.y = y; window.__lbcCursorPos = pos;
     cur.style.transform = 'translate(' + x + 'px,' + y + 'px)'; };
+  place(pos.x, pos.y); // visible before it moves — never parked invisible
   const cursorOf = () => ({ x: Math.round(pos.x / innerWidth * 1000), y: Math.round(pos.y / innerHeight * 1000) });
   const labelOf = e => norm([e?.innerText, e?.value, e?.placeholder,
     e?.getAttribute?.('aria-label'), e?.title].filter(Boolean).join(' '));
@@ -92,12 +117,25 @@ export async function runMouseInPage(s) {
     const q = norm(target);
     const els = [...document.querySelectorAll('a,button,input,textarea,select,[role=button],[role=textbox],[role=link],[contenteditable="true"],[draggable="true"]')]
       .filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
-    return els.find(e => labelOf(e) === q) || els.find(e => labelOf(e).startsWith(q))
-      || els.find(e => labelOf(e).includes(q)) || null;
+    const finalWord = /^(post|publish|submit|send|pay|buy|delete|save)$/.test(q);
+    const hit = els.find(e => labelOf(e) === q) || els.find(e => labelOf(e).startsWith(q))
+      || (finalWord ? null : els.find(e => labelOf(e).includes(q)));
+    if (hit) return hit;
+    // Customer cards / rows are plain divs (LBC Auto Customers grid):
+    // smallest visible card whose text contains the target, never an
+    // edit/delete icon inside it.
+    const cards = [...document.querySelectorAll('div,article,li,tr,[class*="card" i],[class*="customer" i]')]
+      .filter(e => { const r = e.getBoundingClientRect();
+        const txt = norm(e.innerText || '');
+        return r.width > 80 && r.height > 30 && txt.includes(q) && txt.length < 400
+          && getComputedStyle(e).visibility !== 'hidden'; })
+      .sort((a, b) => (a.getBoundingClientRect().width * a.getBoundingClientRect().height)
+        - (b.getBoundingClientRect().width * b.getBoundingClientRect().height));
+    return cards[0] || null;
   };
   const resolve = (target, selector, x, y) => {
     const el = findEl(target, selector);
-    if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (el) { el.scrollIntoView({ block: 'center', behavior: 'auto' }); // instant: rect must be final before measuring
       const r = el.getBoundingClientRect();
       return { el, x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
     if (Number.isFinite(x) && Number.isFinite(y))
@@ -139,7 +177,7 @@ export async function runMouseInPage(s) {
       || document.elementFromPoint(x, y);
     return { el: e, label: labelOf(e).slice(0, 80) || e?.tagName?.toLowerCase() || '' };
   };
-  const finalRe = /^(post|publish|share now|submit|send|pay|pay now|buy|buy now|purchase|checkout|place order|confirm order|confirm|book|book now|delete|remove)$/;
+  const finalRe = /^(post|publish|share now|submit|send|pay|pay now|buy|buy now|purchase|checkout|place order|confirm order|confirm|book|book now|delete|remove|save|save estimate|save invoice)(\b|$)/;
   const secretEl = e => e && (e.type === 'password'
     || /password|passcode|one[- ]?time|otp|card|cvc|cvv|secret|cc-/.test(norm([e.type, e.name, e.id, e.placeholder, e.getAttribute?.('autocomplete')].join(' '))));
 
@@ -185,6 +223,8 @@ export async function runMouseInPage(s) {
       return { ok: true, cursor: cursorOf(), verified: true, detail: 'Dragged “' + (labelOf(src).slice(0, 60) || s.target || 'item')
         + '” to “' + (u.label || s.toTarget || 'destination') + '” — check the page shows it moved; HTML5 drag can need a trusted mouse on some sites.' };
     }
+    if (s.type !== 'mouseClick')
+      return { ok: false, detail: 'Mouse step not supported: ' + s.type + ' — I refused instead of clicking.' };
     // mouseClick (left / right / double)
     const u0 = underLabel(dest.x, dest.y);
     const clickEl = u0.el;

@@ -1,4 +1,4 @@
-// v2.9.0: tab discipline + persistent mouse + faster observation.
+// v2.9.1: tab discipline + persistent mouse + faster observation.
 // Live failure: LBC Auto invoice task — agent checked market prices,
 // then kept switching back to LBC Ultra, opening/closing, mouse gone.
 import test from 'node:test';
@@ -105,7 +105,7 @@ test('goal loop carries researchNotes + tabSession to planner, persists', async 
   const seen = [];
   let round = 0;
   const result = await runGoalLoop(GOAL, {
-    observe: async () => ({ title: 'LBC Auto', url: 'https://lbc-auto.example/invoices/new', text: 'estimate', elements: [] }),
+    observe: async () => ({ title: 'LBC Auto', url: 'https://lbc-auto.example/invoices/new', text: 'Estimate customer vehicle New Estimate part 189.99 labour 300.00', elements: [] }),
     plan: async (goal, page, observation) => {
       seen.push(observation);
       round++;
@@ -116,8 +116,10 @@ test('goal loop carries researchNotes + tabSession to planner, persists', async 
         { type: 'type', target: 'Part price', value: '189.99', tabRole: 'work', label: 'Fill estimate part price' }] };
       return { source: 'lbc-ai', reply: 'Estimate filled with researched prices.', done: true, steps: [] };
     },
-    execute: async steps => ({ log: steps.map(s => ({ status: 'done', message: s.label })),
-      summary: 'done', researchNotes: [{ value: '$189.99', context: 'Brake rotor $189.99', source: 'parts.example' }],
+    execute: async steps => ({ log: [{ status: 'done', message: 'Filtered Customers by “Tarek” and opened the matching customer: Tarek' },
+        ...steps.map(s => ({ status: 'done', message: s.label }))],
+      summary: 'done', researchNotes: [{ value: '$189.99', context: 'part price Brake rotor $189.99', source: 'parts.example' },
+        { value: '2.5 hours', context: 'labor 2.5 hours at $120/hr', source: 'parts.example' }],
       tabSession: { workUrl: 'https://lbc-auto.example/invoices/new', currentRole: 'work', researchNotes: '$189.99' } }),
     onProgress: () => {},
   });
@@ -132,11 +134,11 @@ test('goal loop carries researchNotes + tabSession to planner, persists', async 
   assert.equal(sanitizeSteps([{ type: 'open', url: 'https://x.example', tabRole: 'bridge' }])[0].tabRole, undefined);
 });
 
-test('wiring: bridge never fronts, cursor re-injected, version 2.9.0', () => {
+test('wiring: bridge never fronts, cursor re-injected, version 2.9.1', () => {
   const bg = read('extensions/lbc-browser/background.js');
   for (const needle of ['classifyOpen', 'bridge-noop', 'activate-work', 'ensureCursorInPage',
     'chrome.tabs.onUpdated.addListener', 'chrome.tabs.onActivated.addListener',
-    'getTabSession', 'researchNotes', "active: false", "VERSION = '2.9.0'"])
+    'getTabSession', 'researchNotes', "active: false", "VERSION = '2.9.1'"])
     assert.ok(bg.includes(needle), 'background missing ' + needle);
   assert.ok(!bg.includes("tabs.update(tabs[0].id, { active: true })") || bg.includes('openSiteSignIn'));
   const mouse = read('extensions/lbc-browser/mouse.js');
@@ -146,7 +148,7 @@ test('wiring: bridge never fronts, cursor re-injected, version 2.9.0', () => {
     assert.ok(panel.includes(needle), 'panel missing ' + needle);
   const entry = read('base44/functions/lbcExtensionPlan/entry.ts');
   assert.ok(entry.includes('TAB DISCIPLINE') && entry.includes('tabRole=research'));
-  assert.equal(JSON.parse(read('extensions/lbc-browser/manifest.json')).version, '2.9.0');
-  assert.ok(read('extensions/lbc-browser/content.js').includes("VERSION = '2.9.0'"));
-  assert.ok(read('extensions/lbc-browser/README.md').includes('2.9.0'));
+  assert.equal(JSON.parse(read('extensions/lbc-browser/manifest.json')).version, '2.9.1');
+  assert.ok(read('extensions/lbc-browser/content.js').includes("VERSION = '2.9.1'"));
+  assert.ok(read('extensions/lbc-browser/README.md').includes('2.9.1'));
 });

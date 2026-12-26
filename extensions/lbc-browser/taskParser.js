@@ -5,12 +5,122 @@
 // searches. Nothing unknown silently becomes a Google search or a refusal.
 // Approval-at-end: prepare everything autonomously (navigate/click/type/
 // draft/select); ONE approval only before the final irreversible action.
-export const FINAL_TARGET = /^(post|publish|share now|submit|send|pay|pay now|buy|buy now|purchase|checkout|place order|confirm order|confirm|book|book now|delete|remove)$/i;
+export const FINAL_TARGET = /^(post|publish|share now|submit|send|pay|pay now|buy|buy now|purchase|checkout|place order|confirm order|confirm|book|book now|delete|remove|save|save estimate|save invoice|create invoice|finalize|complete order)$/i;
 export function isFinalStep(step) {
-  if (!step || (step.type !== 'click' && step.type !== 'mouseClick')) return false;
+  const type = normalizeStepType(step?.type || step?.action);
+  if (!step || (type !== 'click' && type !== 'mouseClick')) return false;
   if (step.finalSubmit) return true;
+  // A final-labelled target is final even if the planner set
+  // composeOpen (reviewer P0: planner flags must not bypass approval).
+  if (FINAL_TARGET.test(String(step.target || '').trim())) return true;
   if (step.composeOpen) return false;
-  return FINAL_TARGET.test(String(step.target || '').trim());
+  return false;
+}
+// ---- Planner step normalization (v2.9.1) -------------------------------
+// Live failure: planner emitted mouseClick steps the executor rejected
+// as "Unknown step mouseClick" and the goal loop replanned the same
+// step for rounds (plan stuck 1/5, customer never opened, mouse parked).
+// The planner is a model: it WILL emit aliases (mouse_click, "Mouse
+// Click", action instead of type, text instead of value...). Every
+// entry point — planner sanitize, goal loop, background executor, DOM
+// step, mouse step — normalizes through here so an alias can never
+// reach an executor as an unknown type again.
+export const STEP_TYPES = ['open', 'search', 'click', 'type', 'fill', 'scroll',
+  'read', 'wait', 'note', 'attach', 'select', 'customerSearch', 'composeDraft',
+  'mouseMove', 'mouseHover', 'mouseClick', 'mouseDrag', 'mouseScroll'];
+const STEP_ALIASES = {
+  open: 'open', navigate: 'open', goto: 'open', visit: 'open', load: 'open',
+  search: 'search', google: 'search', websearch: 'search',
+  click: 'click', tap: 'click', press: 'click', selectitem: 'click',
+  type: 'type', typetext: 'type', enter: 'type', entertext: 'type',
+  input: 'type', write: 'type', keytype: 'type',
+  fill: 'fill', fillfield: 'fill', setvalue: 'fill', setfield: 'fill',
+  scroll: 'scroll', scrolldown: 'scroll', scrollup: 'scroll',
+  read: 'read', readpage: 'read', observe: 'read', screenshot: 'read',
+  wait: 'wait', pause: 'wait', sleep: 'wait', delay: 'wait',
+  note: 'note', message: 'note', say: 'note',
+  attach: 'attach', upload: 'attach', attachmedia: 'attach',
+  select: 'select', dropdown: 'select', choose: 'select', pick: 'select',
+  customersearch: 'customerSearch', findcustomer: 'customerSearch',
+  opencustomer: 'customerSearch', searchcustomer: 'customerSearch',
+  filtercustomers: 'customerSearch', selectcustomer: 'customerSearch',
+  composedraft: 'composeDraft', draftpost: 'composeDraft',
+  mousemove: 'mouseMove', movemouse: 'mouseMove', move: 'mouseMove',
+  point: 'mouseMove', pointto: 'mouseMove',
+  mousehover: 'mouseHover', hover: 'mouseHover', hoverover: 'mouseHover',
+  mouseclick: 'mouseClick', clickmouse: 'mouseClick',
+  mousedrag: 'mouseDrag', drag: 'mouseDrag', dragdrop: 'mouseDrag',
+  mousescroll: 'mouseScroll', scrollwheel: 'mouseScroll', wheel: 'mouseScroll',
+};
+export function normalizeStepType(raw) {
+  const key = String(raw || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  return STEP_ALIASES[key] || null;
+}
+export function normalizeStep(step) {
+  if (!step || typeof step !== 'object') return null;
+  const type = normalizeStepType(step.type || step.action || step.kind || step.name);
+  if (!type) return null;
+  const out = { ...step, type };
+  // Numeric planner values (prices, phone) coerce to string — dropping
+  // them silently filled nothing (reviewer P1).
+  for (const k of ['value', 'query', 'target', 'customer'])
+    if (typeof out[k] === 'number' && Number.isFinite(out[k])) out[k] = String(out[k]);
+  // Field aliases models commonly emit instead of the canonical names.
+  if (out.value === undefined) out.value = step.text ?? step.input ?? step.queryText ?? step.content;
+  if (!out.target) out.target = step.element || step.field || step.name || step.textLabel || undefined;
+  if (!out.query && (type === 'search' || type === 'customerSearch'))
+    out.query = step.value || step.text || step.customer || step.name || undefined;
+  if (type === 'customerSearch' && !out.value) out.value = out.query;
+  if (!out.url && step.href) out.url = step.href;
+  if (!out.label) out.label = step.description || step.reason || type;
+  if (step.doubleClick || step.doubleclick) { out.type = 'mouseClick'; out.clickCount = 2; }
+  if (step.rightClick || step.rightclick) { out.type = 'mouseClick'; out.button = 'right'; }
+  return out;
+}
+export function normalizeSteps(steps) {
+  return (Array.isArray(steps) ? steps : []).map(normalizeStep).filter(Boolean);
+}
+// Collapse the exact video pattern into ONE deterministic step: planner
+// mouseClicks a search/filter/global-search box, then types the customer
+// name/phone, then (maybe) clicks a result. Executed literally that
+// opened global lookup and never the profile. customerSearch types into
+// the ACTUAL customer filter ("Search By Name, Phone, Email, Or
+// Vehicle...") and clicks the matching card — see background domStep.
+const SEARCH_BOX_RE = /search\s*(everything|by\s*name|customers?|filter)|global\s*search|customer\s*(search|filter|list)|filter\s*(customers?|by)/i;
+export function collapseCustomerSearch(steps) {
+  const list = normalizeSteps(steps);
+  const out = [];
+  for (let i = 0; i < list.length; i++) {
+    const s = list[i];
+    const next = list[i + 1];
+    const clicksSearchBox = ['click', 'mouseClick', 'mouseMove', 'mouseHover'].includes(s.type)
+      && SEARCH_BOX_RE.test([s.target, s.label, s.selector].filter(Boolean).join(' '));
+    const typesQuery = next && ['type', 'fill'].includes(next.type)
+      && String(next.value || '').trim().length >= 2; // any typed value after clicking a search box is the lookup
+    if (clicksSearchBox && typesQuery) {
+      out.push({ type: 'customerSearch', value: String(next.value).trim(),
+        query: String(next.value).trim(), tabRole: 'work',
+        label: 'Filter Customers by “' + String(next.value).trim() + '” and open the matching customer' });
+      i++; // consume the type step
+      // A following click on the customer/result is part of the same job.
+      const after = list[i + 1];
+      const q = String(next.value || '').trim().toLowerCase();
+      if (after && ['click', 'mouseClick'].includes(after.type)
+        && !/estimate|invoice|new|create|add|save|submit|edit|delete|remove|vehicle/i.test([after.target, after.label].filter(Boolean).join(' '))
+        && (String(after.target || '').toLowerCase().includes(q) || /customer|result|profile|open/i.test([after.target, after.label].filter(Boolean).join(' ')))) i++;
+      continue;
+    }
+    // Typing a name/phone straight into a search/filter box is the same job.
+    if (['type', 'fill'].includes(s.type) && String(s.value || '').trim().length >= 2
+      && SEARCH_BOX_RE.test([s.target, s.label].filter(Boolean).join(' '))) {
+      out.push({ type: 'customerSearch', value: String(s.value).trim(),
+        query: String(s.value).trim(), tabRole: 'work',
+        label: 'Filter Customers by “' + String(s.value).trim() + '” and open the matching customer' });
+      continue;
+    }
+    out.push(s);
+  }
+  return out;
 }
 export const RISKY = /\b(submit|post|publish|log ?in|sign ?in|purchase|buy|pay|checkout|send|delete|book|order|confirm)\b/i;
 

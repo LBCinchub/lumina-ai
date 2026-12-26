@@ -1,4 +1,4 @@
-// LBC Ultra tab discipline (v2.9.0).
+// LBC Ultra tab discipline (v2.9.1).
 //
 // Live failure (v2.8.0, invoice task): user in LBC Auto asked for an
 // invoice for an existing customer — check market part/labor prices,
@@ -84,6 +84,7 @@ export function classifyOpen(session, step = {}) {
 // which always go home. Explicit tabRole always wins.
 export function stepTabRole(session, step = {}) {
   if (step.tabRole === 'research' || step.tabRole === 'work') return step.tabRole;
+  if (step.type === 'customerSearch') return 'work'; // customer filter/card lives on the work tab
   if (['type', 'fill', 'composeDraft'].includes(step.type)
       && WORK_FIELD_RE.test([step.target, step.label].filter(Boolean).join(' '))
       && session?.established) return 'work';

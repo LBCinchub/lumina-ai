@@ -39,6 +39,30 @@ justifications, privacy policy draft, checklist) live in `store/`.
 `activeTab, tabs, scripting, storage, sidePanel` + host access only to lbchub.site.
 Page access on other sites is optional and granted by you in the side panel.
 
+## What's new in 2.9.1 — video-failure fix: aliases, customer search, estimate math, reviewer
+
+- Step aliases (`mouse_click`, `action:`, "Mouse Click"...) normalize to
+  canonical executor types at planner, goal loop, background, DOM and
+  mouse layers — "Unknown step mouseClick" cannot recur; approval retry
+  uses the same dispatch as the first try (that hardcoded DOM retry was
+  the root bug).
+- `customerSearch`: typing a customer name/phone into search/filter
+  collapses to one deterministic step — types into the actual customer
+  filter ("Search By Name, Phone, Email, Or Vehicle..."), never global
+  Search Everything, clicks the matching card (not edit/delete icons).
+- Visible mouse glides to click/type targets before acting.
+- Anti-loop: same blocked step at most twice, then its signature is
+  banned, planner must change strategy; a third identical plan stops
+  and asks instead of looping.
+- Estimate workflow with specialist roles (lightweight; simple tasks
+  skip them): planner -> research tab (part market price + labor
+  hours) -> deterministic calculation (labour = hours x LBC Auto rate,
+  part + labour totals, missing pieces named, rate never invented) ->
+  executor fills part/labour lines and verifies values landed ->
+  verifier reads the form -> reviewer gate sends wrong/incomplete
+  estimates back before ready preview. Final save/submit still needs
+  your one approval.
+
 ## What's new in 2.9.0 — tab discipline + persistent mouse + faster seeing
 
 - Tab roles: your current tab is the pinned **work tab** (e.g. LBC Auto

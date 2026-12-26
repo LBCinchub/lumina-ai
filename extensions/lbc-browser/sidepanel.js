@@ -239,6 +239,7 @@ async function resumeGoal(answer) {
   if (!pendingGoal || busy) return;
   const state = pendingGoal; pendingGoal = null;
   state.round = 0; state.stepsDone = 0; state.noProgress = 0; // fresh budget chunk, same goal/log
+  state.bannedSignatures = []; state.blockedCounts = {}; state.blockedTotal = 0; state.reviewerRounds = 0; // user input may correct the banned step
   setBusy(true);
   try { await runGoal(state.goal, [...history], { state,
     answer: /^(continue|resume|try again|go on|keep going)[.! ]*$/i.test(answer || '') ? '' : answer }); }

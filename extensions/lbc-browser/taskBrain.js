@@ -15,6 +15,7 @@ const SITES = [
 ];
 export function detectIntent(text = '') {
   const t = String(text).toLowerCase();
+  if (/\b(estimate|invoice|quote)\b/.test(t) && /\b(customer|part|labor|labour|repair|auto|vehicle|car)\b/.test(t)) return 'estimate';
   if (/\b(post|publish|share)\b/.test(t) && /\b(facebook|page|post|update)\b/.test(t)) return 'compose-post';
   if (/\b(video|picture|image|photo)\b/.test(t) && /\b(make|generate|create|post)\b/.test(t)) return 'media-post';
   if (/\b(drag|drop|move the mouse|hover|right.?click|double.?click|scroll)\b/.test(t)) return 'mouse-control';
@@ -54,6 +55,14 @@ export function understandTask(text = '', context = {}) {
     search: ['Search as asked', 'Read the results', 'Report the useful findings'],
     'fill-form': ['Find the right fields', 'Fill them (never secrets)', 'Verify values before any submit', 'Ready preview → your final approval'],
     transaction: ['Find the right item/option', 'Prepare everything to ready position', 'Verify price/details', 'Ready preview → your final approval before paying/booking'],
+    estimate: ['Find the existing customer (filter by name/phone, open the matching card)',
+      'Open the New Estimate for that customer and vehicle',
+      'Check the market price of the part (research tab)',
+      'Put the part price into the LBC Auto estimate part line',
+      'Check labor hours needed for the job',
+      'Labour line = hours x LBC Auto rate; fill it in',
+      'Verify part + labour totals on the form',
+      'Ready preview -> your final approval (nothing saved/submitted before)'],
     'general-task': ['Understand the goal and current page', 'Plan the steps', 'Execute and observe after each round', 'Replan around ordinary blockers', 'Verify done with evidence, or ready for final approval'],
   }[intent];
   return {
@@ -61,9 +70,11 @@ export function understandTask(text = '', context = {}) {
     checklist: base.map((label, i) => ({ id: 'c' + (i + 1), label, status: 'pending' })),
     successCriteria: intent === 'compose-post' || intent === 'media-post'
       ? 'Draft verified in the composer, nothing posted until user approves'
+      : intent === 'estimate'
+      ? 'Estimate form shows the customer, part line at market price, labour line = hours x LBC Auto rate, and verified totals — ready preview, nothing saved/submitted before approval'
       : 'Goal outcome visible on the page (evidence), not just steps attempted',
     unknowns: [],
-    approvalAtEnd: ['compose-post', 'media-post', 'code-change', 'fill-form', 'transaction'].includes(intent),
+    approvalAtEnd: ['compose-post', 'media-post', 'code-change', 'fill-form', 'transaction', 'estimate'].includes(intent),
   };
 }
 const STATUSES = ['pending', 'doing', 'done', 'blocked'];
@@ -86,6 +97,11 @@ export function sanitizeUnderstanding(raw, fallback) {
     successCriteria: str(raw.successCriteria, 400) || fallback?.successCriteria || '',
     unknowns: list(raw.unknowns, 8, 200),
     approvalAtEnd: raw.approvalAtEnd !== undefined ? !!raw.approvalAtEnd : !!fallback?.approvalAtEnd,
+    calculations: raw.calculations && typeof raw.calculations === 'object'
+      ? Object.fromEntries(Object.entries(raw.calculations).slice(0, 16)
+          .map(([k, v]) => [String(k).slice(0, 40),
+            typeof v === 'number' && Number.isFinite(v) ? v : String(v).slice(0, 200)]))
+      : (fallback?.calculations || {}),
   };
 }
 // Merge a planner checklist update into existing state by id, then label.
