@@ -8,7 +8,7 @@ test('Ultra laser green is default, no black box, stars',()=>{
  assert.match(css,/\.brand-logo-variant-ultra\.brand-logo-theme-laser\{--logo-core:#39FF14;--logo-branch:#16c93c;--logo-side:#0a5c1e/);
  assert.match(css,/brand-logo-variant-ultra\.brand-logo-theme-laser \.brand-logo-img\{filter:hue-rotate\(-58deg\)[^}]*mix-blend-mode:screen/);
  for(const k of ['breathe','float','speak']){const m=css.match(new RegExp(`@keyframes brand-logo-laser-${k}\\{[^@]*`));assert.ok(m,k);assert.doesNotMatch(m[0],/drop-shadow/,k);}
- assert.match(css,/\.brand-logo-variant-ultra\.brand-logo-theme-laser\.brand-logo-live\{animation:brand-logo-laser-breathe/);
+ assert.match(css,/\.brand-logo-live \.brand-logo-img\{mix-blend-mode:screen!important[^}]*animation:brand-logo-led-breathe/);
  assert.match(css,/body:has\(\.brand-logo-variant-ultra\):not\(:has\(\.brand-logo-variant-hub/);
  assert.match(css,/--primary:111 85% 42%/); assert.match(css,/--ring:111 100% 54%/);
  assert.match(css,/rgba\(57,255,20,\.75\)/); // laser stars

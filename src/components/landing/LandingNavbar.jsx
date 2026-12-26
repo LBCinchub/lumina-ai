@@ -5,7 +5,7 @@ import BrandLogo from '@/components/brand/BrandLogo';
 // signup CTA. Fixed with a translucent dark backdrop.
 export default function LandingNavbar() {
   return (
-    <header className="fixed top-0 inset-x-0 z-40 border-b border-white/5 bg-zinc-950/80 backdrop-blur-xl">
+    <header className="fixed top-0 inset-x-0 z-40 border-b border-white/5 bg-transparent">
       <nav className="max-w-6xl mx-auto flex items-center justify-between px-5 h-20" aria-label="Main">
         <a href="#top" className="flex items-center gap-2.5" aria-label="LBC Ultra AI — Home">
           <BrandLogo size={56} />

@@ -99,7 +99,7 @@ export default function AppShell({ children }) {
 
       {/* Persistent centered LBC avatar/logo on top middle, every page (Mister T) */}
       <div className="hidden md:flex fixed top-0 left-1/2 -translate-x-1/2 z-40 h-16 items-center pointer-events-none">
-        <div className="pointer-events-auto rounded-full bg-background/80 backdrop-blur px-3 py-1 shadow-sm"><Brand size={40} /></div>
+        <div className="pointer-events-auto rounded-full bg-transparent px-3 py-1"><Brand size={40} /></div>
       </div>
       <main id="main-content" tabIndex={-1} className="relative z-10 flex-1 flex flex-col min-w-0 min-h-0 overflow-x-hidden overflow-y-auto pt-[calc(3.5rem+env(safe-area-inset-top))] md:pt-16 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
         {children ?? <Outlet />}
