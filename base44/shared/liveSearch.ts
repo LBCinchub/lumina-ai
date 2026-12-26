@@ -47,8 +47,9 @@ export async function hostedLiveSearch(query: string, fetchFn: typeof fetch = fe
     [`https://www.bing.com/search?format=rss&q=${q}`, parseBingRss],
   ];
   for (const [url, parse] of attempts) {
+    const ctrl=new AbortController(); const timer=setTimeout(()=>ctrl.abort(),8000);
     try {
-      const ctrl=new AbortController(); const timer=setTimeout(()=>ctrl.abort(),8000); let res; try{ res = await fetchFn(url, { signal: ctrl.signal, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; LBCUltra/1.0)', Accept: 'text/html,application/rss+xml' } });
+      const res = await fetchFn(url, { signal: ctrl.signal, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; LBCUltra/1.0)', Accept: 'text/html,application/rss+xml' } });
       if (!res.ok) continue;
       let body=''; const reader=res.body?.getReader?.(); if(reader){const dec=new TextDecoder();let n=0;while(n<512000){const{done,value}=await reader.read();if(done)break;n+=value.length;body+=dec.decode(value,{stream:true});}try{await reader.cancel();}catch{}}else body=(await res.text()).slice(0,512000); const found=parse(body);
       if (found.length) return found;
