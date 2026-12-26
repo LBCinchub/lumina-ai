@@ -155,7 +155,7 @@ export default async function(req) {
       return Response.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { conversation_id, message, file_urls, explicit_context, timezone, attachments } = await req.json();
+    const { conversation_id, message, file_urls, explicit_context, timezone, attachments, live_search } = await req.json();
 
     if (!conversation_id || (!message && (!file_urls || !file_urls.length))) {
       return Response.json({ error: 'Missing conversation_id or message' }, { status: 400 });
@@ -349,11 +349,11 @@ export default async function(req) {
     // after the cutoff, plan gating applies again.
     const plan = await getUserPlan(base44, user);
     const ecosystemSection = ecosystemPrompt(msgStr);
-    const webEnabled = plan !== 'free' && !ecosystemSection;
+    const webEnabled = (plan !== 'free' || live_search === true) && (!ecosystemSection || live_search === true);
     // Model Tier, the user's own choice in Settings: 'highest' answers with the
     // main model, which cannot search, so per-message live web search is off.
     // Attachments and live web search are never combined in one call.
-    const liveWeb = webEnabled && !(file_urls && file_urls.length) && user.ai_model_tier !== 'highest';
+    const liveWeb = webEnabled && !(file_urls && file_urls.length) && live_search === true; // gated: toggle/intent only, default chat stays on LBC API
     const noLiveWebNote = liveWeb ? '' : '\nLIVE WEB SEARCH IS OFF FOR THIS ANSWER: do not claim you searched, and cite only sources present above. For news, prices or other current facts, say your information may be out of date.\n';
 
     // --- Live page reading: when the user's message contains links, LBC AI

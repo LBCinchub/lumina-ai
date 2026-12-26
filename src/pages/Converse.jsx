@@ -30,7 +30,7 @@ import { useTwinLearning } from '@/components/twin/useTwinLearning';
 import { takeConnectReturn } from '@/lib/connectorHandoff';
 import { shouldLaugh } from '@/lib/avatarMood';
 import BrowserPanel from '@/components/chat/BrowserPanel';
-import { parseBrowserIntent } from '@/lib/webBrowser';
+import { parseBrowserIntent, parseSearchIntent } from '@/lib/webBrowser';
 import { parseGitHubIntent, formatGitHubSummary, invokeGitHubOverview } from '@/lib/githubIntent';
 
 const OPENERS = [
@@ -82,6 +82,7 @@ export default function Converse() {
   const [deepSearchOpen, setDeepSearchOpen] = useState(false);
   const [docOpen, setDocOpen] = useState(false);
   const [browserPanel, setBrowserPanel] = useState(null); // {url, key}
+  const [liveSearch, setLiveSearch] = useState(false);
   const { logInteraction } = useTwinLearning();
 
   // Wire composerRef to startMicRef once available
@@ -259,9 +260,12 @@ export default function Converse() {
       return;
     }
 
+    const searchIntent = !attachments.length && parseSearchIntent(text);
+    if (searchIntent) setBrowserPanel({ url: searchIntent.url, key: Date.now() });
+
     // Browser intent opens the embedded browser panel right in chat —
     // the agent has a browser and never says it can't open one.
-    const browserIntent = !attachments.length && parseBrowserIntent(text);
+    const browserIntent = !searchIntent && !attachments.length && parseBrowserIntent(text);
     if (browserIntent) {
       const now = Date.now();
       setBrowserPanel({ url: browserIntent.url, key: now });
@@ -327,6 +331,7 @@ export default function Converse() {
             file_urls: fileUrls,
             attachments: attachmentMeta,
             timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            live_search: liveSearch || !!searchIntent,
             explicit_context: {
               document_ids: selectedContext.documents.map(d => d.id),
               conversation_ids: selectedContext.conversations.map(c => c.id)
@@ -469,7 +474,7 @@ export default function Converse() {
   // Auth gate — show sign-in screen for unauthenticated users (common on mobile)
   if (isAuthenticated === false) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center min-h-screen px-6 text-center animate-fade-up">
+      <div className="flex-1 flex flex-col items-center justify-center min-h-0 flex-1 px-6 text-center animate-fade-up">
         <BrandLogo size={56} alt="LBC AI" className="mb-8" />
         <h1 className="font-serif text-3xl tracking-tight mb-3">Welcome To LBC AI</h1>
         <p className="text-sm text-muted-foreground max-w-xs leading-relaxed mb-8">
@@ -488,7 +493,7 @@ export default function Converse() {
   // Still checking auth
   if (isAuthenticated === null) {
     return (
-      <div className="flex-1 flex items-center justify-center min-h-screen">
+      <div className="flex-1 flex items-center justify-center min-h-0 flex-1">
         <div className="w-6 h-6 border-2 border-border border-t-foreground rounded-full animate-spin" />
       </div>
     );
@@ -552,7 +557,7 @@ export default function Converse() {
         isLoading={isLoadingConvos}
       />
       {/* Main chat */}
-      <div className="flex-1 flex flex-col min-w-0 relative">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 relative">
         <ChatHeader
           title={activeTitle}
           hasThread={!!activeId && messages.length > 0}
@@ -588,7 +593,7 @@ export default function Converse() {
               onHandsFree={toggleVoiceMode}
             />
           ) : (
-            <div ref={contentRef} className="max-w-3xl mx-auto px-5 md:px-8 py-9 space-y-8">
+            <div ref={contentRef} className="w-full max-w-4xl mx-auto px-4 sm:px-6 md:px-8 py-6 md:py-9 space-y-6 md:space-y-8">
               {isLoadingMessages ? (
                 <div className="text-center text-sm text-muted-foreground">Loading…</div>
               ) : (
@@ -615,10 +620,14 @@ export default function Converse() {
 
         {/* Composer */}
         <div className="shrink-0 border-t border-border/60 bg-background md:pb-[env(safe-area-inset-bottom)] [overflow-anchor:none]">
-          <div className="max-w-3xl mx-auto px-3 md:px-8 py-3">
+          <div className="w-full max-w-4xl mx-auto px-3 sm:px-6 md:px-8 py-3">
             <div className="flex items-center justify-between gap-2 mb-2">
               <div className="flex items-center gap-2 min-w-0">
                 <AssistantModePicker />
+                <button type="button" aria-pressed={liveSearch} onClick={() => setLiveSearch(v => !v)}
+                  className={`min-h-[36px] px-3 rounded-full border text-xs ${liveSearch ? 'bg-teal-600 text-white border-teal-600' : 'border-border text-muted-foreground'}`}>
+                  Live search {liveSearch ? 'on' : 'off'}
+                </button>
                 <ContextSelector onContextChange={setSelectedContext} />
               </div>
               {selectedContext.documents.length > 0 || selectedContext.conversations.length > 0 ? (
