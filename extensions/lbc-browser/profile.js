@@ -49,7 +49,7 @@ export function detectMediaPost(text = '') {
 // draft text: generate a real caption from the saved business profile +
 // recent LBC Ultra release context instead.
 export const LBC_ULTRA_UPDATE = {
-  version: '2.8.0',
+  version: '2.9.0',
   points: [
     'plain-chat side panel that stays with you on any tab',
     'AI-first planning that understands vague requests exactly',
@@ -61,6 +61,7 @@ export const LBC_ULTRA_UPDATE = {
     'autonomous goal loop: give one goal and it keeps working until done',
     'organized task brain: understands the goal, checklist, constraints and success criteria before acting',
     'visible LBC mouse cursor inside Chrome pages: move, hover, click, drag and scroll',
+    'tab discipline: work tab stays pinned, research in its own tab, prices carried back, mouse stays visible',
   ],
 };
 const INSTRUCTION_RE = /^(please\s+)?(tell me|show me|write|draft|compose|create|make|generate|post|publish|share|give me|say|announce|describe|explain|what|how|why|when|who|can you|could you|do it|go ahead)\b/i;

@@ -1,4 +1,4 @@
-// LBC Ultra autonomous goal loop (v2.8.0) + organized task brain.
+// LBC Ultra autonomous goal loop (v2.9.0) + organized task brain.
 // One goal from the user -> plan, execute, observe (DOM + screenshot when
 // vision is on), replan, and KEEP GOING until the goal is done, ready for
 // the single final approval, or blocked on something only the user can
@@ -31,14 +31,14 @@ export function stepsSignature(steps = []) {
 export function createGoal(goal, now = Date.now(), context = {}) {
   return { goal: String(goal || '').slice(0, 2000), status: 'running', round: 0,
     stepsDone: 0, log: [], startedAt: now, updatedAt: now, question: '',
-    lastSignature: '', noProgress: 0, answer: '',
+    lastSignature: '', noProgress: 0, answer: '', researchNotes: [], tabSession: null,
     understanding: understandTask(goal, context) };
 }
 // Serializable subset persisted to chrome.storage.local for resume.
 export function goalSnapshot(state) {
   if (!state) return null;
-  const { goal, status, round, stepsDone, log, question, answer, understanding } = state;
-  return { goal, status, round, stepsDone, log: (log || []).slice(-30), question: question || '', answer: answer || '', understanding: understanding || null };
+  const { goal, status, round, stepsDone, log, question, answer, understanding, researchNotes, tabSession } = state;
+  return { goal, status, round, stepsDone, log: (log || []).slice(-30), question: question || '', answer: answer || '', understanding: understanding || null, researchNotes: (researchNotes || []).slice(-30), tabSession: tabSession || null };
 }
 export function resumableGoal(saved) {
   return saved && saved.goal && ['running', 'paused', 'blocked', 'budget'].includes(saved.status)
@@ -95,7 +95,7 @@ export async function runGoalLoop(goalText, deps) {
     else {
       const page = await deps.observe().catch(() => null);
       plan = await deps.plan(state.goal, page, { ...lastObservation, round: state.round,
-        stepsDone: state.stepsDone, log: state.log.slice(-12), answer: state.answer || '', understanding: state.understanding }, state.round);
+        stepsDone: state.stepsDone, log: state.log.slice(-12), answer: state.answer || '', understanding: state.understanding, researchNotes: state.researchNotes || [], tabSession: state.tabSession || null }, state.round);
       state.answer = '';
       if (plan?.source !== 'lbc-ai') {
         // Planner down mid-goal: pause resumably instead of pretending or
@@ -139,6 +139,11 @@ export async function runGoalLoop(goalText, deps) {
       progress(`▶ ${before.map(s => s.label || s.type).join(' → ')}`);
       const r = await deps.execute(before);
       state.stepsDone += before.length;
+      // Multi-tab memory: values researched on another tab (market part/
+      // labor prices) are carried back and handed to the planner every
+      // round, so the estimate gets filled instead of re-researched.
+      if (r?.researchNotes?.length) state.researchNotes = r.researchNotes.slice(-30);
+      if (r?.tabSession) state.tabSession = r.tabSession;
       for (const l of (r?.log || []).slice(-8)) state.log.push(`${l.status}: ${l.message}`.slice(0, 300));
       const blocked = [...(r?.log || [])].reverse().find(l => l.status === 'blocked');
       if (blocked) {
@@ -157,7 +162,8 @@ export async function runGoalLoop(goalText, deps) {
       }
       lastObservation = { summary: r?.summary || '',
         log: (r?.log || []).slice(-8).map(l => l.status + ': ' + l.message),
-        resultTitle: r?.result?.title || '' };
+        resultTitle: r?.result?.title || '',
+        researchNotes: state.researchNotes, tabSession: state.tabSession };
     }
     if (finalStep) {
       const draft = before.find(s => s.compose)?.value || finalStep.label || '';

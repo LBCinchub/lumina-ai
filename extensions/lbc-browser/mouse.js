@@ -1,4 +1,4 @@
-// LBC Ultra mouse control (v2.8.0) — a visible LBC cursor INSIDE the
+// LBC Ultra mouse control (v2.9.0) — a visible LBC cursor INSIDE the
 // Chrome page: move / hover / click / double-click / right-click /
 // drag & drop / scroll wheel, at coordinates (0-1000 relative) or on a
 // named element, along a human eased path, with real pointer/mouse
@@ -37,6 +37,32 @@ export function mouseDurationMs(from, to) {
   const d = Math.hypot(to.x - from.x, to.y - from.y);
   return Math.round(Math.min(1100, Math.max(280, 280 + d * 0.55)));
 }
+
+// Persistent cursor (v2.9.0): background re-injects this after every
+// navigation / tab activation / step during a task, at the last known
+// relative position, so the LBC mouse never "disappears" between steps,
+// pages, or tabs. Self-contained page function, like runMouseInPage.
+export function ensureCursorInPage(pos = {}) {
+  let cur = document.getElementById('lbc-ultra-cursor');
+  if (!cur) {
+    cur = document.createElement('div');
+    cur.id = 'lbc-ultra-cursor';
+    cur.setAttribute('aria-hidden', 'true');
+    cur.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24"><path d="M4 2 L20 12 L12.5 13.5 L15 21 L12 22.5 L9.5 15 L4 19 Z" fill="#0f766e" stroke="#fff" stroke-width="1.6"/></svg>'
+      + '<span style="background:#0f766e;color:#fff;font:600 10px system-ui;padding:1px 6px;border-radius:8px;margin-left:14px;vertical-align:top">LBC</span>';
+    cur.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none;'
+      + 'transition:transform 60ms linear;filter:drop-shadow(0 2px 4px rgba(0,0,0,.35))';
+    document.documentElement.appendChild(cur);
+  }
+  const rx = Number.isFinite(pos.x) ? Math.min(1000, Math.max(0, pos.x)) : 500;
+  const ry = Number.isFinite(pos.y) ? Math.min(1000, Math.max(0, pos.y)) : 500;
+  const px = rx / 1000 * innerWidth, py = ry / 1000 * innerHeight;
+  window.__lbcCursorPos = { x: px, y: py };
+  cur.style.transform = 'translate(' + px + 'px,' + py + 'px)';
+  cur.style.opacity = '1'; cur.style.visibility = 'visible'; cur.style.display = 'block';
+  return { ok: true, cursor: { x: Math.round(rx), y: Math.round(ry) } };
+}
+
 // Self-contained page function (serialized by chrome.scripting): no
 // imports, no closure over module scope. Keep it that way.
 export async function runMouseInPage(s) {
@@ -54,9 +80,10 @@ export async function runMouseInPage(s) {
       + 'transform:translate(-100px,-100px);transition:transform 60ms linear;filter:drop-shadow(0 2px 4px rgba(0,0,0,.35))';
     document.documentElement.appendChild(cur);
   }
-  const pos = window.__lbcCursorPos || { x: innerWidth / 2, y: innerHeight / 2 };
+  const pos = window.__lbcCursorPos || { x: (Number.isFinite(s.fromX) ? s.fromX / 1000 * innerWidth : innerWidth / 2), y: (Number.isFinite(s.fromY) ? s.fromY / 1000 * innerHeight : innerHeight / 2) };
   const place = (x, y) => { pos.x = x; pos.y = y; window.__lbcCursorPos = pos;
     cur.style.transform = 'translate(' + x + 'px,' + y + 'px)'; };
+  const cursorOf = () => ({ x: Math.round(pos.x / innerWidth * 1000), y: Math.round(pos.y / innerHeight * 1000) });
   const labelOf = e => norm([e?.innerText, e?.value, e?.placeholder,
     e?.getAttribute?.('aria-label'), e?.title].filter(Boolean).join(' '));
   const findEl = (target, selector) => {
@@ -126,7 +153,7 @@ export async function runMouseInPage(s) {
       target.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: at.x, clientY: at.y, deltaY: dy }));
       for (let i = 1; i <= 5; i++) { window.scrollBy({ top: dy / 5, behavior: 'smooth' }); await wait(110); }
       await wait(250);
-      return { ok: true, verified: scrollY !== before, detail: 'Mouse wheel scrolled ' + (dy > 0 ? 'down' : 'up')
+      return { ok: true, cursor: cursorOf(), verified: scrollY !== before, detail: 'Mouse wheel scrolled ' + (dy > 0 ? 'down' : 'up')
         + ' (page ' + Math.round(before) + ' → ' + Math.round(scrollY) + 'px)' };
     }
     const dest = resolve(s.target, s.selector, s.x, s.y);
@@ -136,7 +163,7 @@ export async function runMouseInPage(s) {
       const u = underLabel(dest.x, dest.y);
       fire(u.el, 'mouseover', dest.x, dest.y); fire(u.el, 'mouseenter', dest.x, dest.y);
       await wait(s.type === 'mouseHover' ? 700 : 150);
-      return { ok: true, verified: true, detail: 'LBC cursor ' + (s.type === 'mouseHover' ? 'hovering' : 'moved to')
+      return { ok: true, cursor: cursorOf(), verified: true, detail: 'LBC cursor ' + (s.type === 'mouseHover' ? 'hovering' : 'moved to')
         + ' “' + (u.label || s.target || 'target') + '”' };
     }
     if (s.type === 'mouseDrag') {
@@ -155,7 +182,7 @@ export async function runMouseInPage(s) {
       try { src.dispatchEvent(new DragEvent('dragend', { bubbles: true, clientX: end.x, clientY: end.y, dataTransfer: dt })); } catch {}
       await wait(350);
       const u = underLabel(end.x, end.y);
-      return { ok: true, verified: true, detail: 'Dragged “' + (labelOf(src).slice(0, 60) || s.target || 'item')
+      return { ok: true, cursor: cursorOf(), verified: true, detail: 'Dragged “' + (labelOf(src).slice(0, 60) || s.target || 'item')
         + '” to “' + (u.label || s.toTarget || 'destination') + '” — check the page shows it moved; HTML5 drag can need a trusted mouse on some sites.' };
     }
     // mouseClick (left / right / double)
@@ -182,7 +209,7 @@ export async function runMouseInPage(s) {
     }
     await wait(300);
     const u = underLabel(dest.x, dest.y);
-    return { ok: true, verified: true, detail: 'Mouse ' + (button === 2 ? 'right-clicked' : count === 2 ? 'double-clicked' : 'clicked')
+    return { ok: true, cursor: cursorOf(), verified: true, detail: 'Mouse ' + (button === 2 ? 'right-clicked' : count === 2 ? 'double-clicked' : 'clicked')
       + ' “' + (u0.label || s.target || 'target') + '”' + (u.label && u.label !== u0.label ? ' — now showing “' + u.label + '”' : '') };
   } catch (e) {
     return { ok: false, detail: 'Mouse control failed: ' + String(e?.message || e) };

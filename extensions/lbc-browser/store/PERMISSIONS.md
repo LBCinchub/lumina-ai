@@ -118,3 +118,9 @@ you are signed out, the panel says so and built-in local control runs.
 
 ## v2.8.0 mouse control / task brain
 No new permission. Mouse control is an in-page cursor overlay + dispatched pointer/mouse events under the existing scripting/host-access grant. The `debugger` permission is deliberately NOT requested. Task understanding/checklist is stored locally with the saved goal and sent to lbchub.site planner with the task.
+
+## v2.9.0 tab discipline / persistent mouse
+No new permission. Tab roles use the existing `tabs` permission; cursor
+re-injection uses existing `scripting` + granted host access. Researched
+price values are kept locally with the saved goal and sent to the
+lbchub.site planner with the task, like the task checklist.

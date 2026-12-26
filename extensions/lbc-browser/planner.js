@@ -37,6 +37,7 @@ export function sanitizeSteps(raw) {
     label: String(s.label || s.type).slice(0, 300),
     risky: isFinalStep(s), // approval only at the end, not per-step
     composeOpen: !!s.composeOpen, compose: !!s.compose, finalSubmit: !!s.finalSubmit,
+    tabRole: ['work','research'].includes(s.tabRole) ? s.tabRole : undefined, explicit: !!s.explicit,
     targets: Array.isArray(s.targets) ? s.targets.map(x => String(x).slice(0, 120)).slice(0, 6) : undefined,
   }));
 }

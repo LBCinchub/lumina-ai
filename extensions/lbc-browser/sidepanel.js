@@ -8,6 +8,7 @@ import { parseIntent, composeSteps, ACCESS_GRANT } from './taskParser.js';
 import { stepSignature, MAX_COMPOSE_ATTEMPTS } from './composer.js';
 import { formatSummary, localAnswer } from './summary.js';
 import { runGoalLoop, createGoal, goalSnapshot, resumableGoal, GOAL_KEY } from './goalLoop.js';
+import { needsScreenshot, isFreshPageCache, isBridgeUrl } from './tabSession.js';
 const $ = id => document.getElementById(id);
 const chat = $('chat'), taskEl = $('task'), sendBtn = $('send'), stopBtn = $('stop');
 let busy = false, pendingCompose = null, pendingQuestion = null;
@@ -55,22 +56,50 @@ async function refreshTabLine() {
 chrome.tabs.onActivated.addListener(refreshTabLine);
 chrome.tabs.onUpdated.addListener((id, info, tab) => { if (tab?.active && (info.title || info.url)) refreshTabLine(); });
 
-async function currentPage() {
-  const t = await refreshTabLine();
+let pageCache = null, lastShotAt = 0, lastShotUrl = '', observeCount = 0, lastObserveBlocked = false;
+async function observeTab() {
+  // Observe the WORK tab (or research tab while researching), never the
+  // lbchub bridge tab just because it happens to be active — that was
+  // the agent "going back to LBC Ultra" instead of LBC Auto.
+  const active = await refreshTabLine();
+  try {
+    const sess = (await send('getTabSession'))?.session;
+    if (sess?.workTabId && sess.established) {
+      const wantId = sess.currentRole === 'research' && sess.researchTabId ? sess.researchTabId : sess.workTabId;
+      if (active?.id !== wantId) {
+        const t = await chrome.tabs.get(wantId).catch(() => null);
+        if (t) return t;
+      }
+    }
+    if (active && isBridgeUrl(active.url) && sess?.workTabId && sess.workTabId !== active.id) {
+      const t = await chrome.tabs.get(sess.workTabId).catch(() => null);
+      if (t) return t;
+    }
+  } catch {}
+  return active;
+}
+async function currentPage(opts = {}) {
+  const t = await observeTab();
+  observeCount++;
+  // Faster: reuse a fresh DOM read instead of re-scraping every round.
+  if (!opts.force && isFreshPageCache(pageCache, t?.id, t?.url)) return pageCache.page;
   let page = null;
   for (let i = 0; i < 2; i++) {
     try { const p = (await send('readPage', { tabId: t?.id }))?.page; if (p?.text || p?.elements) { page = p; break; } } catch {}
-    await sleep(600);
+    await sleep(350);
   }
   page = page || (t ? { title: t.title || '', url: t.url || '', text: '', elements: [] } : null);
-  if (page && visionOn) {
-    if (page.hasPassword) page.visionNote = 'Screenshot skipped: password field on this page.';
-    else {
-      try { const shot = await send('captureScreen', { tabId: t?.id });
-        if (shot?.screenshot) page.screenshot = shot.screenshot;
-        else if (shot?.error) { page.visionNote = shot.error; page.visionCode = shot.code || ''; }
-      } catch (e) { page.visionNote = 'Screenshot failed: ' + e.message + ' Vision stays on.'; }
-    }
+  if (page) pageCache = { tabId: t?.id, url: page.url || t?.url, at: Date.now(), page };
+  // DOM + elements first; screenshot only when it earns its cost
+  // (blocked / sparse DOM / first look), not every round.
+  const shotDecision = needsScreenshot({ visionOn, page, blocked: lastObserveBlocked,
+    firstObserve: observeCount <= 1, lastShotAt, lastShotUrl });
+  if (page && visionOn && page.hasPassword) page.visionNote = 'Screenshot skipped: password field on this page.';
+  else if (page && shotDecision.shot) {
+    try { const shot = await send('captureScreen', { tabId: t?.id });
+      if (shot?.screenshot) { page.screenshot = shot.screenshot; lastShotAt = Date.now(); lastShotUrl = page.url || ''; }
+      else if (shot?.error) { page.visionNote = shot.error; page.visionCode = shot.code || ''; }
+    } catch (e) { page.visionNote = 'Screenshot failed: ' + e.message + ' Vision stays on.'; }
   }
   return page;
 }
@@ -172,14 +201,17 @@ async function runGoal(goalText, priorHistory, opts = {}) {
     execute: async steps => {
       for (const st of steps) if (st.compose && st.value && isInstructionOrQuestion(st.value))
         st.value = fallbackCaption({ profile: businessProfile, topic: goalText, history: priorHistory, page: null });
-      const tab = await refreshTabLine();
-      return runSteps(goalText, steps, tab?.id);
+      const tab = await observeTab();
+      pageCache = null; // steps will change the page
+      const r = await runSteps(goalText, steps, tab?.id);
+      lastObserveBlocked = (r?.log || []).some(l => l.status === 'blocked');
+      return r;
     },
   });
   await saveGoal(result.status === 'done' ? null : result.state);
   if (result.status === 'done') { add('✓ ' + (result.reply || 'Goal done.')); return result; }
   if (result.status === 'ready-approval') {
-    const tab = await refreshTabLine();
+    const tab = await observeTab();
     pendingReady = { content: result.draft, finalStep: { ...result.finalStep, approved: true },
       tabId: tab?.id, goal: result.state };
     const m = add(`✅ Ready — I finished everything up to the final step (${result.state.stepsDone} steps, nothing submitted yet):\n\n“${result.draft}”\n\nApprove the final action? (or say “yes post it”)`);
@@ -441,7 +473,7 @@ $('voice').onclick = () => {
       addActions(m, [['Continue goal', () => resumeGoal('continue'), true],
         ['Cancel goal', () => { saveGoal(null); add('Goal cancelled.'); }]]);
     } } catch {}
-  add('Hi, I’m LBC Ultra. Give me one goal — I’ll understand it, make a checklist, and keep working until it’s done or ready for your final approval. You’ll see my LBC mouse cursor move inside the page when I click, hover, drag or scroll. I ask approval only before the final post/submit/login/purchase.');
+  add('Hi, I’m LBC Ultra. Give me one goal — I’ll understand it, make a checklist, and keep working until it’s done or ready for your final approval. My LBC mouse cursor stays visible inside the page, I keep your work tab pinned while I check other tabs, and I bring researched prices back to it. I ask approval only before the final post/submit/login/purchase.');
   try {
     const ok = await chrome.permissions.contains({ origins: ['https://*/*', 'http://*/*'] });
     if (!ok) {
