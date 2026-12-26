@@ -456,3 +456,11 @@ body::before{opacity:.45!important}
 body::after{opacity:.55!important}
 .brand-logo-img{filter:brightness(.78) saturate(.82) contrast(1.08)}
 .lbc-logo-space-hub,.lbc-logo-space-ultra,.lbc-logo-space-auto,.lbc-logo-space-protocol{background-color:#010208!important}
+.brand-logo-variant-hub{--logo-core:#0a7fb8;--logo-branch:#0d2a9e;--logo-side:#24004d;--logo-glow:rgba(13,68,168,.35)}
+.brand-logo-variant-ultra{--logo-core:#00a8a4;--logo-branch:#017a6b;--logo-side:#004d3f;--logo-glow:rgba(0,90,85,.30)}
+.brand-logo-variant-auto{--logo-core:#b85c00;--logo-branch:#b83a01;--logo-side:#b81f00;--logo-glow:rgba(140,50,0,.30)}
+.brand-logo-variant-protocol{--logo-core:#3a0a9e;--logo-branch:#6b3fb8;--logo-side:#8f6fd8;--logo-glow:rgba(70,25,140,.30)}
+.lbc-logo-space-hub{background:radial-gradient(circle at 50% 45%,rgba(13,68,168,.16),transparent 65%),#010208}
+.lbc-logo-space-ultra{background:radial-gradient(circle at 50% 45%,rgba(0,80,78,.14),transparent 65%),#010208}
+.lbc-logo-space-auto{background:radial-gradient(circle at 50% 45%,rgba(120,45,0,.14),transparent 65%),#010208}
+.lbc-logo-space-protocol{background:radial-gradient(circle at 50% 45%,rgba(60,20,130,.16),transparent 65%),#010208}
