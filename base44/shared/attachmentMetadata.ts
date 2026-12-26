@@ -37,8 +37,8 @@ export function normalizeAttachments(input: any, fileUrls: any) {
 
   const out: any[] = [];
   for (const item of source.slice(0, MAX_ATTACHMENTS)) {
-    const url = typeof item === 'string' ? item : item?.url;
-    if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) continue;
+    const url = typeof item === 'string' ? item : (item?.url || item?.file_uri);
+    if (typeof url !== 'string' || !url.trim() || (/^[a-z][a-z0-9+.-]*:/i.test(url) && !/^https:\/\//i.test(url))) continue;
     const name = cleanString(item?.name, 160) || fileNameFromUrl(url);
     const mime = cleanString(item?.mime, 120);
     const size = Number(item?.size);

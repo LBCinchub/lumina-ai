@@ -38,16 +38,16 @@ test('hostedLiveSearch falls back to second provider when first fails', async ()
   const calls = [];
   const fetchFn = async (url) => {
     calls.push(url);
-    if (calls.length === 1) throw new Error('provider down');
+    if (String(url).includes('open-meteo') || String(url).includes('duckduckgo')) throw new Error('provider down');
     return {
       ok: true,
       body: null,
-      text: async () => '<rss><channel><item><title>Fallback</title><link>https://example.net/c</link><description>ok</description></item></channel></rss>',
+      text: async () => '<rss><channel><item><title>Toronto weather fallback</title><link>https://example.net/c</link><description>Toronto forecast ok</description></item></channel></rss>',
     };
   };
   const found = await liveSearch.hostedLiveSearch('toronto weather', fetchFn);
-  assert.equal(calls.length, 2);
-  assert.deepEqual(found, [{ title: 'Fallback', url: 'https://example.net/c', snippet: 'ok' }]);
+  assert.equal(calls.length, 3); // geocode, DDG, Bing
+  assert.deepEqual(found, [{ title: 'Toronto weather fallback', url: 'https://example.net/c', snippet: 'Toronto forecast ok' }]);
 });
 
 test('hostedLiveSearch returns [] when every provider fails', async () => {

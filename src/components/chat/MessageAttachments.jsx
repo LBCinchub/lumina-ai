@@ -29,12 +29,12 @@ export default function MessageAttachments({ attachments = [] }) {
         return (
           <li key={a.id || `${a.name}-${i}`}>
             <a
-              href={a.url || a.file_uri}
+              href={a.previewUrl || a.url || a.file_uri}
               target="_blank"
               rel="noreferrer"
               className="flex items-center gap-2 max-w-[240px] rounded-xl border border-border/70 bg-card/70 px-3 py-2 hover:bg-accent/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              {(a.kind === 'image' || a.type === 'image') && (a.url || a.file_uri) ? <img src={a.url || a.file_uri} alt={a.name || 'photo'} className="w-12 h-12 rounded object-cover shrink-0" /> : <Icon className="w-4 h-4 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden="true" />}
+              {(a.kind === 'image' || a.type === 'image' || /\.(png|jpe?g|gif|webp)$/i.test(a.name||'')) && (a.previewUrl || a.url || a.file_uri) ? <img src={a.previewUrl || a.url || a.file_uri} alt={a.name || 'photo'} className="w-12 h-12 rounded object-cover shrink-0" /> : <Icon className="w-4 h-4 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden="true" />}
               <span className="min-w-0">
                 <span className="block text-[12.5px] truncate text-foreground/90">{a.name || 'Attachment'}</span>
                 {meta && <span className="block text-[10.5px] text-muted-foreground truncate">{meta}</span>}

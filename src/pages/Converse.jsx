@@ -110,7 +110,12 @@ export default function Converse() {
       list.push(row);
       byMessage.set(row.message_id, list);
     }
-    const withAttachments = data.map(m => (byMessage.has(m.id) ? { ...m, attachments: byMessage.get(m.id).map(a => ({ ...a, url: a.url || a.file_uri || '' })) } : m));
+    for (const rows of byMessage.values()) for (const a of rows) {
+      const raw=a.url||a.file_uri||'';
+      if (raw && !/^https:\/\//i.test(raw)) { try{ const signed=await base44.integrations.Core.CreateFileSignedUrl({file_uri:raw}); a.url=signed?.signed_url||''; }catch{ a.url=''; } }
+      else a.url=raw;
+    }
+    const withAttachments = data.map(m => (byMessage.has(m.id) ? { ...m, attachments: byMessage.get(m.id) } : m));
     // Ignore a late load for a thread the user already left.
     if (activeIdRef.current !== convoId) return;
     setMessages(withAttachments);
@@ -274,7 +279,7 @@ export default function Converse() {
 
     const fileUrls = attachments.map(a => a.url);
     const attachmentMeta = attachments.map(a => ({
-      url: a.url,
+      url: a.url, previewUrl: a.previewUrl || '',
       name: a.name,
       mime: a.mime || '',
       size: a.size || 0,

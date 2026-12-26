@@ -23,7 +23,7 @@ test('citations query clean + footer',()=>{
  assert.equal(deriveSearchQuery('','Live search test: Toronto weather? cite sources'),'Toronto weather?');
  assert.match(sourcesFooter([{title:'A',url:'https://a.example',snippet:''}]),/\[A\]\(<https:\/\/a\.example>\)/);
  const lbc=fs.readFileSync('base44/shared/lbcAi.ts','utf8');
- assert.match(lbc,/sourcesFooter\(sources\)/); assert.match(lbc,/lbcApiKey/);
+ assert.match(lbc,/sourcesFooter\(citeSources\)/); assert.match(lbc,/filterRelevantSources/); assert.match(lbc,/lbcApiKey/);
 });
 test('new chat, builder save, video codes wiring',()=>{
  const c=fs.readFileSync('src/pages/Converse.jsx','utf8');
