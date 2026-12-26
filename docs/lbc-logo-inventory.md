@@ -13,7 +13,7 @@ per product. Colours sampled directly from each 1200×1200 source PNG
 | Logo | Source repo + file | Core | Branch | Side nodes |
 |---|---|---|---|---|
 | LBC Hub | `LBCinchub/lbc-hub-app` `public/brand/lbc-hub-logo-v2.png` | `#11f6ff` | `#1036d6` | `#300274` |
-| LBC Ultra | `LBCinchub/lumina-ai` `public/brand/lbc-builder-teal.v1.1200.png` (+16/32/48/180/192/512/og sizes) | `#00fdfc` | `#01ac97` | `#006e5b` |
+| LBC Ultra | `LBCinchub/lumina-ai` `public/brand/lbc-builder-teal.v1.1200.png` (+16/32/48/180/192/512/og sizes) | `#39FF14` (laser, 2026-12-26) | `#16c93c` | `#0a5c1e` |
 | LBC Auto | `LBCinchub/lbc-auto` `public/brand/lbc-auto-logo-v1.png` (+favicon/icon/social sizes) | `#ff9d00` | `#f95f01` | `#fe3600` |
 | LBC Protocol | `LBCinchub/lbc-protocol` `public/lbc-protocol.png` (+favicon/pwa/og) | `#510fda` | `#9a60f0` | `#cca4fe` |
 
@@ -26,8 +26,9 @@ logo asset; canonical Hub logo is `lbc-hub-app` v2.
 
 ## Separation rule (correction, Mister T)
 
-The blue/purple logo is **LBC Hub (lbchub.com)** only. **LBC Ultra is not
-that colour** — Ultra is teal/cyan (`#00fdfc` core). Do not apply Hub
+The blue/purple logo is **LBC Hub (lbc-hub.com)** only. **LBC Ultra is not
+that colour** — Ultra is laser green (`#39FF14` core, approved 2026-12-26;
+source PNG is teal, hue-rotated in CSS). Do not apply Hub
 colours to Ultra or Ultra colours to Hub; each product keeps its exact
 logo + colours, paired variant + source image together. `BrandLogo`
 therefore defaults to `variant='ultra'` with the Ultra asset in this repo;
@@ -47,3 +48,8 @@ use `variant='hub'` only with the Hub logo image.
 - Binary transparent PNGs cannot go through the snapshot push (UTF-8 only),
   so the site keeps CSS screen-blend with existing assets; drop the
   transparent files into each repo's `public/brand/` when publishing there.
+
+
+## Ultra laser-green update (2026-12-26)
+
+Mister T approved the laser-green preview for LBC Ultra only (lbchub.site): core `#39FF14`, branch `#16c93c`, side `#0a5c1e`, logo blended into dark `#010208` stars with no black box (CSS hue-rotate on the teal source PNG + screen blend; shape unchanged). Hub stays dark blue/purple, Auto orange, Protocol purple. Favicon/OG/manifest PNG binaries remain the teal source until regenerated through a binary-capable push.
