@@ -32,7 +32,7 @@ test('live web gated + fallback',()=>{
  const e=read('base44/functions/chatWithLumina/entry.ts');
  assert.ok(e.includes('needsLive')); assert.ok(e.includes('greetings/tasks never trigger'));
  const s=read('base44/shared/lbcAi.ts');
- assert.ok(s.includes('live web search failed'));
+ assert.ok(s.includes('no relevant citable sources'));
  const b=read('src/components/chat/BrowserPanel.jsx');
  assert.ok(!b.includes('allow-same-origin'));
 });
@@ -54,7 +54,7 @@ test('layout header in flow, mobile panel capped',()=>{
  assert.ok(read('src/components/chat/BrowserPanel.jsx').includes('max-h-[36dvh]'));
 });
 test('live search status not silent',()=>{
- const s=read('base44/shared/lbcAi.ts'); assert.ok(s.includes('onLiveSearchStatus')); assert.ok(s.includes('grounding_unavailable'));
+ const s=read('base44/shared/lbcAi.ts'); assert.ok(s.includes('onLiveSearchStatus')); assert.ok(s.includes('no_citable_sources'));
  const e=read('base44/functions/chatWithLumina/entry.ts');
  assert.ok(e.includes('LIVE WEB SEARCH IS ON')); assert.ok(e.includes('live_search: liveSearchStatus'));
  assert.ok(e.includes("liveSearchRaw === 'true'"));

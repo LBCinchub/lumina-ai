@@ -20,7 +20,8 @@
 // - file_urls: URLs are passed to the model as references in the prompt;
 //   file contents are not fetched by the API yet.
 
-import { hostedLiveSearch, deriveSearchQuery, sourcesPromptBlock, sourcesFooter, filterRelevantSources, currentDateLine } from './liveSearch.ts';
+import { hostedLiveSearch, deriveSearchQuery, sourcesPromptBlock, sourcesFooter, currentDateLine, isWeatherQuery, weatherSource, deterministicWeatherAnswer, weatherPlace } from './liveSearch.ts';
+import { sanitizeInlineImages } from './attachmentMetadata.ts';
 import { lbcApiKey } from './lbcApiKey.ts';
 const LBC_AI_API_URL = 'https://lbc-ai-api.vercel.app/v1/chat';
 
@@ -30,6 +31,7 @@ export interface InvokeLbcAiParams {
   add_context_from_internet?: boolean;
   response_json_schema?: Record<string, unknown>;
   file_urls?: string[];
+  inline_images?: string[];
   [key: string]: unknown;
 }
 
@@ -62,59 +64,47 @@ function parseJsonReply(text: string): unknown {
  * @returns String reply, or parsed object when response_json_schema is set.
  */
 export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promise<any> {
+  // Owner rule: use the LBC API (lbc-ai-api), not Base44 InvokeLLM /
+  // integrations. Live search = deterministic weather or hosted search
+  // sources, synthesized by the LBC API below. No grounded InvokeLLM.
   let citeSources: any[] = [];
-  const { onLiveSearchStatus: _cb, ...cleanParams } = params as any; if (!params.add_context_from_internet) params = cleanParams;
-  // Live web search must actually search. The LBC API cannot, so grounded
-  // calls go through Base44 InvokeLLM even when LBC_API_KEY is set.
   if (params.add_context_from_internet) {
-    const { onLiveSearchStatus, live_search_query: _q, timezone: _tz, ...grounded } = params as any;
-    try {
-      const out = await client.integrations.Core.InvokeLLM({ ...grounded, model: params.model || 'gemini_3_flash' });
-      if (params.response_json_schema) { onLiveSearchStatus?.({ requested: true, used: true, degraded: false, provider: 'grounded' }); return out; }
-      const text = typeof out === 'string' ? out : String(out?.content || '');
-      const query = deriveSearchQuery(String(params.prompt || ''), (params as any).live_search_query);
-      const links=[...text.matchAll(/\[([^\]]+)\]\(<?(https?:\/\/[^)>\s]+)>?\)/g)].map(m=>({title:m[1],url:m[2],snippet:''}));
-      if (links.length && filterRelevantSources(query,links).length===links.length) { onLiveSearchStatus?.({ requested: true, used: true, degraded: false, provider: 'grounded' }); return out; }
-      // No relevant citations in grounded text: fetch relevant sources and
-      // re-synthesize below so claims come from them, never staple junk on.
-      const sources = await hostedLiveSearch(query, fetch, { timezone:(params as any).timezone }).catch(() => []);
+    const onLiveSearchStatus = (params as any).onLiveSearchStatus;
+    const query = deriveSearchQuery(String(params.prompt || ''), (params as any).live_search_query);
+    if (isWeatherQuery(query) && !params.response_json_schema) {
+      const sources = await weatherSource(query, fetch, (params as any).timezone).catch(() => []);
       if (sources.length) {
-        citeSources = sources; onLiveSearchStatus?.({ requested: true, used: true, degraded: false, provider: 'hosted_search', sources: sources.map(s => s.url) });
+        onLiveSearchStatus?.({ requested: true, used: true, degraded: false, provider: 'open-meteo', sources: sources.map(x => x.url) });
+        const placeName = weatherPlace(query, (params as any).timezone);
+        const extra = query.replace(new RegExp(placeName.replace(/[^a-z ]/gi, ''), 'gi'), '').replace(/\b(weather|forecast|temperature|raining|snowing|windy|humidity|today|current|now|in|for|at|please|cite|sources|with|links|what|is|the|date|and|there|ontario|canada|how|like|outside)\b/gi, '').replace(/[^a-z]/gi, '');
+        if (extra.length < 4) return deterministicWeatherAnswer(sources, Date.now(), (params as any).timezone);
+        citeSources = sources;
+        params = { ...params, add_context_from_internet: false, prompt: String(params.prompt || '') + sourcesPromptBlock(sources, currentDateLine(Date.now(), (params as any).timezone)) };
+      }
+    }
+    if (params.add_context_from_internet) {
+      const sources = await hostedLiveSearch(query, fetch, { timezone: (params as any).timezone }).catch(() => []);
+      if (sources.length) {
+        citeSources = sources;
+        onLiveSearchStatus?.({ requested: true, used: true, degraded: false, provider: 'hosted_search', sources: sources.map(x => x.url) });
         params = { ...params, add_context_from_internet: false, prompt: String(params.prompt || '') + sourcesPromptBlock(sources, currentDateLine(Date.now(), (params as any).timezone)) };
       } else {
         onLiveSearchStatus?.({ requested: true, used: false, degraded: true, error_code: 'no_citable_sources' });
         params = { ...params, add_context_from_internet: false, prompt: String(params.prompt || '') + '\n\n' + currentDateLine(Date.now(), (params as any).timezone) + '\nNote: live search returned no relevant citable sources. Say so plainly and do not invent current facts or citations.' };
       }
-    } catch (e) {
-      console.error('live search grounding failed', String((e as any)?.message || e).slice(0, 200));
-      // Hosted fallback: grounded InvokeLLM failed (often credits) — fetch
-      // real search results ourselves and cite them, instead of answering
-      // "live search disabled" while the toggle says on.
-      const sources = await hostedLiveSearch(deriveSearchQuery(String(params.prompt || ''), (params as any).live_search_query), fetch, { timezone:(params as any).timezone }).catch(() => []);
-      if (sources.length) {
-        citeSources = sources;
-        onLiveSearchStatus?.({ requested: true, used: true, degraded: false, provider: 'hosted_search', sources: sources.map(s => s.url) });
-        params = { ...params, add_context_from_internet: false,
-          prompt: String(params.prompt || '') + sourcesPromptBlock(sources, currentDateLine(Date.now(), (params as any).timezone)) };
-      } else {
-        onLiveSearchStatus?.({ requested: true, used: false, degraded: true, error_code: 'grounding_unavailable' });
-        if (!(await lbcApiKey())) throw e;
-        params = { ...params, add_context_from_internet: false,
-          prompt: String(params.prompt || '') + '\n\nNote: live web search failed for this answer. Say so plainly, state uncertainty, and do not invent sources or citations.' };
-      }
     }
   }
   const key = await lbcApiKey();
   if (!key) {
-    // Fallback until the owner adds the LBC_API_KEY secret in Base44.
-    const {onLiveSearchStatus:_s,live_search_query:_q,timezone:_tz,...rest}=params as any; const out = await client.integrations.Core.InvokeLLM(rest); return !params.response_json_schema && citeSources.length && typeof out==='string' && !/\]\(<?https?:\/\//.test(out) ? out + sourcesFooter(citeSources) : out;
+    if (citeSources.length && !params.response_json_schema) return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources);
+    throw new Error('LBC API key not configured (LBC_API_KEY secret missing in Base44)');
   }
 
   let prompt = String(params.prompt || '');
   // Real vision: fetch attached images (own media host only, SSRF-safe) and
   // send base64 to LBC API like lbcExtensionPlan does — URL-as-text is blind.
-  const images: string[] = []; let firstMime = 'image/jpeg';
-  for (const u of (Array.isArray(params.file_urls) ? params.file_urls.slice(0,3) : [])) {
+  const images: string[] = [...sanitizeInlineImages(params.inline_images)]; let firstMime = images.length ? (images[0].match(/^data:([^;]+);/)?.[1] || 'image/jpeg') : 'image/jpeg';
+  for (const u of (Array.isArray(params.file_urls) ? params.file_urls.slice(0, Math.max(0, 3 - images.length)) : [])) {
     try {
       let raw=String(u); let trustedSigned=false;
       if (!/^https:\/\//i.test(raw)) { const signed=await client?.integrations?.Core?.CreateFileSignedUrl?.({file_uri:raw}).catch(()=>null); raw=signed?.signed_url||''; trustedSigned=!!raw; if(!raw) continue; }
@@ -133,29 +123,29 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
     } catch (_) { /* named below */ }
   }
   if (images.length) prompt += '\n\nAn image is attached to this message and included above. Look at it and answer about what you actually see; never say no photo was attached.';
-  if (Array.isArray(params.file_urls) && params.file_urls.length && !images.length) {
+  if (((Array.isArray(params.file_urls) && params.file_urls.length) || (Array.isArray(params.inline_images) && params.inline_images.length)) && !images.length) {
     prompt += '\n\nNote: an attachment was included but could not be read as an image here. Say plainly you could not read it; do not invent its contents.';
   }
   if (params.response_json_schema) {
     prompt += `\n\nRespond with ONLY a JSON object matching this JSON schema. No markdown, no code fences, no commentary:\n${JSON.stringify(params.response_json_schema)}`;
   }
 
-  const res = await fetch(LBC_AI_API_URL, {
+  let res: Response; try { res = await fetch(LBC_AI_API_URL, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${key}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ input: prompt, tier: images.length ? 'balanced' : tierForModel(params.model), ...(images.length ? { images, image_base64: images[0].split(',')[1], image_mime: firstMime } : {}) }),
-  });
+  }); } catch (e) { if (citeSources.length && !params.response_json_schema) return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources); throw e; }
   const data: any = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (citeSources.length && !params.response_json_schema) return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources);
     throw new Error(data?.error || `LBC AI API request failed (${res.status})`);
   }
   let text = typeof data?.text === 'string' ? data.text : '';
   if (images.length && /no (photo|image|picture).{0,30}(attached|provided|shared)|can(?:not|'t) see (the|any|your) (photo|image|picture)|don'?t see (a|any|the) (photo|image)/i.test(text)) {
-    try { const alt=await client.integrations.Core.InvokeLLM({prompt, file_urls:params.file_urls}); const altText=typeof alt==='string'?alt:String(alt?.content||''); if(altText && !/no (photo|image)/i.test(altText)) text=altText; else text='I received your photo, but I could not read it clearly this time. Please try sending it again.'; }
-    catch { text='I received your photo, but I could not read it clearly this time. Please try sending it again.'; }
+    text='I received your photo, but I could not read it clearly this time. Please try sending it again.';
   }
-  return params.response_json_schema ? parseJsonReply(text) : (citeSources.length && !/\]\(<?https?:\/\//.test(text) ? text + sourcesFooter(citeSources) : text);
+  return params.response_json_schema ? parseJsonReply(text) : (citeSources.length && !citeSources.some((x:any)=>text.includes(x.url)) ? text + sourcesFooter(citeSources) : text);
 }

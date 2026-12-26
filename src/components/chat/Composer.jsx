@@ -84,35 +84,53 @@ const Composer = forwardRef(function Composer(
     }
   };
 
+  // Photos bypass Base44 UploadFile (integration credits): compress in the
+  // browser and send base64 inline with the chat message; thumbnail is local.
+  const inlinePhoto = async (file) => {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => createImageBitmap(file).catch(() => null));
+    if (!bmp) { // small png/jpeg/gif/webp: read as-is
+      if (file.size > 500 * 1024 || !/image\/(png|jpeg|gif|webp)/.test(file.type)) throw new Error(`${file.name}: could not read this photo — share/export as JPEG`);
+      const dataUrl = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
+      return { url: '', dataUrl, previewUrl: dataUrl, name: file.name, type: 'image', mime: file.type, size: file.size, inline: true };
+    }
+    let scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bmp.width * scale)); canvas.height = Math.max(1, Math.round(bmp.height * scale));
+      const ctx = canvas.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.82 - attempt * 0.12);
+      if (dataUrl.length <= 700000 || attempt === 3) {
+        if (dataUrl.length > 700000) throw new Error(`${file.name}: photo too large even compressed — use a smaller photo`);
+        return { url: '', dataUrl, previewUrl: dataUrl, name: file.name.replace(/\.\w+$/, '.jpg'), type: 'image', mime: 'image/jpeg', size: Math.round(dataUrl.length * 0.75), inline: true };
+      }
+      scale *= 0.7;
+    }
+  };
   const handleFiles = async (fileList) => {
     const files = Array.from(fileList || []).slice(0, 10);
     if (!files.length) return;
     setUploadError(''); setUploading(true);
     try {
+      let inlineCount = attachments.filter(a => a.inline).length;
       const results = await Promise.allSettled(files.map(async (file) => {
         if (!file.size) throw new Error(`${file.name}: empty file`);
-        if (file.size > 10 * 1024 * 1024) throw new Error(`${file.name}: over 10 MB — use a smaller photo`);
-        if (/heic|heif/i.test(file.type + file.name)) throw new Error(`${file.name}: HEIC not supported — share/export as JPEG`);
-        let uploadFile=file;
-        if (file.type.startsWith('image/') && file.size>3.5*1024*1024 && window.createImageBitmap) {
-          try{ const bmp=await createImageBitmap(file); const scale=Math.min(1,2048/Math.max(bmp.width,bmp.height));
-            const canvas=document.createElement('canvas'); canvas.width=Math.round(bmp.width*scale); canvas.height=Math.round(bmp.height*scale);
-            canvas.getContext('2d').drawImage(bmp,0,0,canvas.width,canvas.height);
-            uploadFile=await new Promise(r=>canvas.toBlob(b=>r(b?new File([b],file.name.replace(/\.\w+$/,'.jpg'),{type:'image/jpeg'}):file),'image/jpeg',0.85));
-          }catch{}
-        }
-        const res = await base44.integrations.Core.UploadFile({ file: uploadFile });
+        if (file.size > 25 * 1024 * 1024) throw new Error(`${file.name}: over 25 MB — use a smaller photo`);
+        const isImage = file.type.startsWith('image/') || /\.(png|jpe?g|gif|webp|heic|heif)$/i.test(file.name);
+        if (isImage) { if (++inlineCount > 3) throw new Error(`${file.name}: max 3 photos per message`); return inlinePhoto(file); } // HEIC decodes on Safari; elsewhere clear error
+        if (file.size > 10 * 1024 * 1024) throw new Error(`${file.name}: over 10 MB`);
+        const res = await base44.integrations.Core.UploadFile({ file });
         const file_url = res?.file_url || res?.data?.file_url || res?.url || res?.file_uri || res?.data?.file_uri;
         if (!file_url) throw new Error(`${file.name}: upload returned no URL`);
         const mime = file.type || 'application/octet-stream';
-        const type = mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : 'file';
-        return { url: file_url, previewUrl: type === 'image' ? URL.createObjectURL(file) : '', name: file.name, type, mime, size: file.size };
+        const type = mime.startsWith('video/') ? 'video' : 'file';
+        return { url: file_url, previewUrl: '', name: file.name, type, mime, size: file.size };
       }));
       const ok = results.filter(r => r.status === 'fulfilled').map(r => r.value);
       const bad = results.filter(r => r.status === 'rejected').map(r => String(r.reason?.message || r.reason));
       if (ok.length) setAttachments(prev => [...prev, ...ok].slice(0, 10));
-      if (bad.length) setUploadError(`Upload failed: ${bad.join('; ')}. Try again — text still sends.`);
-    } catch (err) { setUploadError(`Upload failed: ${String(err?.message || err).slice(0,180)}`); }
+      if (bad.length) setUploadError(`Could not attach: ${bad.join('; ')}. Text still sends.`);
+    } catch (err) { setUploadError(`Could not attach: ${String(err?.message || err).slice(0,180)}`); }
     finally { setUploading(false); }
   };
   const handleFileChange = (e) => { const f = Array.from(e.target.files || []); e.target.value = ''; handleFiles(f); }; // snapshot live FileList before clearing
@@ -187,7 +205,7 @@ const Composer = forwardRef(function Composer(
                 onPaste={(e) => { const f = e.clipboardData?.files; if (f?.length) { e.preventDefault(); handleFiles(f); } }}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => { e.preventDefault(); handleFiles(e.dataTransfer?.files); }}
-                placeholder={uploading ? "Uploading…" : listening ? "Listening…" : luminaSpeaking ? "Assistant is speaking…" : placeholder}
+                placeholder={uploading ? "Preparing photo…" : listening ? "Listening…" : luminaSpeaking ? "Assistant is speaking…" : placeholder}
                 rows={1}
                 aria-label="Message LBC AI"
                 className={cn(

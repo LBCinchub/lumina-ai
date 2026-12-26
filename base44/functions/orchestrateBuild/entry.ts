@@ -1,4 +1,5 @@
 import { invokeLbcAi } from '../../shared/lbcAi.ts';
+import { generateLbcImage } from '../../shared/lbcImage.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 
 // Authenticated server-side orchestration for the Build workspace.
@@ -16,6 +17,7 @@ const HTML_RULES = `You are a senior front-end engineer. Turn the request into O
 - Responsive: it must look right at 390px (phone), 768px (tablet) and desktop widths.
 - Real, specific copy for this subject, never lorem ipsum.
 - Visuals: CSS gradients, emoji or inline SVG only. Forms must not submit anywhere.
+- Multi-page sites live in this ONE document: each page is a <section data-page="slug">, nav/product links use href="#slug" and inline JS shows that section (hiding others) with a Back/Home link. NEVER link to /products/..., /shop, page.html or any app route — those escape the preview.
 - Use inline vanilla JavaScript only where interaction needs it. Build features that can work without a server or account; never present simulated backend actions as real.
 - Keep it under about 350 lines and under 45,000 characters total — compact CSS, no repeated blocks.`;
 
@@ -109,7 +111,7 @@ Respond with a detailed image description (2-3 sentences) that captures the comp
       const buildError = html ? designError : (lastBuildError || designError || 'HTML generation failed');
       if (!html && !current_html) html = fallbackHtml(message); // new preview never empty; never overwrite an existing page with fallback
       const imageUrl = await Promise.race([
-        base44.integrations.Core.GenerateImage({ prompt: content }).then(r => r?.url || null).catch(() => null),
+        generateLbcImage(content).catch(() => null),
         new Promise(r=>setTimeout(()=>r(null),15000)),
       ]);
       return Response.json({ content, image_url: imageUrl, html, build_error: buildError || undefined, fallback: !!buildError });

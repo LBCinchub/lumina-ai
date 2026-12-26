@@ -26,7 +26,8 @@ import { authorizeConversation, authorizeSelectedThreads } from '../../shared/co
 import { repairGroundingMarkers } from '../../shared/citations.ts';
 import { loadPreferences, preferencesPrompt } from '../../shared/chatPreferences.ts';
 import { ecosystemPrompt, ecosystemReply, isSupportFollowup } from '../../shared/lbcDirectory.ts';
-import { normalizeAttachments, saveMessageAttachments } from '../../shared/attachmentMetadata.ts';
+import { normalizeAttachments, saveMessageAttachments, sanitizeInlineImages } from '../../shared/attachmentMetadata.ts';
+import { generateLbcImage } from '../../shared/lbcImage.ts';
 import {
   MAIN_CHAT_MODEL, detectEditIntent, detectResearchIntent, resolveImageReference,
   verifyReadableImage, researchQuestion, researchHasResults, sourcesFooter, synthesisPrompt,
@@ -157,11 +158,13 @@ export default async function(req) {
       return Response.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { conversation_id, message, file_urls, explicit_context, timezone, attachments, live_search: liveSearchRaw } = await req.json();
+    const { conversation_id, message, file_urls, explicit_context, timezone, attachments, inline_images: inlineImagesRaw, live_search: liveSearchRaw } = await req.json();
+    const inline_images = sanitizeInlineImages(inlineImagesRaw);
+    const droppedInline = (Array.isArray(inlineImagesRaw) ? inlineImagesRaw.length : 0) - inline_images.length;
     const live_search = liveSearchRaw === true || liveSearchRaw === 'true' || liveSearchRaw === 1;
     let liveSearchStatus = { requested: live_search, used: false, degraded: false, reason: live_search && file_urls?.length ? 'attachments_pause_live_search' : undefined };
 
-    if (!conversation_id || (!message && (!file_urls || !file_urls.length))) {
+    if (!conversation_id || (!message && (!file_urls || !file_urls.length) && !inline_images.length)) {
       return Response.json({ error: 'Missing conversation_id or message' }, { status: 400 });
     }
 
@@ -176,7 +179,7 @@ export default async function(req) {
     }
 
     const msgStr = typeof message === 'string' ? message : '';
-    const textOnly = !(file_urls?.length || attachments?.length);
+    const textOnly = !(file_urls?.length || attachments?.length || inline_images.length);
     const publicThread = textOnly && isSupportFollowup(msgStr)
       ? await loadRecentThread(db, user, conversation_id, 4).catch(() => null)
       : null;
@@ -222,7 +225,7 @@ export default async function(req) {
 
     // --- Plugin commands (typed, server-resolved): show/install/enable/use.
     const searchTask = live_search && /\b(live search|search|google|look up|weather|news|price|market|cite|sources|score|stock|exchange rate|current|latest|today|yesterday)\b/i.test(msgStr);
-    const pluginCmd = (searchTask || file_urls?.length) ? null : detectPluginCommand(msgStr);
+    const pluginCmd = (searchTask || file_urls?.length || inline_images.length) ? null : detectPluginCommand(msgStr);
     if (pluginCmd) {
       const content = await handlePluginCommand(pluginCmd, { base44, db, user, timezone });
       await db.entities.Message.create({ conversation_id, role: 'assistant', content, owner_email: user.email });
@@ -233,7 +236,7 @@ export default async function(req) {
     // are recognised here, before delegation, so a connect request explains the
     // access and hands off to the real OAuth flow behind a button. Nothing is
     // connected from chat, and no token is ever produced.
-    const connectorIntent = (searchTask || file_urls?.length) ? null : detectConnectorIntent(msgStr);
+    const connectorIntent = (searchTask || file_urls?.length || inline_images.length) ? null : detectConnectorIntent(msgStr);
     if (connectorIntent) {
       const { content } = await handleConnectorIntent(connectorIntent, { base44, user });
       await db.entities.Message.create({ conversation_id, role: 'assistant', content, owner_email: user.email });
@@ -247,7 +250,7 @@ export default async function(req) {
     // githubRelease (fresh branch + PR, never base, never auto-merge),
     // using the one existing GitHub connector. Founder/admin only, same
     // gate as githubRelease itself.
-    const codeFixIntent = (searchTask || file_urls?.length) ? null : detectCodeFixIntent(msgStr);
+    const codeFixIntent = (searchTask || file_urls?.length || inline_images.length) ? null : detectCodeFixIntent(msgStr);
     if (codeFixIntent) {
       const outcome = (isFounderEmail(user.email) || isAdmin(user))
         ? await handleCodeFix(codeFixIntent, {
@@ -277,7 +280,7 @@ export default async function(req) {
     // quota/moderation-gated job (up to 2 minutes, scene by scene) from the user's own words only. The thread
     // shows its live status; a video appears only after verified success.
     const videoIntent = detectVideoIntent(msgStr);
-    if (videoIntent && !(file_urls && file_urls.length)) {
+    if (videoIntent && !(file_urls && file_urls.length) && !inline_images.length) {
       const outcome = await createVideoJob({ base44, db, user, conversationId: conversation_id, prompt: videoIntent.prompt, aspect_ratio: videoIntent.aspect_ratio, duration_seconds: videoIntent.duration_seconds });
       const content = videoReply(outcome, videoIntent.prompt);
       await db.entities.Message.create({ conversation_id, role: 'assistant', content, owner_email: user.email });
@@ -358,8 +361,8 @@ export default async function(req) {
     // Model Tier, the user's own choice in Settings: 'highest' answers with the
     // main model, which cannot search, so per-message live web search is off.
     // Attachments and live web search are never combined in one call.
-    const needsLive = /\b(live search|search|google|look up|weather|news|price|market|cite|sources|score|stock|exchange rate|current|latest|today|yesterday|who won|who is the)\b/i.test(msgStr) && !/^(hi|hello|hey|thanks|thank you|ok|okay)\b[^.]{0,30}$/i.test(msgStr.trim()); // greetings/tasks never trigger live-search warnings
-    const liveWeb = webEnabled && needsLive && !(file_urls && file_urls.length) && live_search === true;
+    const needsLive = /\b(live search|search|google|look up|weather|forecast|temperature|raining|snowing|windy|humidity|news|price|market|cite|sources|score|stock|exchange rate|current|latest|today|yesterday|who won|who is the)\b/i.test(msgStr) && !/^(hi|hello|hey|thanks|thank you|ok|okay)\b[^.]{0,30}$/i.test(msgStr.trim()); // greetings/tasks never trigger live-search warnings
+    const liveWeb = webEnabled && needsLive && !(file_urls && file_urls.length) && !inline_images.length && (live_search === true || /\b(weather|forecast|temperature|raining|snowing|windy|humidity)\b/i.test(msgStr));
     const noLiveWebNote = liveWeb ? '\nLIVE WEB SEARCH IS ON FOR THIS ANSWER: you must ground current facts in live web results and cite named markdown links for sources actually used. Never say live search is disabled or off; earlier turns saying so are superseded. Compare sources when asked and show where they agree/disagree.\n' : '\nLIVE WEB SEARCH IS OFF FOR THIS ANSWER: do not claim you searched, and cite only sources present above. For news, prices or other current facts, say your information may be out of date.\n';
 
     // --- Live page reading: when the user's message contains links, LBC AI
@@ -484,7 +487,7 @@ Respond directly without prefixing your role name.`;
     // Deterministic: a detected image request ALWAYS goes through the
     // server-side image tool and returns an inline-image marker — never code
     // that draws the image. Any failure returns an honest, specific error.
-    const hasImageIntent = !(file_urls?.length) && /\b(generate|create|draw|make|design|paint|imagine|show|render|visualize|produce|sketch|illustrate|depict)\b/i.test(message) &&
+    const hasImageIntent = !(file_urls?.length) && !inline_images.length && /\b(generate|create|draw|make|design|paint|imagine|show|render|visualize|produce|sketch|illustrate|depict)\b/i.test(message) &&
       /\b(image|picture|photo|pic|artwork|illustration|visual|art|painting|portrait|scene|landscape|logo|icon|poster|wallpaper|drawing|render|graphic|meme|thumbnail|banner|avatar|mockup|cover|sprite|sticker)\b/i.test(message);
 
     let assistantContent;
@@ -495,25 +498,41 @@ Respond directly without prefixing your role name.`;
     // substitute (no fresh generation passed off as an edit).
     const msgText = typeof message === 'string' ? message : '';
     const ref = resolveImageReference(file_urls, history, msgText);
-    const wantsEdit = detectEditIntent(msgText, ref.status !== 'none');
+    const wantsEdit = detectEditIntent(msgText, ref.status !== 'none' || inline_images.length > 0 || droppedInline > 0);
     const wantsResearch = detectResearchIntent(msgText);
     const toolNotes: string[] = [];
 
-    if (wantsEdit) {
+    if (wantsEdit && inline_images.length) {
+      try {
+        const edited = await generateLbcImage(`Edit the provided reference image. Requested change: ${msgText.slice(0, 1000)}. Keep everything not mentioned unchanged.`, inline_images[0]);
+        toolImages.push(`__IMAGE__${edited}__CAPTION__Edited version: ${msgText.slice(0, 300)}`);
+      } catch (e:any) { toolNotes.push(/format not supported/i.test(String(e?.message||'')) ? 'GIF photos cannot be edited — please resend the photo as JPEG or PNG. Nothing was changed.' : 'The image edit failed, so nothing was changed. Your original is untouched; try again in a moment.'); }
+    } else if (wantsEdit && droppedInline > 0) {
+      toolNotes.push('That photo could not be read, so I did not edit any other image instead. Please resend it smaller as JPEG.');
+    } else if (wantsEdit) {
       if (ref.status === 'ambiguous') {
         toolNotes.push(`There are ${ref.count} images I could edit here. Which one should I use (for example "the first one" or "the last one")?`);
       } else if (ref.status === 'rejected') {
         toolNotes.push('I can only edit images uploaded in this chat or ones I generated here, so I did not edit anything.');
-      } else if (ref.status === 'ok' && !(await verifyReadableImage(ref.url))) {
+      } else if (ref.status === 'ok' && !ref.url.startsWith('data:image/') && !(await verifyReadableImage(ref.url))) {
         toolNotes.push('I could not read that image (it may be unavailable, too large, or not a PNG/JPEG/WebP/GIF), so I did not edit it.');
       } else if (ref.status === 'ok') {
         try {
           const editPrompt = `Edit the provided reference image. Requested change: ${msgText.slice(0, 1000)}. Keep everything not mentioned unchanged.`;
-          const img = await base44.integrations.Core.GenerateImage({ prompt: editPrompt, existing_image_urls: [ref.url] });
-          if (!img?.url) throw new Error('no image');
-          toolImages.push(`__IMAGE__${img.url}__CAPTION__Edited version: ${msgText.slice(0, 300)}`);
-        } catch (_) {
-          toolNotes.push('The image edit failed, so nothing was changed. Your original is untouched; try again in a moment.');
+          if (ref.url.startsWith('data:image/')) {
+            const edited = await generateLbcImage(editPrompt, ref.url);
+            toolImages.push(`__IMAGE__${edited}__CAPTION__Edited version: ${msgText.slice(0, 300)}`);
+          } else {
+          const refRes = await fetch(ref.url, { signal: AbortSignal.timeout(20000) });
+          const refType = (refRes.headers.get('content-type') || 'image/jpeg').split(';')[0];
+          const refBuf = new Uint8Array(await refRes.arrayBuffer());
+          if (!refRes.ok || refBuf.length > 4 * 1024 * 1024) throw new Error('reference unreadable');
+          let bin = ''; for (let i = 0; i < refBuf.length; i += 32768) bin += String.fromCharCode(...refBuf.subarray(i, i + 32768));
+          const edited = await generateLbcImage(editPrompt, `data:${refType};base64,${btoa(bin)}`);
+          toolImages.push(`__IMAGE__${edited}__CAPTION__Edited version: ${msgText.slice(0, 300)}`);
+          }
+        } catch (e:any) {
+          toolNotes.push(/format not supported/i.test(String(e?.message||'')) ? 'GIF photos cannot be edited — please resend the photo as JPEG or PNG. Nothing was changed.' : 'The image edit failed, so nothing was changed. Your original is untouched; try again in a moment.');
         }
       }
     }
@@ -538,6 +557,7 @@ Respond directly without prefixing your role name.`;
       }
     }
 
+    if (droppedInline > 0 && (wantsEdit || wantsResearch)) toolNotes.push('One photo could not be read (too large or unsupported format) — please resend it smaller as JPEG.');
     if (wantsEdit || wantsResearch) {
       for (const marker of toolImages) {
         await db.entities.Message.create({ conversation_id, role: 'assistant', content: marker, owner_email: user.email });
@@ -586,9 +606,7 @@ Return ONLY the prompt text, nothing else.`
           .trim()
           .slice(0, 1000) || message;
 
-        const imgRes = await base44.integrations.Core.GenerateImage({ prompt: enhancedPrompt });
-        const imageUrl = imgRes && imgRes.url;
-        if (!imageUrl) throw new Error('No image returned');
+        const imageUrl = await generateLbcImage(enhancedPrompt);
         assistantContent = `__IMAGE__${imageUrl}__CAPTION__${enhancedPrompt}`;
       } catch (_) {
         return Response.json({ error: 'Image Generation Failed — Please Try Again' }, { status: 502 });
@@ -601,6 +619,7 @@ Return ONLY the prompt text, nothing else.`
         onLiveSearchStatus: (s) => { liveSearchStatus = s; },
         model: liveWeb ? 'gemini_3_flash' : MAIN_CHAT_MODEL,
         ...(file_urls && file_urls.length ? { file_urls } : {}),
+        ...(inline_images.length ? { inline_images } : {}),
       };
       const replying = invokeLbcAi(base44, llmCall);
       startSideWork();
@@ -608,7 +627,8 @@ Return ONLY the prompt text, nothing else.`
       assistantContent = typeof llmResponse === 'string' ? llmResponse : (llmResponse?.content || String(llmResponse));
       // Grounded replies carry numeric markers with no visible source list.
       if (webEnabled) assistantContent = repairGroundingMarkers(assistantContent);
-      if (live_search && file_urls?.length) assistantContent += '\n\nLive search paused for this answer because attachments were included.';
+      if (droppedInline > 0) assistantContent += '\n\nOne photo could not be read (too large or unsupported format) — please resend it smaller as JPEG.';
+      if (live_search && (file_urls?.length || inline_images.length)) assistantContent += '\n\nLive search paused for this answer because attachments were included.';
       if (liveWeb && liveSearchStatus.degraded) assistantContent += '\n\nLive search failed this time (grounding unavailable), so this answer is not live-searched and has no live citations. Try again in a moment.';
     }
 

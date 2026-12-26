@@ -42,7 +42,7 @@ export function priorGeneratedImages(history: Array<{ role: string; content?: st
   return history
     .filter(m => m.role === 'assistant' && typeof m.content === 'string' && m.content.startsWith('__IMAGE__'))
     .map(m => m.content!.slice(9).split('__CAPTION__')[0].trim())
-    .filter(isAllowedImageUrl);
+    .filter(u => isAllowedImageUrl(u) || /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(u));
 }
 
 // Resolve exactly one reference. Current attachments win; otherwise the latest
