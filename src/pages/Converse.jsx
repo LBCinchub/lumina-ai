@@ -274,7 +274,7 @@ export default function Converse() {
 
     const fileUrls = attachments.map(a => a.url);
     const attachmentMeta = attachments.map(a => ({
-      url: a.url,
+      url: a.url, previewUrl: a.previewUrl || '',
       name: a.name,
       mime: a.mime || '',
       size: a.size || 0,

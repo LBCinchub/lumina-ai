@@ -1,4 +1,5 @@
 import { invokeLbcAi } from '../../shared/lbcAi.ts';
+import { currentDateLine } from '../../shared/liveSearch.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 import { isFounderEmail, isAdmin, OWNER_AUTHORITY_PROMPT, isAllowedRepo, issueConfirmation, writeAudit } from '../../shared/security.ts';
 import { detectCodeFixIntent, handleCodeFix } from '../../shared/githubCodeFix.ts';
@@ -461,8 +462,9 @@ export default async function(req) {
     const modeSection = preferencesPrompt(chatPrefs);
 
     const fullPrompt = ecosystemSection
-      ? `${LBC_SYSTEM_PROMPT}\n${ecosystemSection}\n${noLiveWebNote}\nUser: ${msgStr}\n\nRespond directly without prefixing your role name.`
+      ? `${LBC_SYSTEM_PROMPT}\n${currentDateLine(Date.now(), timezone)}\n${ecosystemSection}\n${noLiveWebNote}\nUser: ${msgStr}\n\nRespond directly without prefixing your role name.`
       : `${LBC_SYSTEM_PROMPT}
+${currentDateLine(Date.now(), timezone)}
 ${roleNote}
 ---
 PERSONAL CONTEXT ABOUT THIS USER:
@@ -595,7 +597,7 @@ Return ONLY the prompt text, nothing else.`
       const llmCall = {
         prompt: fullPrompt,
         add_context_from_internet: liveWeb,
-        live_search_query: liveWeb ? String(message || '') : undefined,
+        live_search_query: liveWeb ? String(message || '') : undefined, timezone,
         onLiveSearchStatus: (s) => { liveSearchStatus = s; },
         model: liveWeb ? 'gemini_3_flash' : MAIN_CHAT_MODEL,
         ...(file_urls && file_urls.length ? { file_urls } : {}),

@@ -144,13 +144,20 @@ export default function Build() {
 
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
-  const buildInFlight = useRef(false);
+  const buildInFlight = useRef(false); const restoredRef = useRef(false);
   useCollaborativeSession(activeProjectId, IGNORE_COLLABORATORS);
 
   const loadProjects = useCallback(async () => {
     setLoadingProjects(true);
-    try { const data = await base44.entities.BuildProject.list('-last_built_at', 50); setProjects(data); return data; }
-    catch { return []; } finally { setLoadingProjects(false); }
+    try { const data = await base44.entities.BuildProject.list('-last_built_at', 50); setProjects(data);
+      if(!restoredRef.current){ try{ const draft=JSON.parse(localStorage.getItem('lbc-build-draft')||'null'); if(draft?.html){restoredRef.current=true; setLatestHTML(draft.html); setMessages(draft.messages||[]); return data;} }catch{} }
+      // Reload must reopen the last project, not a blank builder.
+      if (!restoredRef.current && data?.length) { restoredRef.current=true; let savedId=null; try{savedId=localStorage.getItem('lbc-build-active')}catch{}
+        const proj=data.find(x=>x.id===savedId)||data[0];
+        if(proj){ setActiveProjectId(proj.id); setMessages(proj.messages||[]); setLatestHTML(proj.html||null); setLatestImageUrl(proj.image_url||null); } }
+      else if (!restoredRef.current && !data?.length) { restoredRef.current=true; try{ const draft=JSON.parse(localStorage.getItem('lbc-build-draft')||'null'); if(draft?.html){setLatestHTML(draft.html); setMessages(draft.messages||[]);} }catch{} }
+      return data; }
+    catch { try{ const draft=JSON.parse(localStorage.getItem('lbc-build-draft')||'null'); if(draft?.html){setLatestHTML(draft.html); setMessages(draft.messages||[]);} }catch{} return []; } finally { setLoadingProjects(false); }
   }, []);
 
   useEffect(() => {
@@ -178,6 +185,7 @@ export default function Build() {
 
   const selectProject = (project) => {
     if (buildInFlight.current) return;
+    try{localStorage.setItem('lbc-build-active',project.id)}catch{}
     setActiveProjectId(project.id);
     setMessages(project.messages || []);
     setLatestHTML(project.html || null);
@@ -188,6 +196,7 @@ export default function Build() {
 
   const newProject = () => {
     if (buildInFlight.current) return;
+    try{localStorage.removeItem('lbc-build-active');localStorage.removeItem('lbc-build-draft')}catch{}
     setActiveProjectId(null);
     setMessages([]);
     setLatestHTML(null);
@@ -250,8 +259,8 @@ export default function Build() {
           imageUrl ? `Here's the design:\n\n![Design](${imageUrl})` : '',
           buildData.content || '',
           html
-            ? 'Built — applying to this project’s sandbox preview and saving. Nothing was published.'
-            : 'The live page could not be built this time, so the preview was not changed. Send your request again to retry.'
+            ? `Built — applying to this project’s sandbox preview and saving. Nothing was published.${buildData.build_error ? ` (Model HTML failed: ${buildData.build_error}; showing a working fallback page you can ask me to restyle.)` : ''}`
+            : `The live page could not be built this time${buildData.build_error ? ` (${buildData.build_error})` : ''}, so the preview was not changed. Send your request again to retry.`
         ].filter(Boolean).join('\n\n'),
         id: Date.now() + 1
       };
@@ -279,6 +288,7 @@ export default function Build() {
 
       // Show the preview immediately — a save failure must not hide a built page.
       setMessages(finalMessages); setLatestHTML(nextHTML); if (imageUrl) setLatestImageUrl(imageUrl);
+      try{localStorage.setItem('lbc-build-draft',JSON.stringify({html:nextHTML,messages:finalMessages.slice(-6)}))}catch{}
       // Chunked save retries: full payload, then trimmed messages/no image,
       // then html-only minimal — fuller sites exceed entity payload limits.
       const clean = (o) => Object.fromEntries(Object.entries(o).filter(([,v]) => v !== null && v !== undefined));
@@ -304,9 +314,11 @@ export default function Build() {
       }
       if (!saved) {
         const kb = nextHTML ? Math.round(new Blob([nextHTML]).size/1024) : 0;
-        throw new Error(`save failed (${saveError?.status || saveError?.response?.status || 'no status'}: ${String(saveError?.message || saveError || '').slice(0,160)}) html ${kb}KB — preview is showing but not saved. Retry or ask for a simpler page.`);
+        const detail=saveError?.response?.data?.message||saveError?.response?.data?.error||saveError?.data?.message||saveError?.message||saveError;
+        throw new Error(`Could not finish saving (${saveError?.status || saveError?.response?.status || 'no status'}: ${String(detail||'unknown error').slice(0,200)}) html ${kb}KB — preview is showing and backed up on this device, but not saved to your account. Send again to retry saving.`);
       }
       const projectId = saved.id || activeProjectId;
+      try{localStorage.setItem('lbc-build-active',projectId);localStorage.removeItem('lbc-build-draft')}catch{}
       setActiveProjectId(projectId);
       setProjects(prev => [saved, ...prev.filter(project => project.id !== projectId && project.id !== activeProjectId)].slice(0, 50));
       setMessages(finalMessages);

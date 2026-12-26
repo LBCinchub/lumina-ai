@@ -28,6 +28,13 @@ function extractHtml(raw) {
   return s.slice(start, end + 7);
 }
 
+let lastBuildError='';
+function fallbackHtml(request){
+ const shop=/shop|store|tire|tyre|product|cart|e-?commerce/i.test(request);
+ const title=shop?'Tire Shop':'Your Website';
+ const cards=shop?[['All-Season Tire','225/65R17 · 60,000 km warranty','$149'],['Winter Tire','225/65R17 · severe-snow rated','$169'],['Performance Tire','245/40R18 · high grip','$229'],['All-Terrain Tire','265/70R17 · truck & SUV','$249']]:[['Service One','Quality work, clear pricing.','$99'],['Service Two','Fast booking and support.','$149'],['Service Three','Premium option.','$199']];
+ return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>body{margin:0;font-family:Arial,sans-serif;background:#0b1220;color:#fff}header,section{max-width:1000px;margin:auto;padding:28px 20px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}.card{background:#16213a;border-radius:16px;padding:20px}button{background:#39ff14;border:0;border-radius:999px;padding:10px 18px;font-weight:700;cursor:pointer}input{padding:11px;border-radius:10px;border:1px solid #445;width:100%;box-sizing:border-box;margin:6px 0}</style></head><body><header><h1>${title}</h1><p>${shop?'Shop tires by size, compare prices, and book installation.':'Welcome — explore our services and book online.'}</p><p id="cart">Cart: 0 items</p></header><section><h2>${shop?'Featured tires':'Services'}</h2><div class="grid">${cards.map(c=>`<div class="card"><h3>${c[0]}</h3><p>${c[1]}</p><strong>${c[2]}</strong><p><button onclick="add()">Add to cart</button></p></div>`).join('')}</div></section><section><h2>Book / checkout</h2><form onsubmit="event.preventDefault();document.getElementById('ok').textContent='Thanks — request received. We will confirm shortly.'"><input required placeholder="Name"><input required type="email" placeholder="Email"><input type="date"><button>Submit</button><p id="ok"></p></form></section><script>let n=0;function add(){n++;document.getElementById('cart').textContent='Cart: '+n+' item'+(n>1?'s':'')}</script></body></html>`;
+}
 async function buildHtml(base44, { request, design, currentHtml }) {
   const current = typeof currentHtml === 'string' && currentHtml.trim()
     ? `\n\nCURRENT PAGE (update it to satisfy the request and keep everything the request does not change):\n${currentHtml.slice(0, 60000)}`
@@ -42,8 +49,10 @@ async function buildHtml(base44, { request, design, currentHtml }) {
       const compact = extractHtml(retry);
       return compact && compact.length < html.length ? compact : html;
     }
+    if(!html) lastBuildError='model returned no complete HTML document';
     return html;
-  } catch (_) {
+  } catch (e) {
+    lastBuildError=String(e?.message||e).slice(0,240);
     return null;
   }
 }
@@ -89,19 +98,21 @@ User request: ${message}
 
 Respond with a detailed image description (2-3 sentences) that captures the complete visual design.`;
 
-      const res = await invokeLbcAi(base44, {
-        prompt,
-        model: 'gemini_3_1_pro', // no live search: design must not die on grounding credits
-      });
-      const content = typeof res === 'string' ? res : (res?.content || String(res));
+      let content = message; let designError='';
+      try { const res = await invokeLbcAi(base44, { prompt, model: 'gemini_3_1_pro' });
+        content = typeof res === 'string' ? res : (res?.content || String(res)); }
+      catch(e){ designError=String(e?.message||e).slice(0,200); }
 
-      // The design image and the live page are built in parallel from the same direction.
-      const [imageUrl, html] = await Promise.all([
+      lastBuildError='';
+      let html = await buildHtml(base44, { request: message, design: content, currentHtml: current_html });
+      if (!html) html = await buildHtml(base44, { request: message + ' Keep it compact: under 250 lines, complete shop sections if asked.', design: content, currentHtml: '' });
+      const buildError = html ? designError : (lastBuildError || designError || 'HTML generation failed');
+      if (!html && !current_html) html = fallbackHtml(message); // new preview never empty; never overwrite an existing page with fallback
+      const imageUrl = await Promise.race([
         base44.integrations.Core.GenerateImage({ prompt: content }).then(r => r?.url || null).catch(() => null),
-        buildHtml(base44, { request: message, design: content, currentHtml: current_html }).then(h => h || buildHtml(base44, { request: message + ' Keep it compact: under 300 lines.', design: content, currentHtml: '' })),
+        new Promise(r=>setTimeout(()=>r(null),15000)),
       ]);
-
-      return Response.json({ content, image_url: imageUrl, html });
+      return Response.json({ content, image_url: imageUrl, html, build_error: buildError || undefined, fallback: !!buildError });
     }
 
     if (step === 'title') {
@@ -120,6 +131,6 @@ Respond with a detailed image description (2-3 sentences) that captures the comp
 
     return Response.json({ error: 'Unknown step' }, { status: 400 });
   } catch (error) {
-    return Response.json({ error: 'Something went wrong' }, { status: 500 });
+    return Response.json({ error: `Build failed: ${String(error?.message||error).slice(0,240)}` }, { status: 500 });
   }
 }

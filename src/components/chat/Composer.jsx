@@ -94,7 +94,7 @@ const Composer = forwardRef(function Composer(
         if (file.size > 10 * 1024 * 1024) throw new Error(`${file.name}: over 10 MB — use a smaller photo`);
         if (/heic|heif/i.test(file.type + file.name)) throw new Error(`${file.name}: HEIC not supported — share/export as JPEG`);
         const res = await base44.integrations.Core.UploadFile({ file });
-        const file_url = res?.file_url || res?.data?.file_url || res?.url;
+        const file_url = res?.file_url || res?.data?.file_url || res?.url || res?.file_uri || res?.data?.file_uri;
         if (!file_url) throw new Error(`${file.name}: upload returned no URL`);
         const mime = file.type || 'application/octet-stream';
         const type = mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : 'file';
@@ -107,7 +107,7 @@ const Composer = forwardRef(function Composer(
     } catch (err) { setUploadError(`Upload failed: ${String(err?.message || err).slice(0,180)}`); }
     finally { setUploading(false); }
   };
-  const handleFileChange = (e) => { const f = e.target.files; e.target.value = ''; handleFiles(f); };
+  const handleFileChange = (e) => { const f = Array.from(e.target.files || []); e.target.value = ''; handleFiles(f); }; // snapshot live FileList before clearing
 
   const canSend = (value.trim() || attachments.length) && !disabled && !uploading;
 

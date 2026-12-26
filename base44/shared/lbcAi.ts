@@ -20,7 +20,7 @@
 // - file_urls: URLs are passed to the model as references in the prompt;
 //   file contents are not fetched by the API yet.
 
-import { hostedLiveSearch, deriveSearchQuery, sourcesPromptBlock, sourcesFooter } from './liveSearch.ts';
+import { hostedLiveSearch, deriveSearchQuery, sourcesPromptBlock, sourcesFooter, filterRelevantSources, currentDateLine } from './liveSearch.ts';
 import { lbcApiKey } from './lbcApiKey.ts';
 const LBC_AI_API_URL = 'https://lbc-ai-api.vercel.app/v1/chat';
 
@@ -67,32 +67,35 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
   // Live web search must actually search. The LBC API cannot, so grounded
   // calls go through Base44 InvokeLLM even when LBC_API_KEY is set.
   if (params.add_context_from_internet) {
-    const { onLiveSearchStatus, live_search_query: _q, ...grounded } = params as any;
+    const { onLiveSearchStatus, live_search_query: _q, timezone: _tz, ...grounded } = params as any;
     try {
       const out = await client.integrations.Core.InvokeLLM({ ...grounded, model: params.model || 'gemini_3_flash' });
       if (params.response_json_schema) { onLiveSearchStatus?.({ requested: true, used: true, degraded: false, provider: 'grounded' }); return out; }
       const text = typeof out === 'string' ? out : String(out?.content || '');
-      if (/\]\(<?https?:\/\//.test(text)) { onLiveSearchStatus?.({ requested: true, used: true, degraded: false, provider: 'grounded' }); return out; }
-      // Grounded text carries no citable sources — fetch real ones and
-      // append them deterministically instead of stripping [n] markers.
-      const sources = await hostedLiveSearch(deriveSearchQuery(String(params.prompt || ''), (params as any).live_search_query)).catch(() => []);
+      const query = deriveSearchQuery(String(params.prompt || ''), (params as any).live_search_query);
+      const links=[...text.matchAll(/\[([^\]]+)\]\(<?(https?:\/\/[^)>\s]+)>?\)/g)].map(m=>({title:m[1],url:m[2],snippet:''}));
+      if (links.length && filterRelevantSources(query,links).length) { onLiveSearchStatus?.({ requested: true, used: true, degraded: false, provider: 'grounded' }); return out; }
+      // No relevant citations in grounded text: fetch relevant sources and
+      // re-synthesize below so claims come from them, never staple junk on.
+      const sources = await hostedLiveSearch(query, fetch, { timezone:(params as any).timezone }).catch(() => []);
       if (sources.length) {
         citeSources = sources; onLiveSearchStatus?.({ requested: true, used: true, degraded: false, provider: 'hosted_search', sources: sources.map(s => s.url) });
-        return text + sourcesFooter(sources);
+        params = { ...params, add_context_from_internet: false, prompt: String(params.prompt || '') + sourcesPromptBlock(sources, currentDateLine(Date.now(), (params as any).timezone)) };
+      } else {
+        onLiveSearchStatus?.({ requested: true, used: false, degraded: true, error_code: 'no_citable_sources' });
+        params = { ...params, add_context_from_internet: false, prompt: String(params.prompt || '') + '\n\n' + currentDateLine(Date.now(), (params as any).timezone) + '\nNote: live search returned no relevant citable sources. Say so plainly and do not invent current facts or citations.' };
       }
-      onLiveSearchStatus?.({ requested: true, used: false, degraded: true, error_code: 'no_citable_sources' });
-      return text + '\n\nLive search ran but returned no citable sources, so treat current facts above as unverified.';
     } catch (e) {
       console.error('live search grounding failed', String((e as any)?.message || e).slice(0, 200));
       // Hosted fallback: grounded InvokeLLM failed (often credits) — fetch
       // real search results ourselves and cite them, instead of answering
       // "live search disabled" while the toggle says on.
-      const sources = await hostedLiveSearch(deriveSearchQuery(String(params.prompt || ''), (params as any).live_search_query)).catch(() => []);
+      const sources = await hostedLiveSearch(deriveSearchQuery(String(params.prompt || ''), (params as any).live_search_query), fetch, { timezone:(params as any).timezone }).catch(() => []);
       if (sources.length) {
         citeSources = sources;
         onLiveSearchStatus?.({ requested: true, used: true, degraded: false, provider: 'hosted_search', sources: sources.map(s => s.url) });
         params = { ...params, add_context_from_internet: false,
-          prompt: String(params.prompt || '') + sourcesPromptBlock(sources) };
+          prompt: String(params.prompt || '') + sourcesPromptBlock(sources, currentDateLine(Date.now(), (params as any).timezone)) };
       } else {
         onLiveSearchStatus?.({ requested: true, used: false, degraded: true, error_code: 'grounding_unavailable' });
         if (!(await lbcApiKey())) throw e;
@@ -104,7 +107,7 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
   const key = await lbcApiKey();
   if (!key) {
     // Fallback until the owner adds the LBC_API_KEY secret in Base44.
-    const {onLiveSearchStatus:_s,live_search_query:_q,...rest}=params as any; const out = await client.integrations.Core.InvokeLLM(rest); return !params.response_json_schema && citeSources.length && typeof out==='string' && !/\]\(<?https?:\/\//.test(out) ? out + sourcesFooter(citeSources) : out;
+    const {onLiveSearchStatus:_s,live_search_query:_q,timezone:_tz,...rest}=params as any; const out = await client.integrations.Core.InvokeLLM(rest); return !params.response_json_schema && citeSources.length && typeof out==='string' && !/\]\(<?https?:\/\//.test(out) ? out + sourcesFooter(citeSources) : out;
   }
 
   let prompt = String(params.prompt || '');
@@ -113,8 +116,10 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
   const images: string[] = []; let firstMime = 'image/jpeg';
   for (const u of (Array.isArray(params.file_urls) ? params.file_urls.slice(0,3) : [])) {
     try {
-      const url = new URL(String(u));
-      if (url.protocol !== 'https:' || url.host !== 'media.base44.com') continue;
+      let raw=String(u); let trustedSigned=false;
+      if (!/^https:\/\//i.test(raw)) { const signed=await client?.integrations?.Core?.CreateFileSignedUrl?.({file_uri:raw}).catch(()=>null); raw=signed?.signed_url||''; trustedSigned=!!raw; if(!raw) continue; }
+      const url = new URL(raw);
+      if (url.protocol !== 'https:' || (!trustedSigned && !(url.host==='media.base44.com'||url.host.endsWith('.base44.com')))) continue;
       const r = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(20000) });
       const type = (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
       if (!r.ok || !['image/png','image/jpeg','image/webp','image/gif'].includes(type)) continue;
@@ -127,6 +132,7 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
       images.push(`data:${type};base64,${btoa(bin)}`);
     } catch (_) { /* named below */ }
   }
+  if (images.length) prompt += '\n\nAn image is attached to this message and included above. Look at it and answer about what you actually see; never say no photo was attached.';
   if (Array.isArray(params.file_urls) && params.file_urls.length && !images.length) {
     prompt += '\n\nNote: an attachment was included but could not be read as an image here. Say plainly you could not read it; do not invent its contents.';
   }
@@ -140,12 +146,16 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
       Authorization: `Bearer ${key}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ input: prompt, tier: tierForModel(params.model), ...(images.length ? { images, image_base64: images[0].split(',')[1], image_mime: firstMime } : {}) }),
+    body: JSON.stringify({ input: prompt, tier: images.length ? 'balanced' : tierForModel(params.model), ...(images.length ? { images, image_base64: images[0].split(',')[1], image_mime: firstMime } : {}) }),
   });
   const data: any = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data?.error || `LBC AI API request failed (${res.status})`);
   }
-  const text = typeof data?.text === 'string' ? data.text : '';
+  let text = typeof data?.text === 'string' ? data.text : '';
+  if (images.length && /no (photo|image|picture).{0,30}(attached|provided|shared)|can(?:not|'t) see (the|any|your) (photo|image|picture)|don'?t see (a|any|the) (photo|image)/i.test(text)) {
+    try { const alt=await client.integrations.Core.InvokeLLM({prompt, file_urls:params.file_urls}); const altText=typeof alt==='string'?alt:String(alt?.content||''); if(altText && !/no (photo|image)/i.test(altText)) text=altText; else text='I received your photo, but I could not read it clearly this time. Please try sending it again.'; }
+    catch { text='I received your photo, but I could not read it clearly this time. Please try sending it again.'; }
+  }
   return params.response_json_schema ? parseJsonReply(text) : (citeSources.length && !/\]\(<?https?:\/\//.test(text) ? text + sourcesFooter(citeSources) : text);
 }
