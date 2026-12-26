@@ -9,7 +9,13 @@ import { VOICE_SPEAKING_EVENT } from '@/lib/lbcVoice';
 // Single reusable reference for all product identity surfaces. No black box:
 // the frame is transparent and the image uses mix-blend-mode: screen (see
 // .brand-logo-img in src/index.css), so the source logo's black background
-// merges into Ultra's dark laser-green star space around it while the shape,
+// merges into Ultra's dark laser-green star space around it (wrapper must
+// stay un-isolated — no transform/filter/will-change — or screen blend
+// cannot reach the backdrop and the black box returns in sidebar/header;
+// ancestor stacking contexts can trap the blend too, so the frame is
+// overflow-hidden rounded-full + radial mask and the img is circle-clipped
+// — corners transparent regardless of ancestors; see the LED blend block
+// in src/index.css) while the shape,
 // nodes and glow stay exactly as-is. object-contain keeps the original
 // geometry intact at every
 // size. Never used for user avatars, agent avatars, or other products' logos.
@@ -60,7 +66,7 @@ export default function BrandLogo({ size = 40, className = '', alt = 'LBC Ultra 
       style={{ width: size, height: size }}
       data-speaking={speaking || undefined}
     >
-      <span className={`brand-logo-frame inline-flex items-center justify-center w-full h-full overflow-visible bg-transparent ${rounded ? 'rounded-lg' : ''}`}>
+      <span className={`brand-logo-frame inline-flex items-center justify-center w-full h-full overflow-hidden bg-transparent ${rounded ? 'rounded-full' : ''}`}>
         <img
           src={src}
           alt={alt}
@@ -76,7 +82,7 @@ export default function BrandLogo({ size = 40, className = '', alt = 'LBC Ultra 
           <i /><i /><i />
         </span>
       )}
-      {living && (theme === 'laser' || theme === 'new-year') && (
+      {(theme === 'laser' || theme === 'new-year') && (
         <span className="brand-logo-sparkles" aria-hidden="true">
           <i /><i /><i /><i /><i />
         </span>
