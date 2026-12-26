@@ -35,7 +35,7 @@ test('wrapper is un-isolated so screen blend reaches the backdrop; LED glow + st
   assert.match(led, /brand-logo-speaking \.brand-logo-img\{animation:brand-logo-led-speak/);
   assert.doesNotMatch(led, /filter:[^;}]*drop-shadow/);
   // Transparent frame: LED radial glow + star specks, laser vars for Ultra
-  assert.match(led, /\.brand-logo-live \.brand-logo-frame\{[^}]*border-radius:9999px;background-color:transparent/);
+  assert.match(led, /\.brand-logo-live \.brand-logo-frame\{[^}]*border-radius:9999px;overflow:hidden!important;background-color:transparent/);
   assert.match(led, /radial-gradient\(circle at 50% 50%,var\(--logo-glow/);
   assert.match(led, /\.brand-logo-variant-ultra\.brand-logo-theme-laser \.brand-logo-frame\{[\s\S]*?rgba\(57,255,20,\.30\)[^}]*rgba\(22,201,60,\.16\)[^}]*rgba\(10,92,30,\.07\)/);
   assert.ok((led.match(/radial-gradient\(1(\.5)?px 1(\.5)?px at/g) || []).length >= 10, 'star specks');
@@ -47,4 +47,44 @@ test('wrapper is un-isolated so screen blend reaches the backdrop; LED glow + st
   const logo = read('src/components/brand/BrandLogo.jsx');
   assert.match(logo, /rounded-full/); assert.doesNotMatch(logo, /rounded-lg|bg-black/);
   assert.match(logo, /\{\(theme === 'laser' \|\| theme === 'new-year'\) && \(/); // sparkles at small sizes too
+});
+
+// Ancestor audit: #root z-index, fixed-header / -translate-x-1/2 pill
+// transform, main z-10 and backdrop-blur glass all create stacking
+// contexts that trap mix-blend-mode:screen, so corner transparency must
+// not rely on blending. Frame clip+mask and img circle clip+radial mask
+// make the square source's black corners transparent on any transparent
+// pill/nav/sidebar, whatever the ancestors do.
+test('corners transparent regardless of ancestor stacking contexts (clip + radial mask)', () => {
+  const css = read('src/index.css');
+  const led = css.slice(css.indexOf('In-app logo LED blend fix'));
+  assert.match(led, /Ancestor audit/);
+  assert.match(led, /stacking contexts that trap the blend/);
+  assert.match(led, /#root z-index/); assert.match(led, /backdrop-blur/);
+  // Frame: overflow hidden + rounded-full + radial mask fade (fixed rim)
+  const frame = led.match(/\.brand-logo-live \.brand-logo-frame\{[^}]*\}/)[0];
+  assert.match(frame, /overflow:hidden!important/);
+  assert.match(frame, /border-radius:9999px/);
+  assert.match(frame, /-webkit-mask-image:radial-gradient\(circle closest-side at 50% 50%,#000 82%,rgba\(0,0,0,\.92\) 92%,transparent 100%\)/);
+  assert.match(frame, /(?<!-webkit-)mask-image:radial-gradient\(circle closest-side/);
+  // Generic frame specks/glow fallback are variant-neutral (no Ultra green);
+  // Ultra laser frame keeps its own laser specks + glow.
+  assert.match(frame, /rgba\(255,255,255,\.95\)/);
+  assert.doesNotMatch(frame, /234,255,234|57,255,20/);
+  const ultraFrame = led.match(/\.brand-logo-variant-ultra\.brand-logo-theme-laser \.brand-logo-frame\{[^}]*\}/)[0];
+  assert.match(ultraFrame, /rgba\(57,255,20,\.9\)/);
+  // Img: circle clip-path + radial mask fade, on top of the screen blend
+  const img = led.match(/\.brand-logo-live \.brand-logo-img\{[^}]*\}/)[0];
+  assert.match(img, /clip-path:circle\(50% at 50% 50%\)/);
+  assert.match(img, /-webkit-mask-image:radial-gradient\(circle closest-side at 50% 50%,#000 88%/);
+  assert.match(img, /(?<!-webkit-)mask-image:radial-gradient\(circle closest-side[^;]*transparent 100%\)/);
+  assert.match(img, /border-radius:9999px/);
+  // Shimmer contained inside the clipped circle (frame overflow + own clip)
+  assert.match(led, /\.brand-logo-live \.brand-logo-shimmer\{border-radius:9999px;clip-path:circle\(50% at 50% 50%\)\}/);
+  // No drop-shadow anywhere in the stylesheet (dead wrapper keyframes cleaned)
+  assert.doesNotMatch(css, /drop-shadow\(/);
+  // JSX frame is clipped, never overflow-visible square
+  const logo = read('src/components/brand/BrandLogo.jsx');
+  assert.match(logo, /brand-logo-frame[^`]*overflow-hidden[^`]*rounded-full/);
+  assert.doesNotMatch(logo, /overflow-visible/);
 });
