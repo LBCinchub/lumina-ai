@@ -45,3 +45,11 @@ test('every LBC logo variant blends into matching space colours',()=>{
 });
 
 test('Ultra is not Hub colour: default variant ultra, separated',()=>{const l=read('src/components/brand/BrandLogo.jsx');assert.match(l,/variant = 'ultra'/);assert.match(l,/NOT the LBC Hub logo/);assert.doesNotMatch(l,/variant = 'hub'/);});
+
+test('whole app wallpaper: Ultra teal dark space, glass all pages, variants',()=>{
+ const css=read('src/index.css');
+ assert.match(css,/Whole-app LBC Ultra wallpaper/); assert.match(css,/#010208/);
+ assert.match(css,/--lbc-nebula-a:rgba\(0,92,88/); assert.match(css,/\.bg-background,\.bg-card,\.bg-popover,\.bg-sidebar/);
+ assert.match(css,/body:has\(\.brand-logo-variant-auto\)/); assert.match(css,/body:has\(\.brand-logo-variant-protocol\)/);
+ assert.match(css,/\.lbc-theme-auto/); assert.match(css,/\.lbc-theme-protocol/);
+});
