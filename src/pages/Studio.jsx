@@ -223,9 +223,9 @@ function VideoStudioTab() {
         ))}
       </div>
       <Button onClick={create} disabled={busy || !prompt.trim()} className="w-full min-h-[44px]">
-        {busy ? <><Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> Starting…</> : 'Create Video'}
+        {busy ? <><Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> Starting…</> : 'Generate Preview Draft'}
       </Button>
-      <p className="text-[12px] text-muted-foreground">Free for everyone — videos up to 2 minutes. Longer videos are made scene by scene (about a minute per scene) and play as one film below. Keep this tab open while it renders.</p>
+      <p className="text-[12px] text-muted-foreground">Preview draft only — nothing is posted or published. Free for everyone — videos up to 2 minutes. Longer videos are made scene by scene (about a minute per scene) and play as one film below. Keep this tab open while it renders.</p>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <div className="space-y-3">
         {jobs.map((j) => (

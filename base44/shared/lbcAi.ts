@@ -78,9 +78,7 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
   if (params.add_context_from_internet) {
     const { onLiveSearchStatus, live_search_query: _q, ...grounded } = params as any;
     try {
-      let out;
-      try { out = await client.integrations.Core.InvokeLLM({ ...grounded, model: params.model || 'gemini_3_flash' }); }
-      catch (_) { out = await client.integrations.Core.InvokeLLM({ ...grounded, model: params.model || 'gemini_3_flash' }); }
+      const out = await client.integrations.Core.InvokeLLM({ ...grounded, model: params.model || 'gemini_3_flash' });
       onLiveSearchStatus?.({ requested: true, used: true, degraded: false });
       return out;
     } catch (e) {
@@ -104,7 +102,7 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
   const key = lbcApiKey();
   if (!key) {
     // Fallback until the owner adds the LBC_API_KEY secret in Base44.
-    return client.integrations.Core.InvokeLLM(params);
+    const {onLiveSearchStatus:_s,live_search_query:_q,...rest}=params as any; return client.integrations.Core.InvokeLLM(rest);
   }
 
   let prompt = String(params.prompt || '');

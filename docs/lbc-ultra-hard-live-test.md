@@ -14,3 +14,5 @@
 13. /browser no extension: "Open and read https://example.com and https://example.org, compare headings" → server read, both headings, match/differ verdict.
 14. Builder Maple Clean Co fuller site: preview shows hero/services/about/pricing/FAQ/booking form; save succeeds or preview still visible with honest save error.
 15. Estimate table renders as formatted table, not raw pipes.
+16. Voice call: start Hands-Free/Voice Chat → status Listening, speak one sentence → transcript + spoken reply + captions, mute/unmute, End call returns to chat, mic denied shows type box + retry.
+17. Video maker: Studio → Video, 8s prompt → job queued/rendering → preview plays in page, draft only, nothing published/posted; failure shows honest error + retry.

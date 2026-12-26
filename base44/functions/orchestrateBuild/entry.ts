@@ -36,7 +36,7 @@ async function buildHtml(base44, { request, design, currentHtml }) {
     const res = await invokeLbcAi(base44, {
       prompt: `${HTML_RULES}\n\nDESIGN DIRECTION:\n${design}\n\nUSER REQUEST:\n${request}${current}`,
     });
-    const html = extractHtml(res); return html && html.length <= 60000 ? html : (html ? html.slice(0, 60000) : null);
+    return extractHtml(res);
   } catch (_) {
     return null;
   }

@@ -131,7 +131,7 @@ export default function WebBrowser() {
         const same = ok.length > 1 && ok.every(r => (r.heading || r.title || '') === (ok[0].heading || ok[0].title || ''));
         setPage({ title: ok.map(r => r.title || r.url).join('  vs  '), url: ok[0].url || urls[0],
           text: ok.map(r => `${r.url || ''}\nHeading: ${r.heading || r.title || '(none found)'}\n${String(r.text || '').slice(0, 3000)}`).join('\n\n---\n\n') });
-        setStatus({ tone: 'ok', text: `Read ${ok.length} page(s) without the extension. ${lines.join(' · ')}${ok.length > 1 ? (same ? ' — headings match.' : ' — headings differ.') : ''}` });
+        const failed=results.filter(r=>!ok.includes(r)); setStatus({ tone: failed.length?'warn':'ok', text: `Read ${ok.length} page(s) without the extension.${failed.length?` Could not read: ${failed.map(f=>f.url||'').join(', ')}.` : ''}  ${lines.join(' · ')}${ok.length > 1 ? (same ? ' — headings match.' : ' — headings differ.') : ''}` });
         setTaskLog(prev => [...prev, ...ok.map(r => ({ status: 'done', message: `Server-read ${r.url || ''}: ${r.heading || r.title || 'page read'}` }))].slice(-30));
       } else {
         setStatus({ tone: 'warn', text: 'Server could not read those pages (blocked or unreachable). Preview below, or connect the extension for your Chrome.' });
@@ -414,7 +414,7 @@ export default function WebBrowser() {
           </figcaption>
           <iframe
             key={previewUrl} title="Web page preview (extension not detected)" src={previewUrl}
-            sandbox="allow-scripts allow-same-origin allow-forms"
+            sandbox="allow-scripts"
             className="w-full h-[62vh] rounded-xl border border-border bg-white"
             onLoad={() => setStatus({ tone: 'warn', text: 'Preview loaded. If it looks blank, that site blocks previews — connect the extension, or use New tab.' })}
           />

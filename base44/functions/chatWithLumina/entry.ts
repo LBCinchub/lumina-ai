@@ -604,6 +604,7 @@ Return ONLY the prompt text, nothing else.`
       assistantContent = typeof llmResponse === 'string' ? llmResponse : (llmResponse?.content || String(llmResponse));
       // Grounded replies carry numeric markers with no visible source list.
       if (webEnabled) assistantContent = repairGroundingMarkers(assistantContent);
+      if (live_search && file_urls?.length) assistantContent += '\n\nLive search paused for this answer because attachments were included.';
       if (liveWeb && liveSearchStatus.degraded) assistantContent += '\n\nLive search failed this time (grounding unavailable), so this answer is not live-searched and has no live citations. Try again in a moment.';
     }
 

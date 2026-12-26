@@ -8,7 +8,7 @@ const strip = (s: string) => s.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').r
 
 export function parseDuckDuckGo(html: string): LiveSource[] {
   const out: LiveSource[] = [];
-  const re = /<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?(?:class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/a>)?/g;
+  const re = /<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>(?:[\s\S]{0,600}?class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/a>)?/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(html)) && out.length < 6) {
     let url = m[1].replace(/&amp;/g, '&');
@@ -22,12 +22,12 @@ export function parseDuckDuckGo(html: string): LiveSource[] {
 
 export function parseBingRss(xml: string): LiveSource[] {
   const out: LiveSource[] = [];
-  const re = /<item>[\s\S]*?<title>([\s\S]*?)<\/title>[\s\S]*?<link>([\s\S]*?)<\/link>(?:[\s\S]*?<description>([\s\S]*?)<\/description>)?/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(xml)) && out.length < 6) {
-    const url = strip(m[2]);
-    if (!/^https?:\/\//.test(url)) continue;
-    out.push({ title: strip(m[1]) || url, url, snippet: strip(m[3] || '').slice(0, 400) });
+  for (const item of xml.split(/<item>/).slice(1)) {
+    if (out.length >= 6) break;
+    const title = strip((item.match(/<title>([\s\S]*?)<\/title>/)||[])[1]||'');
+    const url = strip((item.match(/<link>([\s\S]*?)<\/link>/)||[])[1]||'');
+    const snippet = strip((item.match(/<description>([\s\S]*?)<\/description>/)||[])[1]||'').slice(0,400);
+    if (/^https?:\/\//.test(url)) out.push({title:title||url,url,snippet});
   }
   return out;
 }
@@ -37,7 +37,7 @@ export function deriveSearchQuery(prompt: string, explicit?: string): string {
   const lines = String(prompt || '').split('\n').map(s => s.trim()).filter(Boolean);
   const user = [...lines].reverse().find(l => /^(user|human)[:：]/i.test(l));
   const raw = (user ? user.replace(/^(user|human)[:：]\s*/i, '') : lines[lines.length - 1] || '');
-  return raw.replace(/please cite.*$/i, '').slice(0, 300);
+  return raw.replace(/^live search( test)?:\s*/i,'').replace(/please cite.*$/i,'').replace(/cite (your )?sources.*$/i,'').slice(0,300);
 }
 
 export async function hostedLiveSearch(query: string, fetchFn: typeof fetch = fetch): Promise<LiveSource[]> {
@@ -48,11 +48,11 @@ export async function hostedLiveSearch(query: string, fetchFn: typeof fetch = fe
   ];
   for (const [url, parse] of attempts) {
     try {
-      const res = await fetchFn(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; LBCUltra/1.0)', Accept: 'text/html,application/rss+xml' } });
+      const ctrl=new AbortController(); const timer=setTimeout(()=>ctrl.abort(),8000); let res; try{ res = await fetchFn(url, { signal: ctrl.signal, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; LBCUltra/1.0)', Accept: 'text/html,application/rss+xml' } });
       if (!res.ok) continue;
-      const found = parse(await res.text());
+      const found = parse((await res.text()).slice(0,512000));
       if (found.length) return found;
-    } catch { /* try next provider */ }
+    } catch { /* try next provider */ } finally { clearTimeout(timer); }
   }
   return [];
 }

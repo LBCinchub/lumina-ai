@@ -12,7 +12,7 @@ const chip = 'inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl border
 export default function ChatEmptyState({ opener, hasContext, onDeepSearch, onImage, onPrompt, onHandsFree }) {
   const extState = useExtensionStatus();
   return (
-    <div className="min-h-full flex flex-col items-center justify-start sm:justify-center px-5 py-6 md:py-10 motion-safe:animate-fade-up">
+    <div className="min-h-full flex flex-col items-center justify-start px-5 py-6 md:py-10 motion-safe:animate-fade-up">
       <BrandLogo size={64} alt="LBC Ultra AI" className="mb-5" />
       <h1 className="font-serif text-2xl md:text-3xl tracking-tight text-center mb-2 max-w-lg">{opener}</h1>
       <p className="text-sm text-muted-foreground text-center max-w-sm">Converse, Build, And Grow With LBC Ultra AI.</p>
