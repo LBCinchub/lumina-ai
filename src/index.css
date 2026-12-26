@@ -222,16 +222,16 @@
 .brand-logo-live { animation: brand-logo-breathe 4.5s ease-in-out infinite !important; transform-origin: center; will-change: transform, filter; }
 @keyframes brand-logo-breathe {
   0%, 100% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(19, 96, 231, 0)); }
-  50% { transform: scale(1.06); filter: drop-shadow(0 0 14px var(--logo-glow, rgba(1, 172, 151, 0.45))); }
+  50% { transform: scale(1.06); filter: drop-shadow(0 0 14px rgba(19, 96, 231, 0.45)); }
 }
 /* Living logo (prominent sizes): elegant float/drift around its place,
    breathing glow, slow shimmer across the mark. Calm, never distracting. */
 .brand-logo-living { animation: brand-logo-float 7s ease-in-out infinite !important; }
 @keyframes brand-logo-float {
-  0%, 100% { transform: translate(0, 0) rotate(0deg) scale(1); filter: drop-shadow(0 0 6px var(--logo-glow, rgba(1, 172, 151, 0.25))); }
-  25% { transform: translate(2px, -4px) rotate(1.2deg) scale(1.03); filter: drop-shadow(0 0 16px var(--logo-glow, rgba(1, 172, 151, 0.5))); }
-  50% { transform: translate(0, -6px) rotate(0deg) scale(1.05); filter: drop-shadow(0 0 20px var(--logo-glow, rgba(1, 172, 151, 0.55))); }
-  75% { transform: translate(-2px, -3px) rotate(-1.2deg) scale(1.03); filter: drop-shadow(0 0 14px var(--logo-glow, rgba(1, 172, 151, 0.45))); }
+  0%, 100% { transform: translate(0, 0) rotate(0deg) scale(1); filter: drop-shadow(0 0 6px rgba(19, 96, 231, 0.25)); }
+  25% { transform: translate(2px, -4px) rotate(1.2deg) scale(1.03); filter: drop-shadow(0 0 16px rgba(19, 96, 231, 0.5)); }
+  50% { transform: translate(0, -6px) rotate(0deg) scale(1.05); filter: drop-shadow(0 0 20px rgba(19, 96, 231, 0.55)); }
+  75% { transform: translate(-2px, -3px) rotate(-1.2deg) scale(1.03); filter: drop-shadow(0 0 14px rgba(19, 96, 231, 0.45)); }
 }
 .brand-logo-frame { position: relative; background: transparent; }
 /* Logo blends into the space around it: screen blend drops the source
@@ -256,12 +256,12 @@
 /* Speaking: logo pulses and rings ripple outward like a voice. */
 .brand-logo-speaking { animation: brand-logo-speak-pulse 1.1s ease-in-out infinite !important; }
 @keyframes brand-logo-speak-pulse {
-  0%, 100% { transform: translateY(-2px) scale(1.04); filter: drop-shadow(0 0 18px var(--logo-glow, rgba(1, 172, 151, 0.65))); }
+  0%, 100% { transform: translateY(-2px) scale(1.04); filter: drop-shadow(0 0 18px rgba(19, 96, 231, 0.65)); }
   50% { transform: translateY(-5px) scale(1.1); filter: drop-shadow(0 0 30px rgba(10, 147, 251, 0.85)); }
 }
 .brand-logo-speaking::before, .brand-logo-speaking::after {
   content: ''; position: absolute; inset: 0; border-radius: 9999px;
-  border: 2px solid var(--logo-branch, #01ac97); pointer-events: none;
+  border: 2px solid rgba(10, 147, 251, 0.7); pointer-events: none;
   animation: brand-logo-ring 1.6s ease-out infinite !important;
 }
 .brand-logo-speaking::after { animation-delay: 0.8s !important; }
@@ -276,7 +276,7 @@
 .brand-logo-waves { position: absolute; inset: 0; pointer-events: none; }
 .brand-logo-waves i {
   position: absolute; inset: 0; border-radius: 9999px;
-  border: 1.5px solid var(--logo-branch, #01ac97);
+  border: 1.5px solid rgba(10, 147, 251, 0.45);
   opacity: 0; animation: brand-logo-wave 3.6s ease-out infinite !important;
 }
 .brand-logo-waves i:nth-child(2) { animation-delay: 1.2s !important; border-color: rgba(246, 211, 101, 0.5); }
@@ -294,34 +294,7 @@
 
 /* New Year theme (reusable: one class per theme, colours via variables).
    Elegant gold/blue-purple sparkle + soft firework glow — tasteful, calm. */
-
-/* Per-logo space blend (Mister T: same treatment for every LBC logo,
-   matching its own colours). Sampled exact colours, docs/lbc-logo-inventory.md.
-   Hub: blue core/purple sides. Ultra: teal/cyan. Auto: orange/red.
-   Protocol: violet core/lavender nodes. Screen blend drops each logo's
-   black background into its matching dark star space. */
-.brand-logo-variant-hub { --logo-core: #11f6ff; --logo-branch: #1036d6; --logo-side: #300274; --logo-glow: var(--logo-glow, rgba(1, 172, 151, 0.55)); --logo-spark: #11f6ff; }
-.brand-logo-variant-ultra { --logo-core: #00fdfc; --logo-branch: #01ac97; --logo-side: #006e5b; --logo-glow: rgba(1, 172, 151, 0.55); --logo-spark: #00fdfc; }
-.brand-logo-variant-auto { --logo-core: #ff9d00; --logo-branch: #f95f01; --logo-side: #fe3600; --logo-glow: rgba(249, 95, 1, 0.55); --logo-spark: #ff9d00; }
-.brand-logo-variant-protocol { --logo-core: #510fda; --logo-branch: #9a60f0; --logo-side: #cca4fe; --logo-glow: rgba(154, 96, 240, 0.55); --logo-spark: #cca4fe; }
-.lbc-logo-space-hub, .lbc-logo-space-ultra, .lbc-logo-space-auto, .lbc-logo-space-protocol {
-  background-color: #020617;
-  background-image:
-    radial-gradient(1px 1px at 12% 22%, rgba(255,255,255,0.9), transparent 60%),
-    radial-gradient(1px 1px at 78% 14%, rgba(255,255,255,0.7), transparent 60%),
-    radial-gradient(1.5px 1.5px at 34% 68%, rgba(255,255,255,0.8), transparent 60%),
-    radial-gradient(1px 1px at 88% 76%, rgba(255,255,255,0.65), transparent 60%),
-    radial-gradient(1px 1px at 56% 38%, rgba(255,255,255,0.55), transparent 60%),
-    radial-gradient(ellipse 70% 60% at 38% 45%, var(--logo-space-glow, rgba(19,96,231,0.28)), transparent 70%),
-    radial-gradient(ellipse 55% 55% at 88% 50%, var(--logo-space-side, rgba(48,2,116,0.45)), transparent 70%),
-    linear-gradient(115deg, #020617, var(--logo-space-deep, #08063d) 55%, #020617);
-}
-.lbc-logo-space-hub { --logo-space-glow: rgba(16,54,214,0.32); --logo-space-side: rgba(48,2,116,0.5); --logo-space-deep: #08063d; }
-.lbc-logo-space-ultra { --logo-space-glow: rgba(1,172,151,0.3); --logo-space-side: rgba(0,110,91,0.45); --logo-space-deep: #02201c; }
-.lbc-logo-space-auto { --logo-space-glow: rgba(255,157,0,0.26); --logo-space-side: rgba(254,54,0,0.34); --logo-space-deep: #200a02; }
-.lbc-logo-space-protocol { --logo-space-glow: rgba(81,15,218,0.36); --logo-space-side: rgba(204,164,254,0.28); --logo-space-deep: #150538; }
-
-.brand-logo-theme-classic { --logo-glow: var(--logo-glow, rgba(1, 172, 151, 0.55)); --logo-spark: #0ff4fe; }
+.brand-logo-theme-classic { --logo-glow: rgba(19, 96, 231, 0.55); --logo-spark: #0ff4fe; }
 .brand-logo-theme-new-year { --logo-glow: rgba(212, 175, 55, 0.55); --logo-spark: #f6d365; }
 .brand-logo-theme-new-year.brand-logo-living::before {
   content: ''; position: absolute; inset: -18%; border-radius: 9999px; pointer-events: none;
@@ -476,3 +449,10 @@ html[data-lbc-voice-speaking='true'] body::before { opacity: 1; }
 @media (prefers-reduced-motion: reduce){
   .lbc-entry-chip,.lbc-glass-card{transition:none!important;transform:none!important}
 }
+
+/* Darker logos + darker space, no green fringe (Mister T 2026-12-26) */
+body{background:radial-gradient(120% 90% at 50% 0%,#050d22 0%,#02040f 45%,#010208 100%) fixed!important}
+body::before{opacity:.45!important}
+body::after{opacity:.55!important}
+.brand-logo-img{filter:brightness(.78) saturate(.82) contrast(1.08)}
+.lbc-logo-space-hub,.lbc-logo-space-ultra,.lbc-logo-space-auto,.lbc-logo-space-protocol{background-color:#010208!important}
