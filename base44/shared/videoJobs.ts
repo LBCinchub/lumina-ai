@@ -47,17 +47,40 @@ export async function lbcVideoClient(fetchImpl: any = fetch) {
   const headers = { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
   return {
     async submit({ prompt, duration_seconds, aspect_ratio }: any) {
-      const res = await fetchImpl(LBC_VIDEO_API, {
-        method: 'POST', headers, signal: AbortSignal.timeout(30000),
-        body: JSON.stringify({ prompt, duration_seconds, aspect_ratio, audio: true }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.status === 503 || data?.error === 'video_not_configured') throw new Error('fal_not_configured');
-      if (!res.ok || !data?.request_id) throw new Error(`video_submit_failed:${res.status}:${upstreamDetail(data)}`);
-      return { request_id: String(data.request_id) };
+      // Fal 401 hard-test: "Cannot access application fal-ai/veo3.1" — the
+      // default app may not be enabled for the key. Fall back through
+      // cheaper/alternate fal models via the LBC API before giving up;
+      // transient 429/5xx also retry. Auth/balance errors that persist on
+      // every model surface once with the last detail (exact blocker).
+      const variants: any[] = [
+        {},
+        { model: 'fal-ai/veo3.1/lite', audio: false },
+        { model: 'fal-ai/veo3.1/fast', audio: false },
+        { model: 'fal-ai/kling-video/v2.1/standard/text-to-video', audio: false },
+      ];
+      let lastErr: Error | null = null;
+      for (let i = 0; i < variants.length; i++) {
+        try {
+          const res = await fetchImpl(LBC_VIDEO_API, {
+            method: 'POST', headers, signal: AbortSignal.timeout(30000),
+            body: JSON.stringify({ prompt, duration_seconds, aspect_ratio, audio: true, idempotency_key: `${prompt.slice(0,80)}:${duration_seconds}:${aspect_ratio}`, ...variants[i] }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.status === 503 || data?.error === 'video_not_configured') throw new Error('fal_not_configured');
+          if (res.ok && data?.request_id) return { request_id: variants[i].model ? `${data.request_id}|${variants[i].model}` : String(data.request_id) };
+          lastErr = new Error(`video_submit_failed:${res.status}:${upstreamDetail(data)}`);
+          if (![401, 403, 404, 422].includes(res.status)) break; // only definitive model-access errors fall back; timeout/429/5xx may have landed upstream
+        } catch (e: any) {
+          if (e?.message === 'fal_not_configured') throw e;
+          throw e; // network/timeout: submit may have landed — never resubmit variants
+        }
+        if (i < variants.length - 1) await new Promise((r) => setTimeout(r, 400 * (i + 1)));
+      }
+      throw lastErr || new Error('video_submit_failed:0:');
     },
     async status(request_id: string) {
-      const res = await fetchImpl(`${LBC_VIDEO_API}/status?request_id=${encodeURIComponent(request_id)}`, {
+      const [rid, model] = String(request_id).split('|');
+      const res = await fetchImpl(`${LBC_VIDEO_API}/status?request_id=${encodeURIComponent(rid)}${model ? `&model=${encodeURIComponent(model)}` : ''}`, {
         headers, signal: AbortSignal.timeout(30000),
       });
       const data = await res.json().catch(() => ({}));
@@ -253,7 +276,10 @@ export async function videoJobView(base44: any, job: any) {
     segments_done: Math.min(done, total),
     segments,
     can_retry: job.status === 'failed',
-    video_url: job.status === 'ready' ? (segments[0]?.video_url || null) : null,
+    preview_draft: true,
+    queue_state: job.status === 'queued' ? 'queued' : job.status === 'running' ? (job.segment_request_id ? 'rendering' : 'starting') : job.status,
+    segment_submitted_at: job.segment_submitted_at || '',
+    video_url: segments[0]?.video_url || null,
   };
 }
 
@@ -324,7 +350,16 @@ export async function runVideoJob({ base44, db, user, jobId, fetchImpl = fetch, 
         await release({ segment_request_id: '', segment_submitted_at: '' });
         throw new Error('scene_timeout');
       }
-      const st = await client.status(job.segment_request_id);
+      let st: any;
+      try { st = await client.status(job.segment_request_id); }
+      catch (e: any) {
+        // Transient status failure (429/5xx/network) must not kill a
+        // rendering scene — keep polling; only auth/config errors fail.
+        const m = String(e?.message || '');
+        if (m === 'fal_not_configured' || /:(401|403):/.test(m)) throw e;
+        await release({ status: 'running' });
+        return db.entities.VideoJob.get(job.id);
+      }
       if (st?.status === 'FAILED') {
         await release({ segment_request_id: '', segment_submitted_at: '' });
         throw new Error(`provider_failed:${upstreamDetail(st)}`);

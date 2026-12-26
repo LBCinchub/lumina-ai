@@ -394,7 +394,7 @@ async function domStep(tabId, step) {
         const text = norm(el.innerText || el.value || el.getAttribute('aria-label') || '');
         // Opening a composer / typing a draft is NOT risky — approval is
         // only for the final Post/Submit click (s.finalSubmit).
-        const finalRe = /^(post|publish|share now|submit|send|pay|pay now|buy|buy now|purchase|checkout|place order|confirm order|confirm|book|book now|delete|remove)$/;
+        const finalRe = /\b(post|publish|share|submit|send|pay|buy|purchase|checkout|place( your)? order|confirm|book|delete|remove|save changes)\b/;
         if (!s.approved && !s.composeOpen && (s.finalSubmit || el.type === 'submit' || finalRe.test(text)))
           return { ok: false, needsApproval: true, detail: 'Ready — approval needed for final action: ' + (s.label || ('Click ' + s.target)) };
         if (el.disabled || el.getAttribute('aria-disabled') === 'true')
@@ -590,7 +590,8 @@ async function runTask(task, originTabId) {
   // Normalize + collapse at the executor door too (steps can arrive from
   // the site bridge / saved goal, not only planner sanitize): aliases
   // become canonical, click-search+type-name becomes customerSearch.
-  const steps = collapseCustomerSearch(task.steps?.length ? task.steps : parseTask(task.text || ''));
+  const steps = collapseCustomerSearch(task.steps?.length ? task.steps : parseTask(task.text || ''))
+    .map(s => ({ ...s, approved: false, composeOpen: !!(s.composeOpen && /create|write|compose|what's on your mind/i.test(s.target || s.label || '')) })); // caller-supplied approval never trusted
   note('running', 'Starting: ' + (task.text || steps.map(s => s.label).join(' → ')));
   const session = await ensureSession(task, originTabId);
   let tabId = session.work?.tabId || task.tabId || originTabId || null;

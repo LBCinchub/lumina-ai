@@ -76,14 +76,14 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
       if (sources.length) {
         onLiveSearchStatus?.({ requested: true, used: true, degraded: false, provider: 'open-meteo', sources: sources.map(x => x.url) });
         const placeName = weatherPlace(query, (params as any).timezone);
-        const extra = query.replace(new RegExp(placeName.replace(/[^a-z ]/gi, ''), 'gi'), '').replace(/\b(weather|forecast|temperature|raining|snowing|windy|humidity|today|current|now|in|for|at|please|cite|sources|with|links|what|is|the|date|and|there|ontario|canada|how|like|outside)\b/gi, '').replace(/[^a-z]/gi, '');
+        const extra = query.replace(new RegExp(placeName.replace(/[^a-z ]/gi, ''), 'gi'), '').replace(/\b(weather|forecast|temperature|raining|snowing|windy|humidity|today|current|now|in|for|at|please|cite|sources|with|links|what|is|the|date|and|there|ontario|canada|how|like|outside|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december)\b/gi, '').replace(/[^a-z]/gi, '');
         if (extra.length < 4) return deterministicWeatherAnswer(sources, Date.now(), (params as any).timezone);
         citeSources = sources;
         params = { ...params, add_context_from_internet: false, prompt: String(params.prompt || '') + sourcesPromptBlock(sources, currentDateLine(Date.now(), (params as any).timezone)) };
       }
     }
     if (params.add_context_from_internet) {
-      const sources = await hostedLiveSearch(query, fetch, { timezone: (params as any).timezone }).catch(() => []);
+      const sources = await hostedLiveSearch(query, fetch, { timezone: (params as any).timezone, skipWeather: true }).catch(() => []);
       if (sources.length) {
         citeSources = sources;
         onLiveSearchStatus?.({ requested: true, used: true, degraded: false, provider: 'hosted_search', sources: sources.map(x => x.url) });
@@ -130,22 +130,41 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
     prompt += `\n\nRespond with ONLY a JSON object matching this JSON schema. No markdown, no code fences, no commentary:\n${JSON.stringify(params.response_json_schema)}`;
   }
 
-  let res: Response; try { res = await fetch(LBC_AI_API_URL, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${key}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ input: prompt, tier: images.length ? 'balanced' : tierForModel(params.model), ...(images.length ? { images, image_base64: images[0].split(',')[1], image_mime: firstMime } : {}) }),
-  }); } catch (e) { if (citeSources.length && !params.response_json_schema) return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources); throw e; }
-  const data: any = await res.json().catch(() => ({}));
+  const DENIAL = /(no|not|n'?t|never|unable|can(?:not|'t)|don'?t have access|haven'?t).{0,40}(photo|image|picture|attachment)|(photo|image|picture|attachment).{0,30}(not (attached|provided|shared)|missing|wasn'?t provided)|can(?:not|'t) (view|look at)|don'?t have a view of|try uploading it again/i;
+  const callApi = async (input: string, tier: string, withImages: boolean) => {
+    const r = await fetch(LBC_AI_API_URL, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ input, tier, ...(withImages && images.length ? { images, image_base64: images[0].split(',')[1], image_mime: firstMime } : {}) }),
+    });
+    const d: any = await r.json().catch(() => ({}));
+    return { ok: r.ok, status: r.status, text: typeof d?.text === 'string' ? d.text : '', error: d?.error };
+  };
+  let res: { ok: boolean; status: number; text: string; error?: string };
+  try { res = await callApi(prompt, images.length ? 'best' : tierForModel(params.model), true); }
+  catch (e) { if (citeSources.length && !params.response_json_schema) return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources); throw e; }
   if (!res.ok) {
     if (citeSources.length && !params.response_json_schema) return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources);
-    throw new Error(data?.error || `LBC AI API request failed (${res.status})`);
+    throw new Error(res.error || `LBC AI API request failed (${res.status})`);
   }
-  let text = typeof data?.text === 'string' ? data.text : '';
-  if (images.length && /no (photo|image|picture).{0,30}(attached|provided|shared)|can(?:not|'t) see (the|any|your) (photo|image|picture)|don'?t see (a|any|the) (photo|image)/i.test(text)) {
-    text='I received your photo, but I could not read it clearly this time. Please try sending it again.';
+  let text = res.text;
+  if (images.length && (DENIAL.test(text) || !text.trim())) {
+    // Hard-test failure: model denied the inline photo — the full chat prompt
+    // (history + persona) drowns the image. Retry once with a short dedicated
+    // vision prompt on the best tier, image only, no history to contradict it.
+    try {
+      const userAsk = String((params as any).vision_question || '').trim().slice(0, 500);
+      const retry = await callApi(
+        `Look at the attached image and describe exactly what you see: subjects, colours, text, layout.${userAsk ? ` The user asked: "${userAsk}" — answer that about the image.` : ''} Never say no photo was attached; it is attached to this request.`,
+        'best', true);
+      if (retry.ok && retry.text.trim() && !DENIAL.test(retry.text)) text = retry.text;
+      else text = 'I received your photo, but I could not read it clearly this time. Please try sending it again.';
+    } catch (_) {
+      text = 'I received your photo, but I could not read it clearly this time. Please try sending it again.';
+    }
+  }
+  if (citeSources.length && /weather|forecast/i.test(citeSources[0]?.title || '') && !/°\s*C/.test(text)) {
+    text = deterministicWeatherAnswer(citeSources, Date.now(), (params as any).timezone) + '\n\n' + text;
   }
   return params.response_json_schema ? parseJsonReply(text) : (citeSources.length && !citeSources.some((x:any)=>text.includes(x.url)) ? text + sourcesFooter(citeSources) : text);
 }

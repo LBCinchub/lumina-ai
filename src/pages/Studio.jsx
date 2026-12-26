@@ -140,7 +140,7 @@ function ImageStudioTab() {
 function VideoStudioTab() {
   const [prompt, setPrompt] = useState('');
   const [aspect, setAspect] = useState('16:9');
-  const [duration, setDuration] = useState(30);
+  const [duration, setDuration] = useState(8);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [jobs, setJobs] = useState([]);
@@ -232,7 +232,7 @@ function VideoStudioTab() {
           <div key={j.id} className="rounded-xl border border-border p-3 space-y-2">
             <p className="text-sm">{j.prompt}</p>
             <p className="text-[12px] text-muted-foreground capitalize">
-              {j.status}{j.aspect_ratio ? ` · ${j.aspect_ratio}` : ''}{j.duration_seconds ? ` · ${j.duration_seconds}s` : ''}
+              {j.queue_state || j.status}{j.aspect_ratio ? ` · ${j.aspect_ratio}` : ''}{j.duration_seconds ? ` · ${j.duration_seconds}s` : ''}
               {['queued', 'running'].includes(j.status) && j.segments_total > 1
                 ? ` · scene ${Math.min((j.segments_done || 0) + 1, j.segments_total)} of ${j.segments_total}` : ''}
             </p>
@@ -243,7 +243,7 @@ function VideoStudioTab() {
                   style={{ width: `${Math.round(((j.segments_done || 0) / (j.segments_total || 1)) * 100)}%` }} />
               </div>
             )}
-            {j.status === 'ready' && (j.segments?.length || j.video_url) && (
+            {(j.segments?.length || j.video_url) && (
               <VideoSegmentsPlayer job={j} vertical={j.aspect_ratio === '9:16'} />
             )}
             {j.status === 'failed' && (

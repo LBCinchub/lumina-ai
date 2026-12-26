@@ -603,7 +603,7 @@ export default function Build() {
             </button>
             <ProjectHostingDownload html={latestHTML} title={activeProject?.title} disabled={sending} />
             <button
-              onClick={() => latestHTML && window.open('data:text/html,' + encodeURIComponent(latestHTML), '_blank')}
+              onClick={() => { if(!latestHTML) return; const u=URL.createObjectURL(new Blob([latestHTML],{type:'text/html'})); window.open(u,'_blank'); setTimeout(()=>URL.revokeObjectURL(u),60000); }}
               disabled={!latestHTML}
               className="p-1.5 rounded-md hover:bg-accent/40 text-muted-foreground/70 hover:text-foreground transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
               title="Open in new tab"

@@ -46,7 +46,7 @@ test('hostedLiveSearch falls back to second provider when first fails', async ()
     };
   };
   const found = await liveSearch.hostedLiveSearch('toronto weather', fetchFn);
-  assert.equal(calls.length, 4); // Open-Meteo forecast (Toronto coords known, no geocode), Environment Canada, DDG, Bing
+  assert.equal(calls.length, 5); // Open-Meteo x2 (retry), Environment Canada, DDG, Bing
   assert.deepEqual(found, [{ title: 'Toronto weather fallback', url: 'https://example.net/c', snippet: 'Toronto forecast ok' }]);
 });
 
