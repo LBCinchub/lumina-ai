@@ -30,3 +30,18 @@ test('logo has no black box: transparent frame + screen blend into space',()=>{
  assert.match(css,/\.brand-logo-img \{ mix-blend-mode: screen;/);
  assert.match(css,/\.brand-logo-frame \{ position: relative; background: transparent; \}/);
 });
+
+test('every LBC logo variant blends into matching space colours',()=>{
+ const logo=read('src/components/brand/BrandLogo.jsx');
+ for(const v of ['hub','ultra','auto','protocol']) assert.match(logo,new RegExp(`${v}: \\{`),v);
+ for(const hex of ['#11f6ff','#1036d6','#300274','#00fdfc','#01ac97','#006e5b','#ff9d00','#f95f01','#fe3600','#510fda','#9a60f0','#cca4fe']) assert.match(logo,new RegExp(hex),hex);
+ assert.match(logo,/brand-logo-variant-\$\{variant\}/);
+ const css=read('src/index.css');
+ for(const v of ['hub','ultra','auto','protocol']){
+  assert.match(css,new RegExp(`\\.brand-logo-variant-${v} \\{`),v);
+  assert.match(css,new RegExp(`\\.lbc-logo-space-${v} \\{`),v);
+ }
+ assert.match(read('docs/lbc-logo-inventory.md'),/lbc-auto-logo-v1\.png/);
+});
+
+test('Ultra is not Hub colour: default variant ultra, separated',()=>{const l=read('src/components/brand/BrandLogo.jsx');assert.match(l,/variant = 'ultra'/);assert.match(l,/NOT the LBC Hub logo/);assert.doesNotMatch(l,/variant = 'hub'/);});
