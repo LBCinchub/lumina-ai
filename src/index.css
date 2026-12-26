@@ -233,7 +233,11 @@
   50% { transform: translate(0, -6px) rotate(0deg) scale(1.05); filter: drop-shadow(0 0 20px rgba(19, 96, 231, 0.55)); }
   75% { transform: translate(-2px, -3px) rotate(-1.2deg) scale(1.03); filter: drop-shadow(0 0 14px rgba(19, 96, 231, 0.45)); }
 }
-.brand-logo-frame { position: relative; }
+.brand-logo-frame { position: relative; background: transparent; }
+/* Logo blends into the space around it: screen blend drops the source
+   image's black background into the dark blue/purple star field, keeping
+   the exact blue core / purple side-node shape and glow. No black box. */
+.brand-logo-img { mix-blend-mode: screen; background: transparent; }
 .brand-logo-living .brand-logo-img { animation: brand-logo-sway 14s ease-in-out infinite !important; }
 @keyframes brand-logo-sway {
   0%, 100% { transform: scale(1.08) rotate(-1.5deg); }

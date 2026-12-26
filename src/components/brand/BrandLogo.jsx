@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { VOICE_SPEAKING_EVENT } from '@/lib/lbcVoice';
 
-// Shared LBC Ultra AI brand mark — the LBC Hub connected-node logo (dark blue core, purple side nodes) on black.
-// Single reusable reference for all product identity surfaces. The black
-// container is intentional (the source logo's own background), and
-// object-contain keeps the original geometry, nodes and glow intact at every
+// Shared LBC Ultra AI brand mark — the LBC Hub connected-node logo (dark blue core, purple side nodes).
+// Single reusable reference for all product identity surfaces. No black box:
+// the frame is transparent and the image uses mix-blend-mode: screen (see
+// .brand-logo-img in src/index.css), so the source logo's black background
+// merges into the dark blue/purple star space around it while the shape,
+// nodes and glow stay exactly as-is. object-contain keeps the original
+// geometry intact at every
 // size. Never used for user avatars, agent avatars, or other products' logos.
 //
 // Living logo: prominent sizes gently float/drift with a slow shimmer and
@@ -41,7 +44,7 @@ export default function BrandLogo({ size = 40, className = '', alt = 'LBC Ultra 
       style={{ width: size, height: size }}
       data-speaking={speaking || undefined}
     >
-      <span className={`brand-logo-frame inline-flex items-center justify-center w-full h-full overflow-hidden bg-black ${rounded ? 'rounded-lg' : ''}`}>
+      <span className={`brand-logo-frame inline-flex items-center justify-center w-full h-full overflow-visible bg-transparent ${rounded ? 'rounded-lg' : ''}`}>
         <img
           src={BRAND_LOGO_URL}
           alt={alt}
