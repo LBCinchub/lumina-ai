@@ -1,4 +1,4 @@
-// LBC Ultra mouse control (v2.9.1) — a visible LBC cursor INSIDE the
+// LBC Ultra mouse control (v2.9.2) — a visible LBC cursor INSIDE the
 // Chrome page: move / hover / click / double-click / right-click /
 // drag & drop / scroll wheel, at coordinates (0-1000 relative) or on a
 // named element, along a human eased path, with real pointer/mouse
@@ -50,7 +50,7 @@ export function mouseDurationMs(from, to) {
   return Math.round(Math.min(1100, Math.max(280, 280 + d * 0.55)));
 }
 
-// Persistent cursor (v2.9.1): background re-injects this after every
+// Persistent cursor (v2.9.2): background re-injects this after every
 // navigation / tab activation / step during a task, at the last known
 // relative position, so the LBC mouse never "disappears" between steps,
 // pages, or tabs. Self-contained page function, like runMouseInPage.
@@ -79,7 +79,7 @@ export function ensureCursorInPage(pos = {}) {
 // imports, no closure over module scope. Keep it that way.
 export async function runMouseInPage(s0) {
   // Alias-proof inside the page too: whatever spelling arrived, the
-  // executor only ever sees a canonical mouse type (v2.9.1 — the
+  // executor only ever sees a canonical mouse type (v2.9.2 — the
   // "Unknown step mouseClick" loop must be impossible at every layer).
   const s = { ...s0 };
   const key = String(s.type || s.action || '').toLowerCase().replace(/[^a-z0-9]/g, '');

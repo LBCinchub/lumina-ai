@@ -16,7 +16,7 @@ export function isFinalStep(step) {
   if (step.composeOpen) return false;
   return false;
 }
-// ---- Planner step normalization (v2.9.1) -------------------------------
+// ---- Planner step normalization (v2.9.2) -------------------------------
 // Live failure: planner emitted mouseClick steps the executor rejected
 // as "Unknown step mouseClick" and the goal loop replanned the same
 // step for rounds (plan stuck 1/5, customer never opened, mouse parked).

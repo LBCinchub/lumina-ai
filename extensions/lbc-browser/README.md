@@ -39,7 +39,7 @@ justifications, privacy policy draft, checklist) live in `store/`.
 `activeTab, tabs, scripting, storage, sidePanel` + host access only to lbchub.site.
 Page access on other sites is optional and granted by you in the side panel.
 
-## What's new in 2.9.1 — video-failure fix: aliases, customer search, estimate math, reviewer
+## What's new in 2.9.2 — video-failure fix: aliases, customer search, estimate math, reviewer
 
 - Step aliases (`mouse_click`, `action:`, "Mouse Click"...) normalize to
   canonical executor types at planner, goal loop, background, DOM and

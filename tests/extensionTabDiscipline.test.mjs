@@ -1,4 +1,4 @@
-// v2.9.1: tab discipline + persistent mouse + faster observation.
+// v2.9.2: tab discipline + persistent mouse + faster observation.
 // Live failure: LBC Auto invoice task — agent checked market prices,
 // then kept switching back to LBC Ultra, opening/closing, mouse gone.
 import test from 'node:test';
@@ -134,11 +134,11 @@ test('goal loop carries researchNotes + tabSession to planner, persists', async 
   assert.equal(sanitizeSteps([{ type: 'open', url: 'https://x.example', tabRole: 'bridge' }])[0].tabRole, undefined);
 });
 
-test('wiring: bridge never fronts, cursor re-injected, version 2.9.1', () => {
+test('wiring: bridge never fronts, cursor re-injected, version 2.9.2', () => {
   const bg = read('extensions/lbc-browser/background.js');
   for (const needle of ['classifyOpen', 'bridge-noop', 'activate-work', 'ensureCursorInPage',
     'chrome.tabs.onUpdated.addListener', 'chrome.tabs.onActivated.addListener',
-    'getTabSession', 'researchNotes', "active: false", "VERSION = '2.9.1'"])
+    'getTabSession', 'researchNotes', "active: false", "VERSION = '2.9.2'"])
     assert.ok(bg.includes(needle), 'background missing ' + needle);
   assert.ok(!bg.includes("tabs.update(tabs[0].id, { active: true })") || bg.includes('openSiteSignIn'));
   const mouse = read('extensions/lbc-browser/mouse.js');
@@ -148,7 +148,7 @@ test('wiring: bridge never fronts, cursor re-injected, version 2.9.1', () => {
     assert.ok(panel.includes(needle), 'panel missing ' + needle);
   const entry = read('base44/functions/lbcExtensionPlan/entry.ts');
   assert.ok(entry.includes('TAB DISCIPLINE') && entry.includes('tabRole=research'));
-  assert.equal(JSON.parse(read('extensions/lbc-browser/manifest.json')).version, '2.9.1');
-  assert.ok(read('extensions/lbc-browser/content.js').includes("VERSION = '2.9.1'"));
-  assert.ok(read('extensions/lbc-browser/README.md').includes('2.9.1'));
+  assert.equal(JSON.parse(read('extensions/lbc-browser/manifest.json')).version, '2.9.2');
+  assert.ok(read('extensions/lbc-browser/content.js').includes("VERSION = '2.9.2'"));
+  assert.ok(read('extensions/lbc-browser/README.md').includes('2.9.2'));
 });
