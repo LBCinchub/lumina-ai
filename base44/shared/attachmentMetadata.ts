@@ -37,7 +37,9 @@ export function normalizeAttachments(input: any, fileUrls: any) {
 
   const out: any[] = [];
   for (const item of source.slice(0, MAX_ATTACHMENTS)) {
-    const url = typeof item === 'string' ? item : (item?.url || item?.file_uri);
+    let url = typeof item === 'string' ? item : (item?.url || item?.file_uri);
+    const inline = item?.inline === true || item?.kind === 'image' && !url;
+    if (inline && !url) url = 'inline-photo'; // metadata only; bytes never stored
     if (typeof url !== 'string' || !url.trim() || (/^[a-z][a-z0-9+.-]*:/i.test(url) && !/^https:\/\//i.test(url))) continue;
     const name = cleanString(item?.name, 160) || fileNameFromUrl(url);
     const mime = cleanString(item?.mime, 120);
@@ -83,4 +85,35 @@ export function attachmentView(record: any) {
     size_bytes: record?.size_bytes || 0,
     url: record?.file_uri || '',
   };
+}
+// Inline photos: client compresses + base64-encodes the image and sends it
+// directly in the chat payload, bypassing Base44 UploadFile integrations
+// (which stop when integration credits run out). Validate strictly here:
+// count, size, mime allowlist, and magic bytes must match the declared mime.
+export const MAX_INLINE_IMAGES = 3;
+export const MAX_INLINE_IMAGE_CHARS = 900000; // ~675 KB decoded each
+export const MAX_INLINE_TOTAL_CHARS = 2200000;
+const MAGIC: Record<string, number[][]> = {
+  'image/jpeg': [[0xff, 0xd8, 0xff]],
+  'image/png': [[0x89, 0x50, 0x4e, 0x47]],
+  'image/gif': [[0x47, 0x49, 0x46, 0x38]],
+  'image/webp': [[0x52, 0x49, 0x46, 0x46]], // RIFF....WEBP checked below
+};
+export function sanitizeInlineImages(input: any): string[] {
+  if (!Array.isArray(input)) return [];
+  const out: string[] = []; let total = 0;
+  for (const item of input.slice(0, MAX_INLINE_IMAGES)) {
+    const raw = typeof item === 'string' ? item : item?.data_url || item?.dataUrl;
+    if (typeof raw !== 'string' || raw.length > MAX_INLINE_IMAGE_CHARS) continue;
+    const m = raw.match(/^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/=\s]+)$/);
+    if (!m) continue;
+    try {
+      const head = atob(m[2].slice(0, 64));
+      const bytes = [...head].map((c) => c.charCodeAt(0));
+      if (m[1] === 'image/webp' && head.slice(8, 12) !== 'WEBP') continue;
+      if (!MAGIC[m[1]].some((sig) => sig.every((b, i) => bytes[i] === b))) continue;
+    } catch (_) { continue; }
+    const clean = `data:${m[1]};base64,${m[2].replace(/\s/g, '')}`; if (total + clean.length > MAX_INLINE_TOTAL_CHARS) continue; total += clean.length; out.push(clean);
+  }
+  return out;
 }

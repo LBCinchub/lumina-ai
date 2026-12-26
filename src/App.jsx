@@ -1,4 +1,6 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense } from 'react';
+import { lazyRetry, withTimeout } from '@/lib/lazyRetry';
+import ErrorBoundary from '@/components/ErrorBoundary';
 import { Toaster } from "@/components/ui/toaster";
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClientInstance } from '@/lib/query-client';
@@ -17,23 +19,23 @@ import PrivacyPolicy from '@/pages/PrivacyPolicy';
 import Login from '@/pages/Login';
 
 // Lazy-loaded pages (code-split per workspace).
-const Agents = lazy(() => import('@/pages/Agents'));
-const Build = lazy(() => import('@/pages/Build'));
-const KnowledgeSources = lazy(() => import('@/pages/KnowledgeSources'));
-const Dashboard = lazy(() => import('@/pages/Dashboard'));
-const LBCCommandCenter = lazy(() => import('@/pages/LBCCommandCenter'));
-const Pricing = lazy(() => import('@/pages/Pricing'));
-const Terminal = lazy(() => import('@/pages/Terminal'));
-const Settings = lazy(() => import('@/pages/Settings'));
-const Templates = lazy(() => import('@/pages/Templates'));
-const Autopilot = lazy(() => import('@/pages/Autopilot'));
-const GitHub = lazy(() => import('@/pages/GitHub'));
-const AutopilotDashboard = lazy(() => import('@/pages/AutopilotDashboard'));
-const Twin = lazy(() => import('@/pages/Twin'));
-const CallCenter = lazy(() => import('@/pages/CallCenter'));
-const ConnectedServices = lazy(() => import('@/pages/ConnectedServices'));
-const Studio = lazy(() => import('@/pages/Studio'));
-const WebBrowser = lazy(() => import('@/pages/WebBrowser'));
+const Agents = lazyRetry(() => import('@/pages/Agents'));
+const Build = lazyRetry(() => import('@/pages/Build'));
+const KnowledgeSources = lazyRetry(() => import('@/pages/KnowledgeSources'));
+const Dashboard = lazyRetry(() => import('@/pages/Dashboard'));
+const LBCCommandCenter = lazyRetry(() => import('@/pages/LBCCommandCenter'));
+const Pricing = lazyRetry(() => import('@/pages/Pricing'));
+const Terminal = lazyRetry(() => import('@/pages/Terminal'));
+const Settings = lazyRetry(() => import('@/pages/Settings'));
+const Templates = lazyRetry(() => import('@/pages/Templates'));
+const Autopilot = lazyRetry(() => import('@/pages/Autopilot'));
+const GitHub = lazyRetry(() => import('@/pages/GitHub'));
+const AutopilotDashboard = lazyRetry(() => import('@/pages/AutopilotDashboard'));
+const Twin = lazyRetry(() => import('@/pages/Twin'));
+const CallCenter = lazyRetry(() => import('@/pages/CallCenter'));
+const ConnectedServices = lazyRetry(() => import('@/pages/ConnectedServices'));
+const Studio = lazyRetry(() => import('@/pages/Studio'));
+const WebBrowser = lazyRetry(() => import('@/pages/WebBrowser'));
 
 const Loading = () => (
   <div className="fixed inset-0 flex flex-col items-center justify-center gap-4">
@@ -48,7 +50,7 @@ const Loading = () => (
 function AdminGate({ children }) {
   const [state, setState] = React.useState('loading');
   React.useEffect(() => {
-    base44.auth.me()
+    withTimeout(base44.auth.me())
       .then(u => setState(u?.role === 'admin' ? 'allowed' : 'denied'))
       .catch(() => setState('denied'));
   }, []);
@@ -64,6 +66,12 @@ const AuthenticatedApp = () => {
     return <Loading />;
   }
 
+  if (authError?.type === 'unknown') {
+    return (<div className="fixed inset-0 flex flex-col items-center justify-center gap-4 p-6 text-center">
+      <p className="text-lg font-semibold">LBC AI didn’t finish loading</p>
+      <button className="px-4 py-2 rounded-full bg-foreground text-background" onClick={() => window.location.reload()}>Reload</button>
+    </div>);
+  }
   if (authError) {
     if (authError.type === 'user_not_registered') {
       return <UserNotRegisteredError />;
@@ -79,6 +87,7 @@ const AuthenticatedApp = () => {
   }
 
   return (
+    <ErrorBoundary key={window.location.pathname}>
     <Suspense fallback={<Loading />}>
       <Routes>
         {/* Root gate: signed-out → public landing, signed-in → Chat in the shell. */}
@@ -120,6 +129,7 @@ const AuthenticatedApp = () => {
         <Route path="*" element={<PageNotFound />} />
       </Routes>
     </Suspense>
+    </ErrorBoundary>
   );
 };
 

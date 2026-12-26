@@ -112,7 +112,7 @@ export default function Converse() {
     }
     for (const rows of byMessage.values()) for (const a of rows) {
       const raw=a.url||a.file_uri||'';
-      if (raw && !/^https:\/\//i.test(raw)) { try{ const signed=await base44.integrations.Core.CreateFileSignedUrl({file_uri:raw}); a.url=signed?.signed_url||''; }catch{ a.url=''; } }
+      if (raw && raw!=='inline-photo' && !/^https:\/\//i.test(raw)) { try{ const signed=await base44.integrations.Core.CreateFileSignedUrl({file_uri:raw}); a.url=signed?.signed_url||''; }catch{ a.url=''; } }
       else a.url=raw;
     }
     const withAttachments = data.map(m => (byMessage.has(m.id) ? { ...m, attachments: byMessage.get(m.id) } : m));
@@ -277,15 +277,18 @@ export default function Converse() {
     let convoId = activeIdRef.current || activeId;
     const isNew = !convoId;
 
-    const fileUrls = attachments.map(a => a.url);
+    const fileUrls = attachments.map(a => a.url).filter(u => /^https:\/\//.test(u || ''));
+    const inlineImages = attachments.filter(a => a.inline && a.dataUrl).map(a => a.dataUrl).slice(0, 3);
     const attachmentMeta = attachments.map(a => ({
-      url: a.url, previewUrl: a.previewUrl || '',
+      url: a.url || '', previewUrl: a.previewUrl || '', inline: !!a.inline,
       name: a.name,
       mime: a.mime || '',
       size: a.size || 0,
       kind: a.type === 'image' ? 'image' : a.type === 'video' ? 'video' : 'document',
       size_bytes: a.size || 0,
     }));
+    // Server copy never carries base64/preview data — metadata only.
+    const serverAttachmentMeta = attachmentMeta.map(({ previewUrl, ...rest }) => rest);
     const displayText = text || (attachments.length ? `[${attachments.map(a => a.name).join(', ')}]` : '');
 
     logInteraction('general', 'chat', { text: displayText.slice(0, 120) });
@@ -325,9 +328,10 @@ export default function Converse() {
             conversation_id: convoId, 
             message: displayText, 
             file_urls: fileUrls,
-            attachments: attachmentMeta,
+            attachments: serverAttachmentMeta,
+            inline_images: inlineImages,
             timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-            live_search: liveSearch || !!searchIntent,
+            live_search: liveSearch || !!searchIntent || /\b(weather|forecast|temperature|raining|snowing|windy|humidity)\b/i.test(text),
             explicit_context: {
               document_ids: selectedContext.documents.map(d => d.id),
               conversation_ids: selectedContext.conversations.map(c => c.id)
