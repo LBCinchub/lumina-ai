@@ -3,14 +3,14 @@ import ChatPreview from './ChatPreview';
 import BrandLogo from '@/components/brand/BrandLogo';
 
 // Hero — headline, subheadline, both CTAs, and the product preview mock.
-// Soft teal/cyan glows behind restrained dark content.
+// Soft blue/purple glows behind restrained dark content.
 export default function LandingHero() {
   return (
     <section id="top" className="relative overflow-hidden pt-32 pb-20 md:pt-40 md:pb-28">
       {/* Ambient brand glows */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-        <div className="absolute -top-40 -left-40 w-[480px] h-[480px] rounded-full bg-teal-500/20 blur-[120px]" />
-        <div className="absolute top-20 -right-40 w-[480px] h-[480px] rounded-full bg-cyan-500/20 blur-[120px]" />
+        <div className="absolute -top-40 -left-40 w-[480px] h-[480px] rounded-full bg-blue-500/20 blur-[120px]" />
+        <div className="absolute top-20 -right-40 w-[480px] h-[480px] rounded-full bg-purple-500/20 blur-[120px]" />
       </div>
 
       <div className="relative max-w-6xl mx-auto px-5 grid gap-12 lg:grid-cols-2 lg:items-center lg:gap-10">
@@ -18,7 +18,7 @@ export default function LandingHero() {
           <div className="mb-6 flex flex-col items-center lg:items-start gap-3"><BrandLogo size={128} /><span className="text-2xl font-semibold tracking-wide">LBC Ultra AI</span></div>
           <h1 className="text-4xl sm:text-5xl md:text-6xl font-semibold tracking-tight leading-[1.08]">
             Meet Your Digital Twin{' '}
-            <span className="bg-gradient-to-r from-teal-300 to-cyan-300 bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-blue-300 to-purple-300 bg-clip-text text-transparent">
               Partner.
             </span>
           </h1>
@@ -28,7 +28,7 @@ export default function LandingHero() {
           <div className="mt-8 flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3">
             <button
               onClick={() => window.location.assign('/SignIn')}
-              className="w-full sm:w-auto px-6 py-3 rounded-full text-sm font-medium text-zinc-950 font-semibold bg-gradient-to-r from-teal-300 to-cyan-300 hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+              className="w-full sm:w-auto px-6 py-3 rounded-full text-sm font-medium text-zinc-950 font-semibold bg-gradient-to-r from-blue-300 to-purple-300 hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
             >
               Get Started Free
             </button>

@@ -50,10 +50,10 @@ export default function LandingFeatures() {
           {FEATURES.map(f => (
             <article
               key={f.title}
-              className="rounded-2xl border border-white/5 bg-white/[0.02] p-6 lbc-glass-card hover:border-teal-400/40 hover:-translate-y-0.5 transition"
+              className="rounded-2xl border border-white/5 bg-white/[0.02] p-6 lbc-glass-card hover:border-blue-400/40 hover:-translate-y-0.5 transition"
             >
-              <span className="inline-flex w-10 h-10 rounded-xl bg-gradient-to-br from-teal-500/15 to-cyan-600/15 border border-teal-500/20 items-center justify-center" aria-hidden="true">
-                <f.icon className="w-5 h-5 text-teal-400" strokeWidth={1.75} />
+              <span className="inline-flex w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500/15 to-purple-600/15 border border-blue-500/20 items-center justify-center" aria-hidden="true">
+                <f.icon className="w-5 h-5 text-blue-400" strokeWidth={1.75} />
               </span>
               <h3 className="mt-4 font-medium">{f.title}</h3>
               <p className="mt-2 text-sm text-zinc-400 leading-relaxed">{f.description}</p>

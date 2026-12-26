@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { VOICE_SPEAKING_EVENT } from '@/lib/lbcVoice';
 
-// Shared LBC Ultra AI brand mark — the approved teal connected-node logo on black.
+// Shared LBC Ultra AI brand mark — the LBC Hub connected-node logo (dark blue core, purple side nodes) on black.
 // Single reusable reference for all product identity surfaces. The black
 // container is intentional (the source logo's own background), and
 // object-contain keeps the original geometry, nodes and glow intact at every
@@ -18,8 +18,8 @@ import { VOICE_SPEAKING_EVENT } from '@/lib/lbcVoice';
 // ecosystem logos after seeing this one): copy this component + the
 // .brand-logo-* block in src/index.css + the VOICE_SPEAKING_EVENT signal in
 // src/lib/lbcVoice.js, swap BRAND_LOGO_URL/alt, and pick a theme.
-// Themes: 'new-year' (default now — elegant gold/teal sparkle + firework
-// glow, tasteful and calm) or 'classic' (teal only). Theme colours live in
+// Themes: 'new-year' (default now — elegant gold/blue sparkle + firework
+// glow, tasteful and calm) or 'classic' (logo blue/purple). Theme colours live in
 // CSS variables (--logo-glow, --logo-spark) so a new theme is one CSS class.
 export const BRAND_LOGO_URL = '/brand/lbc-builder-teal.v1.512.png';
 

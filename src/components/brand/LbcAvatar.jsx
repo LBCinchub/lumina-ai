@@ -2,7 +2,7 @@ import React, { useId } from 'react';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { cn } from '@/lib/utils';
 
-// LBC AI's own character: a friendly, rounded presence in the brand's teal,
+// LBC AI's own character: a friendly, rounded presence in the brand's blue,
 // with the logo's connected-node motif as a small constellation. Original
 // artwork (no third-party character is referenced or reproduced).
 //

@@ -1,4 +1,22 @@
-# LBC AI Ultra: Logo Palette Recolour
+# LBC Hub: Logo Palette (Corrected 2026-12-26)
+
+Correction (Mister T): the LBC Hub logo is **dark blue with purple on the side** — not teal/cyan. The teal/cyan palette below is superseded history from the builder mark.
+
+Actual logo asset: `LBCinchub/lbc-hub-app` → `public/brand/lbc-hub-logo-v2.png` (1200×1200, connected nodes on black). Sampled colours:
+- Deep space: `#08063d` (background nebula base; page `#020617`)
+- Dark blue: `#1931b7`, `#1360e7`
+- Electric-blue core: `#0a93fb`, centre spark `#0ff4fe`
+- Purple side nodes: `#712fb5`, `#550d9f`, deep node `#350071`
+- Black: `#000000`
+
+Theme applied in PR #58: dark/electric blue primary and nebula centre/left, purple nebula/glow on the right side, blue→purple gradients, stars in white/blue/purple. Tailwind `blue`/`indigo`/`pink` render logo blue; `purple`/`violet`/`fuchsia` render logo purple. Landing/chat classes use `blue-`/`purple-` directly (no teal/cyan/pink).
+
+Note: this repo still ships the older builder PNG (`/brand/lbc-builder-teal.v1.512.png`) as the in-app mark; the binary Hub logo could not be copied through the GitHub connector snapshot push (UTF-8 only), so replacing the asset file itself remains a follow-up. Colours now match the Hub logo regardless.
+
+---
+
+## Superseded Teal/Cyan History
+
 
 Scope: this app only. Preview only, not published. No backend, schema, data, auth, memory/recall or chat-scroll changes. The logo file (`/brand/lbc-builder-teal.v1.512.png`) and `BrandLogo` are untouched.
 

@@ -39,7 +39,7 @@ function Brand({ size = 52 }) {
           width={size}
           height={size}
           onError={() => setAvatarFailed(true)}
-          className="rounded-full object-cover shrink-0 ring-2 ring-cyan-300/80 shadow-[0_0_14px_rgba(34,211,238,0.65)]"
+          className="rounded-full object-cover shrink-0 ring-2 ring-purple-300/80 shadow-[0_0_14px_rgba(176,110,232,0.65)]"
           style={{ width: size, height: size }}
         />
       ) : (
@@ -63,7 +63,7 @@ export default function AppShell({ children }) {
 
   return (
     <div className="lbc-space-shell h-[100dvh] overflow-hidden bg-background text-foreground flex">
-      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-teal-400 focus:px-4 focus:py-2 focus:text-zinc-950">Skip to content</a>
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-blue-400 focus:px-4 focus:py-2 focus:text-zinc-950">Skip to content</a>
       <DeviceVerification />
 
       <aside className="hidden md:flex w-64 shrink-0 border-r border-sidebar-border bg-sidebar flex-col h-[100dvh] sticky top-0">

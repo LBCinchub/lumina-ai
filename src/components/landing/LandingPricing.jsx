@@ -73,7 +73,7 @@ export default function LandingPricing({ onChoosePlan }) {
               className={cn(
                 'relative flex flex-col rounded-2xl p-6',
                 plan.highlight
-                  ? 'border border-teal-500/40 bg-gradient-to-b from-teal-500/10 to-cyan-600/10 shadow-[0_0_32px_rgba(20,184,166,0.12)]'
+                  ? 'border border-blue-500/40 bg-gradient-to-b from-blue-500/10 to-purple-600/10 shadow-[0_0_32px_rgba(19,96,231,0.12)]'
                   : 'border border-white/5 bg-white/[0.02]'
               )}
             >
@@ -82,8 +82,8 @@ export default function LandingPricing({ onChoosePlan }) {
                   className={cn(
                     'absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider whitespace-nowrap',
                     plan.highlight
-                      ? 'bg-gradient-to-r from-teal-500 to-cyan-600 text-white'
-                      : 'border border-cyan-500/40 bg-zinc-950 text-cyan-300'
+                      ? 'bg-gradient-to-r from-blue-500 to-purple-600 text-white'
+                      : 'border border-purple-500/40 bg-zinc-950 text-purple-300'
                   )}
                 >
                   {plan.badge}
@@ -99,7 +99,7 @@ export default function LandingPricing({ onChoosePlan }) {
               <ul className="mt-5 flex-1 space-y-2.5">
                 {plan.features.map(f => (
                   <li key={f} className="flex items-start gap-2.5 text-sm text-zinc-300 leading-relaxed">
-                    <svg className="w-4 h-4 mt-0.5 shrink-0 text-teal-400" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <svg className="w-4 h-4 mt-0.5 shrink-0 text-blue-400" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                       <path d="M3 8.5l3.2 3.2L13 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
                     {f}
@@ -109,9 +109,9 @@ export default function LandingPricing({ onChoosePlan }) {
               <button
                 onClick={() => window.location.assign('/SignIn')}
                 className={cn(
-                  'mt-6 w-full py-2.5 rounded-full text-sm font-medium transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400',
+                  'mt-6 w-full py-2.5 rounded-full text-sm font-medium transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400',
                   plan.highlight
-                    ? 'text-zinc-950 font-semibold bg-gradient-to-r from-teal-400 to-cyan-400 hover:opacity-90'
+                    ? 'text-zinc-950 font-semibold bg-gradient-to-r from-blue-400 to-purple-400 hover:opacity-90'
                     : 'text-zinc-100 border border-white/15 hover:border-white/30'
                 )}
               >

@@ -1,7 +1,10 @@
-const lbcTeal = { 50: '#f0fdfa', 100: '#ccfbf1', 200: '#99f6e4', 300: '#2dd4bf', 400: '#14b8a6', 500: '#0f766e', 600: '#0f766e', 700: '#115e59', 800: '#134e4a', 900: '#042f2e', 950: '#021a19' };
-const lbcCyan = { 50: '#ecfeff', 100: '#cffafe', 200: '#a5f3fc', 300: '#22d3ee', 400: '#06b6d4', 500: '#0e7490', 600: '#0e7490', 700: '#155e75', 800: '#164e63', 900: '#083344', 950: '#04222c' };
-const lbcTealThemed = { ...lbcTeal, 300: 'rgb(var(--lbc-teal-300) / <alpha-value>)', 400: 'rgb(var(--lbc-teal-400) / <alpha-value>)' };
-const lbcCyanThemed = { ...lbcCyan, 300: 'rgb(var(--lbc-cyan-300) / <alpha-value>)', 400: 'rgb(var(--lbc-cyan-400) / <alpha-value>)' };
+// LBC Hub logo palette sampled from lbc-hub-app/public/brand/lbc-hub-logo-v2.png:
+// dark blue #1931b7/#1360e7, electric-blue core #0a93fb, purple side nodes
+// #712fb5/#550d9f/#350071, deep space #08063d on black.
+const lbcBlue = { 50: '#eef4ff', 100: '#dbeafe', 200: '#bcd7ff', 300: '#7db4ff', 400: '#0a93fb', 500: '#1360e7', 600: '#1931b7', 700: '#1d138b', 800: '#08063d', 900: '#05031f', 950: '#020617' };
+const lbcPurple = { 50: '#faf5ff', 100: '#f3e8ff', 200: '#e9d5ff', 300: '#d8b4fe', 400: '#b06ee8', 500: '#712fb5', 600: '#550d9f', 700: '#460098', 800: '#350071', 900: '#1e004d', 950: '#12002e' };
+const lbcBlueThemed = { ...lbcBlue, 300: 'rgb(var(--lbc-blue-300) / <alpha-value>)', 400: 'rgb(var(--lbc-blue-400) / <alpha-value>)' };
+const lbcPurpleThemed = { ...lbcPurple, 300: 'rgb(var(--lbc-purple-300) / <alpha-value>)', 400: 'rgb(var(--lbc-purple-400) / <alpha-value>)' };
 
 /** @type {import('tailwindcss').Config} */
 module.exports = {
@@ -19,15 +22,14 @@ module.exports = {
         sm: 'calc(var(--radius) - 4px)'
       },
       colors: {
-        // LBC logo palette remap: legacy decorative pink/fuchsia → teal and
-        // purple/violet/indigo → cyan. Steps 400+ are one-to-two shades darker
-        // than stock so white text on 500/600 and text on light surfaces keep
-        // ≥ 4.5:1. Red/rose/amber/green/blue (semantic) are untouched.
-        // 300/400 are theme-aware (bright on dark, deep teal on light) because
-        // they are used as text/rings on both themes. Indigo is only used on
-        // always-dark admin surfaces, so it keeps the static cyan scale.
-        pink: lbcTealThemed, fuchsia: lbcTealThemed,
-        purple: lbcCyanThemed, violet: lbcCyanThemed, indigo: lbcCyan,
+        // LBC Hub logo palette: dark blue primary, purple on the side.
+        // Legacy decorative pink/fuchsia render logo blue; purple/violet
+        // render logo purple; blue/indigo render logo blue. 300/400 are
+        // theme-aware (bright on dark, deep logo shades on light) because
+        // they are used as text/rings on both themes.
+        blue: lbcBlueThemed, indigo: lbcBlue,
+        pink: lbcBlueThemed, fuchsia: lbcPurpleThemed,
+        purple: lbcPurpleThemed, violet: lbcPurpleThemed,
         background: 'hsl(var(--background))',
         foreground: 'hsl(var(--foreground))',
         card: {

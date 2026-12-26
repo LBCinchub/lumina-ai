@@ -1,8 +1,15 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
 const read=p=>fs.readFileSync(p,'utf8');
-test('logo palette space theme, no pink/purple landing/chat',()=>{
- const css=read('src/index.css'); assert.match(css,/#14b8a6/); assert.match(css,/#06b6d4/); assert.match(css,/lbc-stars-drift/); assert.match(css,/prefers-reduced-motion/);
- for(const d of ['src/components/landing','src/components/chat']) for(const f of fs.readdirSync(d)) assert.doesNotMatch(read(`${d}/${f}`),/pink-|purple-/,f);
+test('LBC Hub logo palette space theme: dark blue, purple side, no teal/cyan/pink',()=>{
+ const css=read('src/index.css');
+ // Sampled from lbc-hub-app/public/brand/lbc-hub-logo-v2.png
+ for(const hex of ['#08063d','#1931b7','#1360e7','#0a93fb','#712fb5','#550d9f','#350071']) assert.match(css,new RegExp(hex),hex);
+ assert.match(css,/lbc-stars-drift/); assert.match(css,/prefers-reduced-motion/);
+ assert.doesNotMatch(css,/#14b8a6|#06b6d4|#5eead4/);
+ const tw=read('tailwind.config.js');
+ assert.match(tw,/lbc-hub-logo-v2\.png/); assert.match(tw,/blue: lbcBlueThemed/); assert.match(tw,/purple: lbcPurpleThemed/);
+ assert.doesNotMatch(tw,/lbcTeal|lbcCyan|#14b8a6|#06b6d4/);
+ for(const d of ['src/components/landing','src/components/chat']) for(const f of fs.readdirSync(d)) assert.doesNotMatch(read(`${d}/${f}`),/pink-|teal-|cyan-/,f);
 });
 test('entry points and market',()=>{
  assert.match(read('src/components/landing/LandingHero.jsx'),/Browser Agent/);
