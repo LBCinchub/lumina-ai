@@ -30,10 +30,30 @@ const NAV_GUARD = `<script>
     d.append(back,h,p); document.body.appendChild(d); window.scrollTo(0,0);
   }
   document.addEventListener('click',function(e){
-    var a=e.target.closest&&e.target.closest('a[href]'); if(!a)return;
+    var a=e.target.closest&&e.target.closest('a[href]');
+    if(!a){
+      // Old pages also navigate from buttons/cards: onclick="location.href=…"
+      // or data-href/data-url/data-route. Keep those inside the preview too;
+      // plain buttons (cart, menu) are left alone.
+      var nav=e.target.closest&&e.target.closest('[data-href],[data-url],[onclick*="location"],[onclick*="window.open"]');
+      if(!nav)return;
+      var oc=nav.getAttribute('onclick')||'';
+      var m=oc.match(/(?:location(?:\.href)?\s*=|location\.(?:assign|replace)\(|window\.open\()\s*['"]([^'"]+)['"]/);
+      var dest=nav.getAttribute('data-href')||nav.getAttribute('data-url')||(m&&m[1])||'';
+      if(!dest||/^(mailto:|tel:|javascript:)/i.test(dest))return;
+      e.preventDefault(); e.stopImmediatePropagation(); e.stopPropagation();
+      var card2=nav.closest('article,li,div');
+      var title2=((card2&&card2.querySelector('h1,h2,h3,h4'))||nav).textContent.trim();
+      detail(title2,(card2?card2.innerText:nav.textContent).trim());
+      return;
+    }
     var href=a.getAttribute('href')||'';
     if(/^(mailto:|tel:)/i.test(href))return;
-    e.preventDefault();
+    // Capture phase + stopImmediatePropagation: old generated pages carry
+    // their own click handlers (onclick / addEventListener) that set
+    // location.href='/products/...' — preventDefault alone does not stop
+    // them, and the preview escaped to the app sitemap.
+    e.preventDefault(); e.stopImmediatePropagation(); e.stopPropagation();
     var hash=href.startsWith('#')?href.slice(1):'';
     var path=href.replace(/^https?:\/\/[^/]+/i,'').replace(/^\.?\//,'').replace(/\.html?$/i,'');
     var key=slug(hash||path.split('/').filter(Boolean).pop()||a.textContent);
@@ -52,7 +72,17 @@ const NAV_GUARD = `<script>
 <\/script>`;
 export function withPreviewNavGuard(html) {
   if (!html || html.includes('lbc-preview-detail')) return html;
-  return html.includes('</body>') ? html.replace('</body>', NAV_GUARD + '</body>') : html + NAV_GUARD;
+  // Old saved pages may carry <base href>, target=_top/_blank links, or a
+  // meta refresh that resolves against the app origin — neutralize those in
+  // the preview copy only (published HTML untouched). Inject the guard as
+  // early as possible so it registers before page scripts run.
+  const cleaned = html
+    .replace(/<base\b[^>]*>/gi, '')
+    .replace(/<meta\b[^>]*http-equiv\s*=\s*["']?refresh["']?[^>]*>/gi, '')
+    .replace(/\s+target\s*=\s*["']?_(?:top|parent|blank)["']?/gi, '');
+  if (/<head\b[^>]*>/i.test(cleaned)) return cleaned.replace(/<head\b[^>]*>/i, (m) => m + NAV_GUARD);
+  if (/<body\b[^>]*>/i.test(cleaned)) return cleaned.replace(/<body\b[^>]*>/i, (m) => m + NAV_GUARD);
+  return NAV_GUARD + cleaned;
 }
 
 export default function PreviewPane({ html, imageUrl, loading, deviceMode, refreshKey }) {

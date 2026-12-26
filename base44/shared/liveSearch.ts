@@ -66,23 +66,25 @@ export function rewriteSearchQuery(query:string,nowMs:number=Date.now(),timezone
  return q.includes(d)?q:`${q} ${d}`;
 }
 export function isWeatherQuery(query:string):boolean{const q=String(query||'');return WEATHER.test(q)&&!/\b(tomorrow|weekend|next week)\b/i.test(q)&&!(/\b(price|buy|shop|tires?|turbine|for sale)\b/i.test(q)&&!/\b(weather|forecast)\b/i.test(q))}
+const KNOWN_PLACES_EARLY:Record<string,string>={toronto:'Toronto'};
 export function weatherPlace(query:string,timezone?:string):string{
  const q=cleanSearchQuery(query);
+ for(const k of Object.keys(KNOWN_PLACES_EARLY)) if(new RegExp('\\b'+k+'\\b','i').test(q)) return KNOWN_PLACES_EARLY[k];
  const m=q.match(/(?:weather|forecast|temperature|raining|snowing|windy|humid)(?:\s+like)?[^A-Za-z]+(?:in|for|at)\s+([A-Za-z][A-Za-z .'-]{1,40})/i)
   ||q.match(/\b(?:in|for|at)\s+([A-Za-z][A-Za-z.'-]+(?:\s+[A-Za-z][A-Za-z.'-]+){0,2})/i)
   ||q.match(/^([A-Za-z][A-Za-z .'-]{1,40}?)\s+(?:weather|forecast|temperature)\b/i);
- const STOPW=new Set('how tell check me today tonight now right please cite sources source ontario canada and what is the on friday saturday sunday monday tuesday wednesday thursday tomorrow weekend this next there here'.split(' '));
+ const STOPW=new Set('whats what\'s hey hi show give get find search look up how tell check me today tonight now right please cite sources source ontario canada and what is the on friday saturday sunday monday tuesday wednesday thursday tomorrow weekend this next there here'.split(' '));
  const words=(m?.[1]||'').split(',')[0].trim().split(/\s+/);
- const kept:string[]=[]; for(const w of words){ if(STOPW.has(w.toLowerCase()))break; kept.push(w); if(kept.length>=3)break; }
+ const kept:string[]=[]; for(const w of words){ if(STOPW.has(w.toLowerCase())){ if(kept.length)break; continue; } kept.push(w); if(kept.length>=3)break; }
  let place=kept.join(' ');
  if(!place&&/Toronto/i.test(timezone||''))place='Toronto';
  return place;
 }
-const KNOWN_PLACES:Record<string,{name:string,latitude:number,longitude:number,timezone:string,ec?:string}>={toronto:{name:'Toronto',latitude:43.6532,longitude:-79.3832,timezone:'America/Toronto',ec:'https://weather.gc.ca/city/pages/on-143_metric_e.html'}};
+const KNOWN_PLACES:Record<string,{name:string,latitude:number,longitude:number,timezone:string,ec?:string}>={toronto:{name:'Toronto',latitude:43.6532,longitude:-79.3832,timezone:'America/Toronto',ec:'https://weather.gc.ca/en/location/index.html?coords=43.653,-79.383'}};
 async function environmentCanadaToronto(fetchFn:typeof fetch):Promise<LiveSource[]>{
  try{const r=await fetchFn(KNOWN_PLACES.toronto.ec!,{signal:AbortSignal.timeout(8000),headers:{'Accept-Language':'en-CA'}});if(!r.ok)return[];
   const html=await r.text();const text=strip(html);
-  const temp=text.match(/Temperature:?\s*(-?\d+(?:\.\d+)?)\s*°C/i)||text.match(/(-?\d+(?:\.\d+)?)\s*°C/);
+  const temp=text.match(/Temperature:?\s*(-?\d+(?:\.\d+)?)\s*°\s*C/i)||text.match(/(-?\d+(?:\.\d+)?)\s*°\s*C/);
   if(!temp)return[];
   const cond=text.match(/Condition:?\s*([A-Za-z][A-Za-z ]{2,30}?)(?:\s+Pressure|\s+Temperature|\s+Wind|$)/i);
   return [{title:'Toronto weather — Environment Canada',url:KNOWN_PLACES.toronto.ec!,snippet:`Toronto weather now: ${temp[1]}°C${cond?`, ${cond[1].trim().toLowerCase()}`:''} (Environment Canada, Toronto).`}];
@@ -98,10 +100,12 @@ export async function weatherSource(query:string,fetchFn:typeof fetch=fetch,time
    if(!g.ok)return[]; const gj:any=await g.json(); const results=gj?.results||[];
    loc=(/\b(ontario|canada)\b/i.test(query)?results.find((r:any)=>r.country_code==='CA'):null)||results[0]; if(!loc)return[];}
   const url=`https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto`;
-  const r=await fetchFn(url,{signal:AbortSignal.timeout(8000)}); if(!r.ok)throw new Error('open-meteo '+r.status); const j:any=await r.json(); const c=j.current||{}; const d=j.daily||{};
-  if(c.temperature_2m===undefined)throw new Error('open-meteo empty');
+  let j:any=null; for(let attempt=0;attempt<2&&!j;attempt++){ try{ const r=await fetchFn(url,{signal:AbortSignal.timeout(6000)}); if(!r.ok)throw new Error('open-meteo '+r.status); j=await r.json(); }catch(e){ if(attempt)throw e; await new Promise(res=>setTimeout(res,300)); } }
+  const c=j.current||{}; const d=j.daily||{};
+  if(c.temperature_2m===undefined&&d.temperature_2m_max?.[0]===undefined)throw new Error('open-meteo empty');
   const COND:Record<number,string>={0:'clear sky',1:'mainly clear',2:'partly cloudy',3:'overcast',45:'fog',48:'fog',51:'light drizzle',53:'drizzle',55:'drizzle',61:'light rain',63:'rain',65:'heavy rain',71:'light snow',73:'snow',75:'heavy snow',80:'rain showers',81:'rain showers',82:'heavy rain showers',85:'snow showers',86:'snow showers',95:'thunderstorm'};
-  const snippet=`${loc.name} weather at ${c.time||''} ${j.timezone||loc.timezone||''}: ${c.temperature_2m}°C${COND[c.weather_code]?` (${COND[c.weather_code]})`:''}, feels like ${c.apparent_temperature}°C, humidity ${c.relative_humidity_2m}%, wind ${c.wind_speed_10m} km/h. Today high ${d.temperature_2m_max?.[0]}°C low ${d.temperature_2m_min?.[0]}°C, precipitation probability ${d.precipitation_probability_max?.[0]}%.`;
+  const parts=[c.temperature_2m!==undefined?`${c.temperature_2m}°C${COND[c.weather_code]?` (${COND[c.weather_code]})`:''}`:'',c.apparent_temperature!==undefined?`feels like ${c.apparent_temperature}°C`:'',c.relative_humidity_2m!==undefined?`humidity ${c.relative_humidity_2m}%`:'',c.wind_speed_10m!==undefined?`wind ${c.wind_speed_10m} km/h`:''].filter(Boolean);
+  const snippet=`${loc.name} weather at ${c.time||''} ${j.timezone||loc.timezone||''}: ${parts.join(', ')}.${d.temperature_2m_max?.[0]!==undefined?` Today high ${d.temperature_2m_max[0]}°C low ${d.temperature_2m_min?.[0]}°C${d.precipitation_probability_max?.[0]!==undefined?`, precipitation probability ${d.precipitation_probability_max[0]}%`:''}.`:''}`;
   return [{title:`${loc.name} weather forecast — Open-Meteo`,url,snippet}];
  }catch{ return known?.ec?environmentCanadaToronto(fetchFn):[]; }
 }
@@ -120,9 +124,9 @@ export function deriveSearchQuery(prompt: string, explicit?: string): string {
   return cleanSearchQuery(raw);
 }
 
-export async function hostedLiveSearch(query: string, fetchFn: typeof fetch = fetch, opts:{now?:number,timezone?:string}={}): Promise<LiveSource[]> {
+export async function hostedLiveSearch(query: string, fetchFn: typeof fetch = fetch, opts:{now?:number,timezone?:string,skipWeather?:boolean}={}): Promise<LiveSource[]> {
   if (!String(query||'').trim()) return [];
-  const w=await weatherSource(query,fetchFn,opts.timezone); if(w.length)return w;
+  if(!opts.skipWeather){const w=await weatherSource(query,fetchFn,opts.timezone); if(w.length)return w;}
   const rewritten=rewriteSearchQuery(query,opts.now,opts.timezone); const q = encodeURIComponent(rewritten);
   const attempts: Array<[string, (t: string) => LiveSource[]]> = [
     [`https://html.duckduckgo.com/html/?q=${q}&kl=ca-en`, parseDuckDuckGo],

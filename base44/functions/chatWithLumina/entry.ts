@@ -619,7 +619,7 @@ Return ONLY the prompt text, nothing else.`
         onLiveSearchStatus: (s) => { liveSearchStatus = s; },
         model: liveWeb ? 'gemini_3_flash' : MAIN_CHAT_MODEL,
         ...(file_urls && file_urls.length ? { file_urls } : {}),
-        ...(inline_images.length ? { inline_images } : {}),
+        ...(inline_images.length ? { inline_images, vision_question: String(message || '') } : {}),
       };
       const replying = invokeLbcAi(base44, llmCall);
       startSideWork();
