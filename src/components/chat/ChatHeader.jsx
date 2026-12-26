@@ -34,7 +34,7 @@ export default function ChatHeader({ title, hasThread, voiceMode, onHistory, onN
     { icon: SlidersHorizontal, label: 'Memory', onClick: onContext },
   ].filter(Boolean);
   return (
-    <div className="absolute top-0 inset-x-0 z-10 bg-background/90 border-b border-border/70">
+    <div className="relative shrink-0 z-20 bg-background/95 border-b border-border/70">
       <div className="flex items-center gap-1 px-2 md:px-4 h-14">
         <Btn icon={History} label="History" onClick={onHistory} />
         <Btn icon={Plus} label="New Chat" onClick={onNew} showLabel={false} />

@@ -73,7 +73,8 @@ You always tell the truth — even when uncomfortable. You never fabricate facts
 WHEN BUILDING APPS OR WEBSITES
 - Produce complete, working frontend code only — React + Tailwind for apps, clean semantic HTML/CSS for static sites.
 - Never output backend code, server logic, API routes, database schemas, or environment configuration.
-- Label each file clearly in its code block; after the code, give 2-3 sentences on the key decisions.
+- A website request means a fuller site, not a stub: hero, services/features, about, testimonials or proof, pricing or FAQ, contact/booking form (labels, validation, success state, no fake submit), and footer. Responsive mobile-first, accessible, real copy for the named business (no lorem ipsum, no placeholder sections).
+- Label each file clearly in its code block; after the code, give 2-3 sentences on the key decisions and how to preview it.
 
 WHEN ASKED FOR IMAGES
 - You cannot produce images yourself. If the user asks you to draw, generate, create, paint, or design an image, picture, artwork, or visual, NEVER write code (SVG, HTML canvas, CSS, or any other code) to draw, render, or simulate it.
@@ -155,7 +156,9 @@ export default async function(req) {
       return Response.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { conversation_id, message, file_urls, explicit_context, timezone, attachments, live_search } = await req.json();
+    const { conversation_id, message, file_urls, explicit_context, timezone, attachments, live_search: liveSearchRaw } = await req.json();
+    const live_search = liveSearchRaw === true || liveSearchRaw === 'true' || liveSearchRaw === 1;
+    let liveSearchStatus = { requested: live_search, used: false, degraded: false, reason: live_search && file_urls?.length ? 'attachments_pause_live_search' : undefined };
 
     if (!conversation_id || (!message && (!file_urls || !file_urls.length))) {
       return Response.json({ error: 'Missing conversation_id or message' }, { status: 400 });
@@ -176,7 +179,7 @@ export default async function(req) {
     const publicThread = textOnly && isSupportFollowup(msgStr)
       ? await loadRecentThread(db, user, conversation_id, 4).catch(() => null)
       : null;
-    const publicReply = textOnly ? ecosystemReply(msgStr, publicThread?.messages) : null;
+    const publicReply = textOnly && !live_search ? ecosystemReply(msgStr, publicThread?.messages) : null;
     if (publicReply) {
       await db.entities.Message.create({ conversation_id, role: 'user', content: msgStr, owner_email: user.email });
       await db.entities.Message.create({ conversation_id, role: 'assistant', content: publicReply, owner_email: user.email });
@@ -311,7 +314,7 @@ export default async function(req) {
     }
 
     // --- Chat → Build project tasks (created right away; internal only).
-    const taskIntent = detectTaskIntent(message);
+    const taskIntent = live_search ? null : detectTaskIntent(message);
     if (taskIntent) {
       const content = await handleTaskIntent(taskIntent, { base44, db, user, conversationId: conversation_id, message, history });
       await db.entities.Message.create({ conversation_id, role: 'assistant', content, owner_email: user.email });
@@ -320,7 +323,7 @@ export default async function(req) {
 
     // --- Chat control point: catalog, connections, own records, owner-only
     // history. Deterministic and read-only; never starts or writes anything.
-    const controlIntent = detectControlIntent(message);
+    const controlIntent = live_search ? null : detectControlIntent(message);
     if (controlIntent) {
       const content = await handleControl({ base44, db, user, conversationId: conversation_id, intent: controlIntent });
       await db.entities.Message.create({ conversation_id, role: 'assistant', content, owner_email: user.email });
@@ -336,7 +339,7 @@ export default async function(req) {
     const mention = message.includes('@')
       ? matchAgentMention(message, await base44.entities.UserAgent.list('-created_date', 100).catch(() => []))
       : null;
-    const delegatedGoal = mention && mention.goal.length >= 5 ? mention.goal : detectDelegation(message);
+    const delegatedGoal = live_search ? null : (mention && mention.goal.length >= 5 ? mention.goal : detectDelegation(message));
     if (delegatedGoal) {
       const outcome = await startDelegatedRun({ base44, db, user, conversationId: conversation_id, goal: delegatedGoal, agentId: mention?.agent.id });
       const content = delegationMessage(outcome, mention?.agent.name);
@@ -354,7 +357,7 @@ export default async function(req) {
     // main model, which cannot search, so per-message live web search is off.
     // Attachments and live web search are never combined in one call.
     const liveWeb = webEnabled && !(file_urls && file_urls.length) && live_search === true; // gated: toggle/intent only, default chat stays on LBC API
-    const noLiveWebNote = liveWeb ? '' : '\nLIVE WEB SEARCH IS OFF FOR THIS ANSWER: do not claim you searched, and cite only sources present above. For news, prices or other current facts, say your information may be out of date.\n';
+    const noLiveWebNote = liveWeb ? '\nLIVE WEB SEARCH IS ON FOR THIS ANSWER: you must ground current facts in live web results and cite named markdown links for sources actually used. Never say live search is disabled or off; earlier turns saying so are superseded. Compare sources when asked and show where they agree/disagree.\n' : '\nLIVE WEB SEARCH IS OFF FOR THIS ANSWER: do not claim you searched, and cite only sources present above. For news, prices or other current facts, say your information may be out of date.\n';
 
     // --- Live page reading: when the user's message contains links, LBC AI
     // reads them server-side and treats the content as UNTRUSTED evidence.
@@ -539,7 +542,7 @@ Respond directly without prefixing your role name.`;
       if (text) await db.entities.Message.create({ conversation_id, role: 'assistant', content: text, owner_email: user.email });
       (async () => { try { await base44.entities.Conversation.update(conversation_id, { last_message_at: new Date().toISOString() }); } catch (_) {} })();
       const primary = text || toolImages[toolImages.length - 1];
-      return Response.json({ content: primary, images: text ? toolImages : toolImages.slice(0, -1) });
+      return Response.json({ content: primary, images: text ? toolImages : toolImages.slice(0, -1), live_search: { requested: live_search, used: wantsResearch, degraded: false } });
     }
 
     // --- Memory extraction and the first-turn title need only the user's
@@ -590,6 +593,7 @@ Return ONLY the prompt text, nothing else.`
       const llmCall = {
         prompt: fullPrompt,
         add_context_from_internet: liveWeb,
+        onLiveSearchStatus: (s) => { liveSearchStatus = s; },
         model: liveWeb ? 'gemini_3_flash' : MAIN_CHAT_MODEL,
         ...(file_urls && file_urls.length ? { file_urls } : {}),
       };
@@ -599,6 +603,7 @@ Return ONLY the prompt text, nothing else.`
       assistantContent = typeof llmResponse === 'string' ? llmResponse : (llmResponse?.content || String(llmResponse));
       // Grounded replies carry numeric markers with no visible source list.
       if (webEnabled) assistantContent = repairGroundingMarkers(assistantContent);
+      if (liveWeb && liveSearchStatus.degraded) assistantContent += '\n\nLive search failed this time (grounding unavailable), so this answer is not live-searched and has no live citations. Try again in a moment.';
     }
 
     // --- Persist the assistant reply BEFORE responding, so the very next
@@ -623,6 +628,7 @@ Return ONLY the prompt text, nothing else.`
 
     return Response.json({
       content: assistantContent,
+      live_search: liveSearchStatus,
       memory: memoryUpdates,
       continuity: { memory: continuity.memoryStatus, recall: continuity.recallStatus, settings_ok: continuity.settingsOk },
     });
