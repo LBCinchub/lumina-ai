@@ -47,7 +47,10 @@ export async function fetchPageText(url, options) {
       .replace(/\s+/g, ' ')
       .trim();
     if (!text) return null;
-    return { url: parsed.href, text: text.slice(0, charCap) };
+    const clean = (s) => String(s || '').replace(/<[^>]+>/g, ' ').replace(/&amp;/g,'&').replace(/\s+/g, ' ').trim().slice(0, 300);
+    const heading = clean((raw.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i) || [])[1]);
+    const title = clean((raw.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1]);
+    return { url: parsed.href, title: title || heading, heading: heading || title, text: text.slice(0, charCap) };
   } catch (_) {
     return null;
   }

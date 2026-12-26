@@ -70,3 +70,22 @@ test('multi-label domains + search suffix',()=>{
  assert.equal(parseBrowserIntent('open sub.example.co.uk').url,'https://sub.example.co.uk');
  assert.equal(parseBrowserIntent('search for tire prices online').query,'tire prices');
 });
+test('hardfix layout twin nav table',()=>{
+ assert.ok(read('src/components/chat/ChatEmptyState.jsx').includes('min-h-full'));
+ assert.ok(read('src/components/chat/ChatEmptyState.jsx').includes('Your twin is ready'));
+ assert.ok(read('src/components/chat/ChatHeader.jsx').includes("label: 'My Twin'"));
+ assert.ok(read('src/index.css').includes('.scrollbar-none'));
+ assert.ok(read('src/components/chat/TypewriterMarkdown.jsx').includes('remarkGfm'));
+ assert.ok(read('package.json').includes('remark-gfm'));
+});
+test('hardfix hosted live search fallback',()=>{
+ const s=read('base44/shared/lbcAi.ts'); assert.ok(s.includes('hostedLiveSearch')); assert.ok(s.includes("provider: 'hosted_search'"));
+ const l=read('base44/shared/liveSearch.ts'); assert.ok(l.includes('parseDuckDuckGo')); assert.ok(l.includes('parseBingRss')); assert.ok(l.includes('Never say live search is disabled'));
+ assert.ok(read('base44/functions/chatWithLumina/entry.ts').includes('live_search_query'));
+});
+test('hardfix browser server read compare + builder chunked save',()=>{
+ const b=read('src/pages/WebBrowser.jsx'); assert.ok(b.includes('serverRead')); assert.ok(b.includes("functions.invoke('browserRead'"));
+ assert.ok(read('base44/shared/pageReader.ts').includes('heading'));
+ const build=read('src/pages/Build.jsx'); assert.ok(build.includes('saveAttempts')); assert.ok(build.includes('preview immediately'));
+ assert.ok(!read('base44/functions/orchestrateBuild/entry.ts').includes('add_context_from_internet: true'));
+});

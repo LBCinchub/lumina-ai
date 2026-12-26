@@ -593,6 +593,7 @@ Return ONLY the prompt text, nothing else.`
       const llmCall = {
         prompt: fullPrompt,
         add_context_from_internet: liveWeb,
+        live_search_query: liveWeb ? String(message || '') : undefined,
         onLiveSearchStatus: (s) => { liveSearchStatus = s; },
         model: liveWeb ? 'gemini_3_flash' : MAIN_CHAT_MODEL,
         ...(file_urls && file_urls.length ? { file_urls } : {}),

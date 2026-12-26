@@ -10,6 +10,8 @@ const markdownComponents = {
   pre: ({ node, ...props }) => (
     <pre {...props} className="my-3 overflow-x-auto rounded-lg bg-muted p-3 text-[13px] leading-relaxed" />
   ),
+  th: ({node,...props})=><th {...props} className="border border-border px-2 py-1 text-left font-semibold"/>,
+  td: ({node,...props})=><td {...props} className="border border-border px-2 py-1"/>,
   table: ({ node, ...props }) => (
     <div className="my-3 overflow-x-auto"><table {...props} className="w-full text-sm border-collapse" /></div>
   ),

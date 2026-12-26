@@ -10,7 +10,7 @@ function Item({ item, onNavigate }) {
       end={item.end}
       onClick={onNavigate}
       className={({ isActive }) => cn(
-        'relative flex items-center gap-3 px-3 min-h-[44px] rounded-lg text-sm transition-colors',
+        'relative flex items-center gap-3 px-3 min-h-[44px] md:min-h-[38px] rounded-lg text-sm transition-colors',
         'text-sidebar-foreground/75 hover:text-sidebar-foreground hover:bg-sidebar-accent/70',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         isActive && 'bg-sidebar-accent text-sidebar-accent-foreground font-medium before:absolute before:left-0 before:top-2 before:bottom-2 before:w-0.5 before:rounded-full before:bg-primary'
@@ -39,7 +39,7 @@ function Group({ label, items, onNavigate }) {
 export default function NavSections({ isAdmin, onNavigate }) {
   const utility = isAdmin ? [...UTILITY_NAV, ADMIN_NAV] : UTILITY_NAV;
   return (
-    <nav aria-label="Main" className="flex-1 min-h-0 flex flex-col gap-6 px-3 pb-3 overflow-y-auto scrollbar-minimal">
+    <nav aria-label="Main" className="flex-1 min-h-0 flex flex-col gap-3 px-3 pb-3 overflow-y-auto scrollbar-none">
       <Group label="LBC Ultra" items={PRIMARY_NAV} onNavigate={onNavigate} />
       {NAV_GROUPS.map(g => <Group key={g.label} label={g.label} items={g.items} onNavigate={onNavigate} />)}
       <div className="pt-2 pb-2">
