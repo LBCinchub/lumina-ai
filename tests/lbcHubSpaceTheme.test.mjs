@@ -34,22 +34,22 @@ test('logo has no black box: transparent frame + screen blend into space',()=>{
 test('every LBC logo variant blends into matching space colours',()=>{
  const logo=read('src/components/brand/BrandLogo.jsx');
  for(const v of ['hub','ultra','auto','protocol']) assert.match(logo,new RegExp(`${v}: \\{`),v);
- for(const hex of ['#11f6ff','#1036d6','#300274','#00fdfc','#01ac97','#006e5b','#ff9d00','#f95f01','#fe3600','#510fda','#9a60f0','#cca4fe']) assert.match(logo,new RegExp(hex),hex);
+ for(const hex of ['#11f6ff','#1036d6','#300274','#39FF14','#16c93c','#0a5c1e','#ff9d00','#f95f01','#fe3600','#510fda','#9a60f0','#cca4fe']) assert.match(logo,new RegExp(hex),hex);
  assert.match(logo,/brand-logo-variant-\$\{variant\}/);
  const css=read('src/index.css');
  for(const v of ['hub','ultra','auto','protocol']){
-  assert.match(css,new RegExp(`\\.brand-logo-variant-${v} \\{`),v);
-  assert.match(css,new RegExp(`\\.lbc-logo-space-${v} \\{`),v);
+  assert.match(css,new RegExp(`\\.brand-logo-variant-${v}\\s*\\{`),v);
+  assert.match(css,new RegExp(`\\.lbc-logo-space-${v}\\s*\\{`),v);
  }
  assert.match(read('docs/lbc-logo-inventory.md'),/lbc-auto-logo-v1\.png/);
 });
 
 test('Ultra is not Hub colour: default variant ultra, separated',()=>{const l=read('src/components/brand/BrandLogo.jsx');assert.match(l,/variant = 'ultra'/);assert.match(l,/NOT the LBC Hub logo/);assert.doesNotMatch(l,/variant = 'hub'/);});
 
-test('whole app wallpaper: Ultra teal dark space, glass all pages, variants',()=>{
+test('whole app wallpaper: Ultra laser-green dark space, glass all pages, variants',()=>{
  const css=read('src/index.css');
  assert.match(css,/Whole-app LBC Ultra wallpaper/); assert.match(css,/#010208/);
- assert.match(css,/--lbc-nebula-a:rgba\(0,92,88/); assert.match(css,/\.bg-background,\.bg-card,\.bg-popover,\.bg-sidebar/);
+ assert.match(css,/--lbc-nebula-a:rgba\(57,255,20/); assert.match(css,/\.bg-background,\.bg-card,\.bg-popover,\.bg-sidebar/);
  assert.match(css,/body:has\(\.brand-logo-variant-auto\)/); assert.match(css,/body:has\(\.brand-logo-variant-protocol\)/);
  assert.match(css,/\.lbc-theme-auto/); assert.match(css,/\.lbc-theme-protocol/);
 });

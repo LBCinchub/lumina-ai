@@ -438,7 +438,7 @@ html[data-lbc-voice-speaking='true'] body::before { opacity: 1; }
    lbc-hub-app/public/brand/lbc-hub-logo-v2.png: deep space #08063d,
    dark blue #1931b7 / #1360e7, electric-blue core #0a93fb, spark #0ff4fe,
    purple side nodes #712fb5 / #550d9f / #350071, on black. */
-:root { --lbc-space:#020617; --lbc-logo-blue:#1360e7; --lbc-logo-dark-blue:#1931b7; --lbc-logo-electric:#0a93fb; --lbc-logo-purple:#712fb5; --lbc-logo-purple-deep:#350071; --lbc-logo-spark:#0ff4fe; }
+:root { --lbc-space:#020617; --lbc-logo-blue:#1360e7; --lbc-logo-dark-blue:#1931b7; --lbc-logo-electric:#0a93fb; --lbc-logo-purple:#712fb5; --lbc-logo-purple-deep:#350071; --lbc-logo-spark:#39FF14; }
 ::selection { background: rgba(19,96,231,.45); }
 .lbc-entry-chip { border:1px solid rgba(125,180,255,.35); background:rgba(8,6,61,.55); color:#dbeafe; border-radius:999px; padding:.5rem .9rem; transition:border-color .2s, background .2s, transform .2s; }
 .lbc-entry-chip:hover { border-color:rgba(176,110,232,.85); background:rgba(85,13,159,.28); transform:translateY(-1px); }
@@ -459,35 +459,35 @@ body::after{opacity:.55!important}
 .brand-logo-img{filter:brightness(.78) saturate(.82) contrast(1.08)}
 .lbc-logo-space-hub,.lbc-logo-space-ultra,.lbc-logo-space-auto,.lbc-logo-space-protocol{background-color:#010208!important}
 .brand-logo-variant-hub{--logo-core:#0a7fb8;--logo-branch:#0d2a9e;--logo-side:#24004d;--logo-glow:rgba(13,68,168,.35)}
-.brand-logo-variant-ultra{--logo-core:#00a8a4;--logo-branch:#017a6b;--logo-side:#004d3f;--logo-glow:rgba(0,90,85,.30)}
+.brand-logo-variant-ultra{--logo-core:#39FF14;--logo-branch:#16c93c;--logo-side:#0a5c1e;--logo-glow:rgba(57,255,20,.35)}
 .brand-logo-variant-auto{--logo-core:#b85c00;--logo-branch:#b83a01;--logo-side:#b81f00;--logo-glow:rgba(140,50,0,.30)}
 .brand-logo-variant-protocol{--logo-core:#3a0a9e;--logo-branch:#6b3fb8;--logo-side:#8f6fd8;--logo-glow:rgba(70,25,140,.30)}
 .lbc-logo-space-hub{background:radial-gradient(circle at 50% 45%,rgba(13,68,168,.16),transparent 65%),#010208}
-.lbc-logo-space-ultra{background:radial-gradient(circle at 50% 45%,rgba(0,80,78,.14),transparent 65%),#010208}
+.lbc-logo-space-ultra{background:radial-gradient(circle at 50% 45%,rgba(57,255,20,.12),transparent 65%),#010208}
 .lbc-logo-space-auto{background:radial-gradient(circle at 50% 45%,rgba(120,45,0,.14),transparent 65%),#010208}
 .lbc-logo-space-protocol{background:radial-gradient(circle at 50% 45%,rgba(60,20,130,.16),transparent 65%),#010208}
 
 /* === Whole-app LBC Ultra wallpaper/theme (Mister T 2026-12-26) ===
    Every page/layout sits on the same darker space as the logo: near-black
-   #010208, dim stars, Ultra deep-teal nebula (NOT Hub blue/purple). Glass
+   #010208, dim stars, Ultra laser-green nebula (NOT Hub blue/purple). Glass
    surfaces let the wallpaper show through on landing, chat, dashboard,
    sidebar, dialogs and forms. Auto/Protocol/Hub variants recolour the
    whole wallpaper where those logos appear. */
 :root,.dark,.lbc-dark-surface{
- --lbc-wallpaper:#010208;--lbc-nebula-a:rgba(0,92,88,.20);--lbc-nebula-b:rgba(0,61,54,.18);
- --lbc-star:rgba(190,255,250,.72);--lbc-glass:rgba(2,18,20,.78);--lbc-glass-strong:rgba(1,10,13,.88);
- --lbc-edge:rgba(0,168,164,.22);--background:180 55% 2%;--foreground:174 35% 92%;
- --card:180 45% 5%;--card-foreground:174 35% 92%;--popover:180 45% 5%;--popover-foreground:174 35% 92%;
- --primary:174 82% 34%;--primary-foreground:180 60% 4%;--secondary:180 35% 10%;--secondary-foreground:174 35% 92%;
- --muted:180 35% 8%;--muted-foreground:174 18% 68%;--accent:178 55% 13%;--accent-foreground:174 70% 82%;
- --border:178 35% 16%;--input:178 35% 18%;--ring:174 82% 40%;
- --sidebar-background:180 55% 3%;--sidebar-foreground:174 35% 92%;--sidebar-primary:174 82% 34%;
- --sidebar-primary-foreground:180 60% 4%;--sidebar-accent:178 55% 13%;--sidebar-accent-foreground:174 70% 82%;
- --sidebar-border:178 35% 15%;--sidebar-ring:174 82% 40%;
- --lbc-blue-300:94 234 212;--lbc-blue-400:0 168 164;--lbc-purple-300:45 212 191;--lbc-purple-400:1 122 107;
+ --lbc-wallpaper:#010208;--lbc-nebula-a:rgba(57,255,20,.13);--lbc-nebula-b:rgba(10,92,30,.20);
+ --lbc-star:rgba(234,255,234,.78);--lbc-glass:rgba(2,18,6,.78);--lbc-glass-strong:rgba(1,10,3,.88);
+ --lbc-edge:rgba(57,255,20,.22);--background:120 55% 2%;--foreground:110 35% 92%;
+ --card:120 45% 5%;--card-foreground:110 35% 92%;--popover:120 45% 5%;--popover-foreground:110 35% 92%;
+ --primary:111 85% 42%;--primary-foreground:120 60% 4%;--secondary:120 35% 10%;--secondary-foreground:110 35% 92%;
+ --muted:120 35% 8%;--muted-foreground:110 18% 68%;--accent:115 55% 13%;--accent-foreground:111 80% 82%;
+ --border:115 35% 16%;--input:115 35% 18%;--ring:111 100% 54%;
+ --sidebar-background:120 55% 3%;--sidebar-foreground:110 35% 92%;--sidebar-primary:111 85% 42%;
+ --sidebar-primary-foreground:120 60% 4%;--sidebar-accent:115 55% 13%;--sidebar-accent-foreground:111 80% 82%;
+ --sidebar-border:115 35% 15%;--sidebar-ring:111 100% 54%;
+ --lbc-blue-300:134 255 110;--lbc-blue-400:57 255 20;--lbc-purple-300:110 255 90;--lbc-purple-400:22 201 60;
 }
 html{background:#010208!important;color-scheme:dark}
-body{background:radial-gradient(900px 620px at 14% 0%,var(--lbc-nebula-a),transparent 62%),radial-gradient(900px 700px at 100% 18%,var(--lbc-nebula-b),transparent 62%),linear-gradient(180deg,#021012 0%,#010208 58%,#000 100%) fixed,#010208!important;color:hsl(var(--foreground))}
+body{background:radial-gradient(900px 620px at 14% 0%,var(--lbc-nebula-a),transparent 62%),radial-gradient(900px 700px at 100% 18%,var(--lbc-nebula-b),transparent 62%),linear-gradient(180deg,#021206 0%,#010208 58%,#000 100%) fixed,#010208!important;color:hsl(var(--foreground))}
 body::before{background:radial-gradient(38% 30% at 18% 22%,var(--lbc-nebula-a),transparent 70%),radial-gradient(34% 28% at 88% 18%,var(--lbc-nebula-b),transparent 70%),radial-gradient(42% 34% at 86% 82%,var(--lbc-nebula-a),transparent 70%)!important;opacity:.5!important}
 body::after{opacity:.5!important}
 #root{position:relative;z-index:1;background:transparent!important;min-height:100dvh}
@@ -495,15 +495,15 @@ main,section,footer,header,nav{background-color:transparent}
 .bg-background,.bg-card,.bg-popover,.bg-sidebar,.bg-muted,.bg-secondary,.bg-white,.bg-zinc-50,.bg-zinc-100,.bg-zinc-900,.bg-zinc-950,.bg-slate-900,.bg-slate-950,.bg-gray-900,.bg-gray-950,.bg-black{background-color:var(--lbc-glass)!important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
 .bg-card,.bg-popover{box-shadow:inset 0 1px 0 rgba(255,255,255,.05),inset -3px 0 0 var(--lbc-edge),0 14px 36px rgba(0,0,0,.34)}
 header,nav[aria-label='Primary'],[data-sidebar='sidebar']{background-color:var(--lbc-glass-strong)!important;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
-.text-zinc-900,.text-zinc-800,.text-slate-900,.text-gray-900,.text-black{color:#e6fffa!important}
-.text-zinc-600,.text-zinc-500,.text-slate-600,.text-gray-600{color:#9fc7c2!important}
-input,textarea,select{background-color:rgba(1,12,14,.82)!important;color:#e6fffa!important;border-color:var(--lbc-edge)!important}
-.dark .bg-primary,.bg-primary{background-image:linear-gradient(135deg,#007a6b,#005c58 58%,#003d36)!important;color:#e6fffa!important}
-.dark .bg-accent{box-shadow:inset 0 0 0 1px rgba(0,168,164,.35),inset 3px 0 0 rgba(0,122,107,.85)}
-.lbc-entry-chip{border-color:rgba(0,168,164,.38);background:rgba(0,61,54,.38);color:#ccfbf1}
-.lbc-entry-chip:hover{border-color:rgba(0,168,164,.8);background:rgba(0,92,88,.34)}
-.lbc-glass-card{background:linear-gradient(160deg,rgba(0,92,88,.14),rgba(0,61,54,.08) 72%,rgba(255,255,255,.02));box-shadow:inset 0 1px 0 rgba(190,255,250,.08),inset -3px 0 0 rgba(0,168,164,.32),0 12px 32px rgba(0,0,0,.32)}
-::selection{background:rgba(0,122,107,.5)}
+.text-zinc-900,.text-zinc-800,.text-slate-900,.text-gray-900,.text-black{color:#eaffea!important}
+.text-zinc-600,.text-zinc-500,.text-slate-600,.text-gray-600{color:#a8c7a8!important}
+input,textarea,select{background-color:rgba(1,12,4,.82)!important;color:#eaffea!important;border-color:var(--lbc-edge)!important}
+.dark .bg-primary,.bg-primary{background-image:linear-gradient(135deg,#39FF14,#16c93c 58%,#0a7a24)!important;color:#031a06!important}
+.dark .bg-accent{box-shadow:inset 0 0 0 1px rgba(57,255,20,.35),inset 3px 0 0 rgba(22,201,60,.85)}
+.lbc-entry-chip{border-color:rgba(57,255,20,.38);background:rgba(10,92,30,.38);color:#dcffd2}
+.lbc-entry-chip:hover{border-color:rgba(57,255,20,.8);background:rgba(22,201,60,.30)}
+.lbc-glass-card{background:linear-gradient(160deg,rgba(57,255,20,.10),rgba(10,92,30,.10) 72%,rgba(255,255,255,.02));box-shadow:inset 0 1px 0 rgba(234,255,234,.08),inset -3px 0 0 rgba(57,255,20,.32),0 12px 32px rgba(0,0,0,.32)}
+::selection{background:rgba(22,201,60,.5)}
 /* Product variants: same darker stars, logo's own colours */
 .lbc-theme-hub,.lbc-logo-space-hub{--lbc-nebula-a:rgba(13,68,168,.20);--lbc-nebula-b:rgba(78,31,125,.22);--lbc-glass:rgba(4,8,32,.78);--lbc-edge:rgba(113,47,181,.30)}
 .lbc-theme-auto,.lbc-logo-space-auto{--lbc-nebula-a:rgba(140,55,0,.20);--lbc-nebula-b:rgba(120,25,0,.18);--lbc-glass:rgba(24,8,1,.78);--lbc-edge:rgba(184,58,1,.32)}
@@ -515,3 +515,31 @@ body:has(.brand-logo-variant-protocol){--lbc-nebula-a:rgba(70,25,140,.22);--lbc-
 @media(max-width:767px){.bg-card,.bg-popover,header,nav[aria-label='Primary']{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}body::before,body::after{opacity:.42!important}}
 
 nav[aria-label="Primary"]{overflow:hidden} nav[aria-label="Primary"]>*{min-width:0}
+
+/* === LBC Ultra laser-green star theme (approved preview 2026-12-26) ===
+   Ultra ONLY (lbchub.site): laser green #39FF14, branch #16c93c, side
+   #0a5c1e, merged into dark #010208 stars — no black box. Hub stays
+   dark blue/purple, Auto orange, Protocol purple (variants above).
+   The source PNG is teal-on-black; hue-rotate on the Ultra img only
+   shifts teal to laser green while black stays black, so screen blend
+   still removes the box and the node shape is unchanged. No
+   drop-shadow on the img/wrapper (that would outline the rectangle). */
+.brand-logo-variant-ultra.brand-logo-theme-laser{--logo-core:#39FF14;--logo-branch:#16c93c;--logo-side:#0a5c1e;--logo-glow:rgba(57,255,20,.45);--logo-spark:#39FF14}
+.brand-logo-variant-ultra.brand-logo-theme-laser .brand-logo-img{filter:hue-rotate(-58deg) brightness(1.02) saturate(1.25) contrast(1.05);mix-blend-mode:screen;background:transparent}
+.brand-logo-variant-ultra.brand-logo-theme-laser.brand-logo-live{animation:brand-logo-laser-breathe 4.5s ease-in-out infinite!important}
+.brand-logo-variant-ultra.brand-logo-theme-laser.brand-logo-living{animation:brand-logo-laser-float 7s ease-in-out infinite!important}
+.brand-logo-variant-ultra.brand-logo-theme-laser.brand-logo-speaking{animation:brand-logo-laser-speak 1.1s ease-in-out infinite!important}
+@keyframes brand-logo-laser-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+@keyframes brand-logo-laser-float{0%,100%{transform:translate(0,0) rotate(0deg) scale(1)}25%{transform:translate(2px,-4px) rotate(1.2deg) scale(1.03)}50%{transform:translate(0,-6px) rotate(0deg) scale(1.05)}75%{transform:translate(-2px,-3px) rotate(-1.2deg) scale(1.03)}}
+@keyframes brand-logo-laser-speak{0%,100%{transform:translateY(-2px) scale(1.04)}50%{transform:translateY(-5px) scale(1.1)}}
+.brand-logo-variant-ultra.brand-logo-theme-laser .brand-logo-waves i{border-color:rgba(57,255,20,.55)}
+.brand-logo-variant-ultra.brand-logo-theme-laser .brand-logo-waves i:nth-child(2){border-color:rgba(234,255,234,.5)}
+.brand-logo-variant-ultra.brand-logo-theme-laser .brand-logo-sparkles i{background:#39FF14;box-shadow:0 0 8px rgba(57,255,20,.9)}
+.brand-logo-variant-ultra.brand-logo-theme-laser .brand-logo-sparkles i:nth-child(2),.brand-logo-variant-ultra.brand-logo-theme-laser .brand-logo-sparkles i:nth-child(4){background:#eaffea}
+.brand-logo-variant-ultra.brand-logo-theme-laser.brand-logo-speaking::before,.brand-logo-variant-ultra.brand-logo-theme-laser.brand-logo-speaking::after{border-color:rgba(57,255,20,.75)}
+body::after{background-image:radial-gradient(1.5px 1.5px at 20px 30px,rgba(255,255,255,.9),transparent 60%),radial-gradient(1px 1px at 130px 90px,rgba(57,255,20,.75),transparent 60%),radial-gradient(2px 2px at 70px 160px,rgba(234,255,234,.85),transparent 60%),radial-gradient(1px 1px at 190px 40px,rgba(255,255,255,.65),transparent 60%),radial-gradient(1.5px 1.5px at 240px 200px,rgba(57,255,20,.6),transparent 60%)}
+body:has(.brand-logo-variant-ultra):not(:has(.brand-logo-variant-hub,.brand-logo-variant-auto,.brand-logo-variant-protocol)){--lbc-nebula-a:rgba(57,255,20,.13);--lbc-nebula-b:rgba(10,92,30,.20);--lbc-glass:rgba(2,18,6,.78);--lbc-edge:rgba(57,255,20,.22)}
+@media(prefers-reduced-motion:reduce){.brand-logo-variant-ultra.brand-logo-theme-laser.brand-logo-live,.brand-logo-variant-ultra.brand-logo-theme-laser.brand-logo-living,.brand-logo-variant-ultra.brand-logo-theme-laser.brand-logo-speaking{animation:none!important}}
+
+.brand-logo-variant-ultra.brand-logo-theme-laser .brand-logo-shimmer{background:linear-gradient(115deg,transparent 30%,rgba(57,255,20,.22) 48%,rgba(255,255,255,.3) 52%,transparent 70%)}
+.lbc-entry-chip:focus-visible,a:focus-visible,button:focus-visible{outline:2px solid #39FF14;outline-offset:2px}
