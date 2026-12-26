@@ -29,21 +29,21 @@ export default function LandingFooter() {
               href={link.href}
               target="_blank"
               rel="noreferrer"
-              className="text-[11px] tracking-wider text-zinc-500 hover:text-pink-400 transition-colors"
+              className="text-[11px] tracking-wider text-zinc-500 hover:text-blue-400 transition-colors"
             >
               {link.label}
             </a>
           ))}
         </nav>
         <p className="text-xs text-zinc-400">
-          Contact: <a href="mailto:Tarek@LBC.Network" className="hover:text-pink-400 transition-colors">Tarek@LBC.Network</a>
+          Contact: <a href="mailto:Tarek@LBC.Network" className="hover:text-blue-400 transition-colors">Tarek@LBC.Network</a>
         </p>
         <p className="text-xs text-zinc-500">
           Powered By LBC Ultra AI — The $LBC Token Lives On Solana.
         </p>
         <p className="text-[11px] text-zinc-600">
           Copyright 2026 LBC Network Inc. ·{' '}
-          <Link to="/privacy" className="hover:text-pink-400 transition-colors">Privacy Policy</Link>
+          <Link to="/privacy" className="hover:text-blue-400 transition-colors">Privacy Policy</Link>
         </p>
       </div>
     </footer>

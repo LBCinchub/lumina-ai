@@ -7,7 +7,7 @@ const GENERATED_ART_URL = 'https://media.base44.com/images/public/69e5328eaec6aa
 export default function ChatPreview() {
   return (
     <div className="relative mx-auto w-full max-w-md" aria-label="LBC AI Agent Chat Preview">
-      <div aria-hidden="true" className="absolute -inset-3 rounded-3xl bg-gradient-to-br from-pink-500/20 via-transparent to-purple-600/20 blur-xl" />
+      <div aria-hidden="true" className="absolute -inset-3 rounded-3xl bg-gradient-to-br from-blue-500/20 via-transparent to-purple-600/20 blur-xl" />
       <div className="relative rounded-2xl border border-white/10 bg-zinc-900/90 shadow-2xl overflow-hidden">
         {/* Window header */}
         <div className="flex items-center gap-2 px-4 h-11 border-b border-white/5 bg-zinc-900">
@@ -30,8 +30,8 @@ export default function ChatPreview() {
             </div>
           </div>
           <div className="flex justify-end">
-            <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-gradient-to-r from-pink-600/30 to-purple-600/30 border border-pink-500/20 px-4 py-2.5 text-zinc-100 leading-relaxed">
-              Design A Bold Poster For Tonight's Drop — Pink And Purple.
+            <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-gradient-to-r from-blue-600/30 to-purple-600/30 border border-blue-500/20 px-4 py-2.5 text-zinc-100 leading-relaxed">
+              Design A Bold Poster For Tonight's Drop — Blue And Purple.
             </div>
           </div>
           <div className="flex">
@@ -43,7 +43,7 @@ export default function ChatPreview() {
                 loading="lazy"
               />
               <p className="px-1.5 pb-1 text-[11px] text-zinc-500 leading-relaxed">
-                Done — Neon Crystal Lion, Hot Pink And Purple On Black. Want Any Variations?
+                Done — Neon Crystal Lion, Hot Blue And Purple On Black. Want Any Variations?
               </p>
             </div>
           </div>

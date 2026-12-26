@@ -36,7 +36,7 @@ export default function LandingHowItWorks() {
               key={s.number}
               className="relative rounded-2xl border border-white/5 bg-white/[0.02] p-6"
             >
-              <span className="inline-flex w-9 h-9 rounded-full bg-gradient-to-br from-pink-500 to-purple-600 items-center justify-center text-white text-sm font-semibold" aria-hidden="true">
+              <span className="inline-flex w-9 h-9 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 items-center justify-center text-white text-sm font-semibold" aria-hidden="true">
                 {s.number}
               </span>
               <h3 className="mt-4 font-medium">
@@ -47,7 +47,7 @@ export default function LandingHowItWorks() {
               {i < STEPS.length - 1 && (
                 <span
                   aria-hidden="true"
-                  className="hidden md:block absolute top-1/2 -right-3 w-6 h-px bg-gradient-to-r from-pink-500/50 to-purple-600/50"
+                  className="hidden md:block absolute top-1/2 -right-3 w-6 h-px bg-gradient-to-r from-blue-500/50 to-purple-600/50"
                 />
               )}
             </li>

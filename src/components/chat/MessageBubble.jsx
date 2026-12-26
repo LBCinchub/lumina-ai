@@ -48,12 +48,12 @@ function GeneratedImage({ url, caption }) {
   };
   return (
     <div className="space-y-3">
-      <div className="relative rounded-2xl overflow-hidden border border-purple-400/25 shadow-[0_0_24px_rgba(20,184,166,0.10)]">
+      <div className="relative rounded-2xl overflow-hidden border border-purple-400/25 shadow-[0_0_24px_rgba(19,96,231,0.10)]">
         {!loaded && (
           <div className="absolute inset-0 flex items-center justify-center bg-black/60">
             <div className="flex flex-col items-center gap-2">
-              <RefreshCw className="w-6 h-6 text-pink-300 animate-spin" />
-              <span className="text-xs text-pink-300/60 font-mono">Rendering…</span>
+              <RefreshCw className="w-6 h-6 text-blue-300 animate-spin" />
+              <span className="text-xs text-blue-300/60 font-mono">Rendering…</span>
             </div>
           </div>
         )}
@@ -69,7 +69,7 @@ function GeneratedImage({ url, caption }) {
           <p className="text-[11px] text-muted-foreground/70 font-mono leading-relaxed flex-1 italic">{caption}</p>
           <button
             onClick={handleDownload}
-            className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] text-pink-300 border border-pink-400/25 hover:bg-pink-400/10 transition-colors"
+            className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] text-blue-300 border border-blue-400/25 hover:bg-blue-400/10 transition-colors"
           >
             <Download className="w-3 h-3" /> Save
           </button>
@@ -116,8 +116,8 @@ export default function MessageBubble({ message, isLatest, onOpenEmail }) {
             );
           })}
           {message.content && (
-            <div className="rounded-2xl rounded-tr-sm px-4 py-2.5 bg-gradient-to-br from-pink-500 to-purple-500">
-              <p className="text-[15px] leading-relaxed whitespace-pre-wrap text-white">{message.content}</p>
+            <div className="rounded-2xl rounded-tr-sm px-4 py-2.5 bg-gradient-to-br from-blue-400 to-purple-400">
+              <p className="text-[15px] leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-zinc-950 font-medium">{message.content}</p>
             </div>
           )}
         </div>
@@ -138,7 +138,7 @@ export default function MessageBubble({ message, isLatest, onOpenEmail }) {
       </div>
       <div className="flex-1 min-w-0">
         <div className={cn(
-          "prose-lumina text-[15px] leading-7 text-foreground/90 max-w-[68ch] break-words",
+          "prose-lumina text-[15px] leading-7 text-foreground/90 max-w-[68ch] break-words [overflow-wrap:anywhere]",
           isError && "text-destructive"
         )}>
           {isImageMessage
