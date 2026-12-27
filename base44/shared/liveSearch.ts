@@ -309,13 +309,40 @@ export function weatherPlace(query: string, timezone?: string): string {
   return '';
 }
 const KNOWN_PLACES:Record<string,{name:string,latitude:number,longitude:number,timezone:string,ec?:string}>={toronto:{name:'Toronto',latitude:43.6532,longitude:-79.3832,timezone:'America/Toronto',ec:'https://weather.gc.ca/en/location/index.html?coords=43.653,-79.383'}};
+// Environment Canada's location page carries the full detailed forecast
+// ("Thu, 3 Dec Cloudy. … High 12. Night … Low plus 4. Fri, 4 Dec …").
+// Parse it so a weekly ask still gets dated rows when the Open-Meteo
+// fetch fails in production (shared-egress rate limits / timeouts) —
+// the EC domain is already proven reachable from the Base44 runtime,
+// since the current-conditions fallback below works there.
+export function parseEnvironmentCanadaForecast(text:string):string[]{
+ const label=/(Tonight|Today|Tomorrow|Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?:\s*\([^)]*\))?(?:\s*,\s*(\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec))(?:\s*\([^)]*\))?)?\s+/g;
+ const hits:{name:string,date:string,at:number,end:number}[]=[];let m:RegExpExecArray|null;
+ const start=text.search(/Detailed Forecast/i);const body=start>=0?text.slice(start):text;
+ while((m=label.exec(body))){hits.push({name:m[1],date:m[2]||'',at:m.index,end:label.lastIndex});if(hits.length>20)break;}
+ const rows:string[]=[];const seen=new Set<string>();
+ const num=(s:string)=>/zero/i.test(s)?0:(/minus/i.test(s)?-1:1)*parseInt(s.replace(/[^0-9]/g,''),10);
+ for(let i=0;i<hits.length;i++){
+  const seg=body.slice(hits[i].end,i+1<hits.length?hits[i+1].at:body.indexOf('Normals',hits[i].end)>0?body.indexOf('Normals',hits[i].end):undefined);
+  const high=seg.match(/\bHigh\s+(plus\s+\d+|minus\s+\d+|\d+|zero)\b/i);
+  const low=seg.match(/\bLow\s+(plus\s+\d+|minus\s+\d+|\d+|zero)\b/i);
+  if(!high&&!low)continue;
+  const key=hits[i].name+hits[i].date;if(seen.has(key))continue;seen.add(key);
+  const cond=(seg.split('.')[0]||'').trim().replace(/\s+/g,' ');
+  const lo=low?num(low[1]):undefined;
+  rows.push(`- ${hits[i].name}${hits[i].date?`, ${hits[i].date}`:''}: ${cond?`${cond.charAt(0).toLowerCase()+cond.slice(1)}, `:''}${high?`high ${num(high[1])}°C`:''}${high&&lo!==undefined?', ':''}${lo!==undefined?`low ${lo}°C`:''}`);
+  if(rows.length>=8)break;
+ }
+ return rows.length>=3?rows:[];
+}
 async function environmentCanadaToronto(fetchFn:typeof fetch):Promise<LiveSource[]>{
- try{const r=await fetchFn(KNOWN_PLACES.toronto.ec!,{signal:AbortSignal.timeout(8000),headers:{'Accept-Language':'en-CA'}});if(!r.ok)return[];
+ try{const r=await fetchFn(KNOWN_PLACES.toronto.ec!,{signal:AbortSignal.timeout(10000),headers:{'Accept-Language':'en-CA','User-Agent':'LBC Ultra (lbchub.site) weather'}});if(!r.ok)return[];
   const html=await r.text();const text=strip(html);
   const temp=text.match(/Temperature:?\s*(-?\d+(?:\.\d+)?)\s*°\s*C/i)||text.match(/(-?\d+(?:\.\d+)?)\s*°\s*C/);
   if(!temp)return[];
   const cond=text.match(/Condition:?\s*([A-Za-z][A-Za-z ]{2,30}?)(?:\s+Pressure|\s+Temperature|\s+Wind|$)/i);
-  return [{title:'Toronto weather — Environment Canada',url:KNOWN_PLACES.toronto.ec!,snippet:`Toronto weather now: ${temp[1]}°C${cond?`, ${cond[1].trim().toLowerCase()}`:''} (Environment Canada, Toronto).`}];
+  const rows=parseEnvironmentCanadaForecast(text);
+  return [{title:'Toronto weather — Environment Canada',url:KNOWN_PLACES.toronto.ec!,snippet:`Toronto weather now: ${temp[1]}°C${cond?`, ${cond[1].trim().toLowerCase()}`:''} (Environment Canada, Toronto).${rows.length?`\n\nToronto forecast (Environment Canada detailed forecast):\n${rows.join('\n')}`:''}`}];
  }catch{return[]}
 }
 export async function weatherSource(query:string,fetchFn:typeof fetch=fetch,timezone?:string):Promise<LiveSource[]>{
@@ -328,8 +355,12 @@ export async function weatherSource(query:string,fetchFn:typeof fetch=fetch,time
    if(!g.ok)return[]; const gj:any=await g.json(); const results=gj?.results||[];
    loc=(/\b(ontario|canada)\b/i.test(query)?results.find((r:any)=>r.country_code==='CA'):null)||results[0]; if(!loc)return[];}
   const days=weatherForecastDays(query);
-  const url=`https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=${days}&timezone=auto`;
-  let j:any=null; for(let attempt=0;attempt<2&&!j;attempt++){ try{ const r=await fetchFn(url,{signal:AbortSignal.timeout(6000)}); if(!r.ok)throw new Error('open-meteo '+r.status); j=await r.json(); }catch(e){ if(attempt)throw e; await new Promise(res=>setTimeout(res,300)); } }
+  const url=`https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=${days}&timezone=${encodeURIComponent(loc.timezone||'auto')}`;
+  // Production (Base44 shared egress) intermittently fails this fetch
+  // while EC succeeds — likely free-tier per-IP rate limiting or a
+  // slow egress path. Identify ourselves, allow 5s x2 (no fast retry on 429),
+  // then fall through to the EC detailed forecast below.
+  let j:any=null; for(let attempt=0;attempt<2&&!j;attempt++){ try{ const r=await fetchFn(url,{signal:AbortSignal.timeout(5000),headers:{Accept:'application/json','User-Agent':'LBC Ultra (lbchub.site) weather'}}); if(!r.ok)throw Object.assign(new Error('open-meteo '+r.status),{status:r.status}); j=await r.json(); }catch(e:any){ if(attempt===1||e?.status===429)throw e; await new Promise(res=>setTimeout(res,400)); } }
   const c=j.current||{}; const d=j.daily||{};
   if(c.temperature_2m===undefined&&d.temperature_2m_max?.[0]===undefined)throw new Error('open-meteo empty');
   const COND:Record<number,string>={0:'clear sky',1:'mainly clear',2:'partly cloudy',3:'overcast',45:'fog',48:'fog',51:'light drizzle',53:'drizzle',55:'drizzle',61:'light rain',63:'rain',65:'heavy rain',71:'light snow',73:'snow',75:'heavy snow',80:'rain showers',81:'rain showers',82:'heavy rain showers',85:'snow showers',86:'snow showers',95:'thunderstorm'};
@@ -355,7 +386,7 @@ export async function weatherSource(query:string,fetchFn:typeof fetch=fetch,time
   const ec=await environmentCanadaToronto(fetchFn);
   // Environment Canada fallback is current conditions only: say so
   // plainly instead of presenting it as the weekly forecast asked for.
-  if(ec.length&&weatherForecastDays(query)>1)ec[0]={...ec[0],snippet:`${ec[0].snippet}\n\nThe multi-day forecast could not be fetched this time — only the current conditions above are live.`};
+  if(ec.length&&weatherForecastDays(query)>1){const rows=(ec[0].snippet.match(/^- /gm)||[]).length;if(rows<6)ec[0]={...ec[0],snippet:`${ec[0].snippet}\n\n${rows?`Only ${rows} forecast day(s) could be fetched this time — the full week is not shown above.`:'The multi-day forecast could not be fetched this time — only the current conditions above are live.'}`};}
   return ec;
  }
 }
