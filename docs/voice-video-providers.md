@@ -6,7 +6,7 @@ and the exact blockers. No secret values anywhere below — names only.
 ## Brain: GPT-6.3 Astra — yes, already connected, text-out only
 - `base44/shared/openAiAgent.ts` calls the OpenAI Agents API
   (`POST /v1/agents/sessions`, `OpenAI-Beta: agents=v1`) with the saved
-  LBC Ultra agent (default id in code, `OPENAI_AGENT_ID` overrides) when
+  LBC Ultra agent (default id in code, `AGENT_ID` overrides it (`OPENAI_AGENT_ID` accepted as alias; surrounding quotes/spaces on secret values are stripped — PR #78)) when
   the Base44 secret `OPENAI_API_KEY` is set; every failure falls back to
   the LBC AI API (`LBC_API_KEY`). Chat, research, vision, documents and
   the extension planner all ride this via `invokeLbcAi`.
@@ -27,6 +27,8 @@ and the exact blockers. No secret values anywhere below — names only.
   `synthesizeSpeechOpenAi`) using the already-configured
   `OPENAI_API_KEY`. Same voices/mp3/`{audio_base64, format, voice}`
   contract; response gains `provider: "lbc-api" | "openai"`.
+  Timeouts share one 55s budget (LBC 20s, OpenAI the remainder;
+  full 55s when no LBC key) — never stacked 60s + 60s.
 - **Deadline:** all OpenAI Speech API models (incl. gpt-4o-mini-tts)
   shut down **2027-01-06**. The named replacement
   `gpt-realtime-2.1-mini` runs only on the Realtime API (WebRTC/
@@ -67,14 +69,18 @@ and the exact blockers. No secret values anywhere below — names only.
   fal-ai/veo3.1" = key rejected for that model (lbc-ai-api must send
   `Authorization: Key <FAL_KEY>`, not Bearer; check key scope/model
   allowlist and prepaid balance); 402 = top up fal credits; 403 = key
-  scope; 422 = input schema; 429/5xx = retryable. Wiring this classifier
-  into `videoJobs.ts` error text is a follow-up (kept out to avoid
-  touching the large job file in this PR).
+  scope; 422 = input schema; 429/5xx = retryable. The classifier is wired into `videoJobs.ts` (`runVideoJob` error
+  text + `videoJobView` error_code) with labels coordinated with
+  PR #76: `fal_not_configured`, `fal_balance`, `fal_model_access`
+  (key accepted, model not enabled), `video_auth_failed` (plain
+  401/403, a key was rejected). If PR #76 merges first, expect a
+  small conflict in that error block — keep both behaviours.
 
 ## Secrets checklist (names only)
 Base44 secrets for this app: `OPENAI_API_KEY` (brain + now TTS/STT
-fallback), `LBC_API_KEY` (chat/TTS/video primary), optional
-`OPENAI_AGENT_ID`, `OPENAI_TTS_MODEL`, `OPENAI_STT_MODEL`.
+fallback), `LBC_API_KEY` (chat/TTS/video primary), optional `AGENT_ID` (alias `OPENAI_AGENT_ID`),
+`OPENAI_TTS_MODEL`, `OPENAI_STT_MODEL`. Paste values with no
+surrounding quotes/spaces (code strips them, but clean is better).
 Vercel (lbc-ai-api): `FAL_KEY` for video. Nothing secret in code,
 frontend, or this doc.
 

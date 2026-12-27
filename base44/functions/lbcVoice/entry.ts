@@ -1,5 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
-import { synthesizeSpeechOpenAi, TTS_VOICES } from '../../shared/mediaProviders.ts';
+import { synthesizeSpeechOpenAi, TTS_VOICES, ttsTimeouts } from '../../shared/mediaProviders.ts';
 
 // Warm human voice. Primary: unified LBC AI API POST /v1/tts
 // (gpt-4o-mini-tts, default nova) with LBC_API_KEY. Fallback: direct
@@ -35,6 +35,8 @@ export default async function (req: Request) {
     if (!text) return Response.json({ error: 'Nothing to say.' }, { status: 400 });
     const voice = VOICES.includes(body.voice) ? body.voice : 'nova';
 
+    // One shared deadline for primary + fallback (never 60s + 60s).
+    const startedAt = Date.now();
     let lbcStatus = 0;
     const key = await lbcApiKey();
     if (key) {
@@ -43,7 +45,7 @@ export default async function (req: Request) {
           method: 'POST',
           headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({ text, voice }),
-          signal: AbortSignal.timeout(60000),
+          signal: AbortSignal.timeout(ttsTimeouts({ hasLbcKey: true }).lbcMs),
         });
         const data: any = await upstream.json().catch(() => ({}));
         if (upstream.ok && data?.audio_base64) {
@@ -54,7 +56,7 @@ export default async function (req: Request) {
     }
 
     try {
-      const speech = await synthesizeSpeechOpenAi({ text, voice });
+      const speech = await synthesizeSpeechOpenAi({ text, voice }, { timeoutMs: ttsTimeouts({ hasLbcKey: Boolean(key), elapsedMs: Date.now() - startedAt }).openAiMs });
       return Response.json(speech);
     } catch (e: any) {
       const status = lbcStatus || e?.status || 502;

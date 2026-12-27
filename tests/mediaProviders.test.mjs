@@ -50,9 +50,9 @@ test('fal blocker classification: exact owner action per failure', () => {
   assert.equal(classifyFalBlocker(503, 'video_not_configured').code, 'fal_not_configured');
   assert.match(classifyFalBlocker(503).action, /Vercel/);
   const access = classifyFalBlocker(401, 'Cannot access application fal-ai/veo3.1');
-  assert.equal(access.code, 'fal_model_access'); assert.match(access.action, /Authorization: Key/);
+  assert.equal(access.code, 'fal_model_access'); assert.match(access.action, /not enabled/);
   assert.equal(classifyFalBlocker(402, 'insufficient balance').code, 'fal_balance');
-  assert.equal(classifyFalBlocker(403).code, 'fal_forbidden');
+  assert.equal(classifyFalBlocker(403).code, 'video_auth_failed');
   assert.equal(classifyFalBlocker(422).code, 'fal_input_invalid');
   assert.equal(classifyFalBlocker(429).retryable, true);
   assert.equal(classifyFalBlocker(500).retryable, true);
@@ -78,4 +78,49 @@ test('wiring: lbcVoice falls back to OpenAI, lbcTranscribe auth-gated, no secret
   const stt = fs.readFileSync(new URL('../base44/functions/lbcTranscribe/entry.ts', import.meta.url), 'utf8');
   assert.match(stt, /auth\.me/); assert.match(stt, /transcribeAudioOpenAi/);
   for (const src of [voice, stt]) assert.doesNotMatch(src, /sk-[A-Za-z0-9]|fal-[A-Za-z0-9]/);
+});
+
+import { ttsTimeouts, cleanSecretValue, TTS_TOTAL_BUDGET_MS } from '../base44/shared/mediaProviders.ts';
+
+test('TTS budget split: primary+fallback share 55s, never stacked 120s', () => {
+  const both = ttsTimeouts({ hasLbcKey: true, elapsedMs: 20000 });
+  assert.equal(both.lbcMs, 20000);
+  assert.equal(both.openAiMs, TTS_TOTAL_BUDGET_MS - 20000);
+  assert.ok(both.lbcMs + both.openAiMs <= TTS_TOTAL_BUDGET_MS);
+  assert.equal(ttsTimeouts({ hasLbcKey: false, elapsedMs: 0 }).openAiMs, TTS_TOTAL_BUDGET_MS);
+  assert.equal(ttsTimeouts({ hasLbcKey: true, elapsedMs: 999999 }).openAiMs, 5000); // floor
+  const voice = fs.readFileSync(new URL('../base44/functions/lbcVoice/entry.ts', import.meta.url), 'utf8');
+  assert.match(voice, /ttsTimeouts/);
+  assert.doesNotMatch(voice, /AbortSignal\.timeout\(60000\)/);
+});
+
+test('secret quote-strip: quoted OPENAI_API_KEY / model values are cleaned', async () => {
+  assert.equal(cleanSecretValue('  "abc123" '), 'abc123');
+  assert.equal(cleanSecretValue("'abc123'"), 'abc123');
+  const calls = [];
+  const fetchFn = async (url, opts) => { calls.push(opts); return { ok: true, status: 200, arrayBuffer: async () => new Uint8Array([1]).buffer }; };
+  await synthesizeSpeechOpenAi({ text: 'hi' }, { env: { OPENAI_API_KEY: '"quoted-key"', OPENAI_TTS_MODEL: "'gpt-4o-mini-tts'" }, fetchFn });
+  assert.equal(calls[0].headers.Authorization, 'Bearer quoted-key');
+  assert.equal(JSON.parse(calls[0].body).model, 'gpt-4o-mini-tts');
+});
+
+test('fal labels coordinate PR76: plain 401 = video_auth_failed, model-access distinct', () => {
+  const plain = classifyFalBlocker(401, 'Invalid API key');
+  assert.equal(plain.code, 'video_auth_failed');
+  assert.match(plain.action, /LBC_API_KEY matches/);
+  assert.match(plain.action, /no quotes or spaces/);
+  assert.doesNotMatch(plain.action, /Bearer/);
+  assert.equal(classifyFalBlocker(401, 'Cannot access application fal-ai/veo3.1').code, 'fal_model_access');
+  assert.equal(classifyFalBlocker(403, 'Forbidden').code, 'video_auth_failed');
+});
+
+test('classifier is wired into videoJobs (not dead code); docs use AGENT_ID', () => {
+  const vj = fs.readFileSync(new URL('../base44/shared/videoJobs.ts', import.meta.url), 'utf8');
+  assert.match(vj, /import \{ classifyFalBlocker \} from '\.\/mediaProviders\.ts'/);
+  assert.match(vj, /const fal = classifyFalBlocker\(status, detail \|\| code\)/);
+  assert.match(vj, /fal\.code === 'fal_model_access'/);
+  assert.match(vj, /'fal_balance'/); // error_code label in videoJobView
+  const docs = fs.readFileSync(new URL('../docs/voice-video-providers.md', import.meta.url), 'utf8');
+  assert.match(docs, /`AGENT_ID`/);
+  assert.match(docs, /OPENAI_AGENT_ID` accepted as alias/);
 });

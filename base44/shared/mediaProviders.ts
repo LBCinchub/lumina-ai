@@ -29,10 +29,32 @@ export const STT_FORMATS: Record<string, string> = {
   wav: 'audio/wav', ogg: 'audio/ogg', flac: 'audio/flac', mpeg: 'audio/mpeg', mpga: 'audio/mpeg',
 };
 
+// Owner may paste a secret with surrounding quotes/spaces (same handling
+// PR #78 adds for AGENT_ID) — strip them so a quoted key does not
+// silently 401 and mask as "provider down".
+export function cleanSecretValue(value: unknown): string {
+  return String(value || '').trim().replace(/^["']+|["']+$/g, '').trim();
+}
+
 async function secret(name: string, env?: Record<string, string>): Promise<string> {
-  if (env && name in env) return String(env[name] || '').trim();
-  try { const r: any = await import('base44:runtime'); const v = r?.secrets?.get?.(name); if (v) return String(v).trim(); } catch (_) { /* env fallback */ }
-  try { return ((globalThis as any).Deno?.env?.get?.(name) || '').trim(); } catch { return ''; }
+  if (env && name in env) return cleanSecretValue(env[name]);
+  try { const r: any = await import('base44:runtime'); const v = r?.secrets?.get?.(name); if (v) return cleanSecretValue(v); } catch (_) { /* env fallback */ }
+  try { return cleanSecretValue((globalThis as any).Deno?.env?.get?.(name) || ''); } catch { return ''; }
+}
+
+// TTS timeout budget: primary + fallback share ONE deadline. Stacking
+// 60s LBC + 60s OpenAI would hold the function (and the call screen)
+// for up to 120s; instead LBC gets 20s and OpenAI gets whatever is
+// left of 55s (full 55s when there is no LBC key to try first).
+export const TTS_TOTAL_BUDGET_MS = 55000;
+export const TTS_LBC_BUDGET_MS = 20000;
+export function ttsTimeouts(opts: { hasLbcKey?: boolean; elapsedMs?: number } = {}) {
+  const elapsed = Math.max(0, Number(opts.elapsedMs) || 0);
+  return {
+    lbcMs: opts.hasLbcKey ? TTS_LBC_BUDGET_MS : 0,
+    openAiMs: Math.max(5000, TTS_TOTAL_BUDGET_MS - elapsed),
+    totalMs: TTS_TOTAL_BUDGET_MS,
+  };
 }
 
 export function cleanVoice(voice: unknown): string {
@@ -71,7 +93,7 @@ export async function synthesizeSpeechOpenAi(
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ model, voice, input: text, response_format: 'mp3' }),
-    signal: AbortSignal.timeout(opts.timeoutMs ?? 60000),
+    signal: AbortSignal.timeout(opts.timeoutMs ?? 30000),
   });
   if (!res.ok) { const e: any = new Error(`OpenAI speech failed (${res.status})`); e.status = res.status; throw e; }
   const buf = new Uint8Array(await res.arrayBuffer());
@@ -119,23 +141,27 @@ export async function transcribeAudioOpenAi(
 }
 
 // Classify a fal.ai failure surfaced through the LBC AI API so the owner
-// gets the exact fix instead of a generic "video failed". The fal key
-// lives in the lbc-ai-api deployment (Vercel), NOT in this repo/Base44:
-// FAL_KEY missing there -> 503 video_not_configured here. A 401
-// "Cannot access application fal-ai/..." means the key was rejected for
-// that model: wrong auth scheme in lbc-ai-api (fal wants
-// `Authorization: Key <FAL_KEY>`, not Bearer), a key scoped/limited to
-// other models, or an empty prepaid balance.
+// gets the exact fix instead of a generic "video failed". Labels and
+// wording coordinate with PR #76 (videoJobs fal-401 split) and the
+// existing error_code values in videoJobView — do not invent parallel
+// names. Two different 401s must not be conflated (PR #76):
+//  - "Cannot access application fal-ai/..." = key accepted, that model
+//    not enabled for it -> alternate fal models may work (videoJobs
+//    already falls back); label fal_model_access.
+//  - Plain 401/403 = a key was rejected (Base44 LBC_API_KEY mismatch
+//    with Vercel, or invalid FAL_KEY there); label video_auth_failed.
+// The fal key lives in the lbc-ai-api deployment (Vercel Production) as
+// FAL_KEY, NOT in this repo/Base44; missing there -> 503 here.
 export function classifyFalBlocker(status: number, detail: unknown = ''): { code: string; action: string; retryable: boolean } {
   const d = String(detail || '').toLowerCase();
   if (status === 503 || d.includes('video_not_configured') || d.includes('fal_not_configured'))
     return { code: 'fal_not_configured', retryable: false, action: 'Add FAL_KEY to the lbc-ai-api project in Vercel (Production) and redeploy. It does not belong in Base44 or this repo.' };
-  if (status === 402 || /balance|insufficient|credit/.test(d))
-    return { code: 'fal_balance', retryable: false, action: 'fal.ai prepaid balance is empty/locked. Top up credits on the fal.ai account that owns FAL_KEY.' };
-  if (status === 401 || d.includes('cannot access application'))
-    return { code: 'fal_model_access', retryable: false, action: 'fal rejected the key for this model. In lbc-ai-api send Authorization: Key <FAL_KEY> (not Bearer); check the key scope/model allowlist covers fal-ai/veo3.1 (or the fallback models) and the prepaid balance is funded.' };
-  if (status === 403)
-    return { code: 'fal_forbidden', retryable: false, action: 'fal key scope does not permit this endpoint/model. Create an API-scope key without a model restriction that excludes video, update FAL_KEY in Vercel, redeploy lbc-ai-api.' };
+  if (status === 402 || /insufficient|balance|credit|payment required|exhausted/.test(d))
+    return { code: 'fal_balance', retryable: false, action: 'fal.ai has no balance for API video generation. Free dashboard generations do not cover API calls — add credits at fal.ai, then tap Try Again.' };
+  if (/cannot access application|no access to|not enabled|model[^.]*?(not found|unavailable|not available)/.test(d))
+    return { code: 'fal_model_access', retryable: false, action: 'The fal key was accepted but that model is not enabled for it. Alternate fal models are tried automatically; if all fail, enable the model for the key/account at fal.ai.' };
+  if (status === 401 || status === 403 || /unauthorized|invalid.*key|authentication/.test(d))
+    return { code: 'video_auth_failed', retryable: false, action: 'One of the two keys was rejected. Owner checks in order: 1) Base44 LBC_API_KEY matches the Vercel lbc-ai-api password, 2) FAL_KEY in Vercel (lbc-ai-api, Production) is a valid fal key pasted with no quotes or spaces, then redeploy lbc-ai-api and tap Try Again.' };
   if (status === 404)
     return { code: 'fal_model_not_found', retryable: false, action: 'fal endpoint id not found. Verify the model id in lbc-ai-api against fal.ai/models (e.g. fal-ai/veo3.1/lite).' };
   if (status === 422)
@@ -144,7 +170,7 @@ export function classifyFalBlocker(status: number, detail: unknown = ''): { code
     return { code: 'fal_rate_limited', retryable: true, action: 'fal rate/concurrency limit. Retry later; do not resubmit blindly if a request_id may already exist.' };
   if (status >= 500)
     return { code: 'fal_upstream_error', retryable: true, action: 'fal/LBC API server error. Retry the same job; finished scenes are kept.' };
-  return { code: 'fal_unknown', retryable: false, action: 'Unclassified video failure. Check lbc-ai-api logs for the fal status/detail (never log the key).' };
+  return { code: 'video_failed', retryable: false, action: 'Unclassified video failure. Check lbc-ai-api logs for the fal status/detail (never log the key).' };
 }
 
 // Presence-only provider map for diagnostics/docs. Booleans only — a
