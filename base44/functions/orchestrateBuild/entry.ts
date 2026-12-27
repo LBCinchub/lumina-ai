@@ -44,10 +44,13 @@ async function buildHtml(base44, { request, design, currentHtml }) {
   try {
     const res = await invokeLbcAi(base44, {
       prompt: `${HTML_RULES}\n\nDESIGN DIRECTION:\n${design}\n\nUSER REQUEST:\n${request}${current}`,
+      // Full-page HTML routinely outlives the 60s chat cap; without a
+      // longer agent budget the builder silently fell back to LBC.
+      agent_timeout_ms: 110000,
     });
     const html = extractHtml(res);
     if (html && html.length > 45000) {
-      const retry = await invokeLbcAi(base44, { prompt: `${HTML_RULES}\n\nRewrite this page MUCH more compactly, under 40,000 characters, keeping all sections:\n${html.slice(0,60000)}` }).catch(() => null);
+      const retry = await invokeLbcAi(base44, { agent_timeout_ms: 110000, prompt: `${HTML_RULES}\n\nRewrite this page MUCH more compactly, under 40,000 characters, keeping all sections:\n${html.slice(0,60000)}` }).catch(() => null);
       const compact = extractHtml(retry);
       return compact && compact.length < html.length ? compact : html;
     }

@@ -164,6 +164,7 @@ export default async function(req) {
     const live_search = liveSearchRaw === true || liveSearchRaw === 'true' || liveSearchRaw === 1;
     let liveSearchStatus = { requested: live_search, used: false, degraded: false, reason: live_search && file_urls?.length ? 'attachments_pause_live_search' : undefined };
     let visionStatus = { vision_used: false, images: 0, denial_retry: false };
+    let providerStatus = { provider: 'none' }; // diagnostics: agent|lbc|deterministic|search|none
 
     if (!conversation_id || (!message && (!file_urls || !file_urls.length) && !inline_images.length)) {
       return Response.json({ error: 'Missing conversation_id or message' }, { status: 400 });
@@ -562,6 +563,7 @@ Respond directly without prefixing your role name.`;
             prompt: synthesisPrompt(`${LBC_SYSTEM_PROMPT}\n${ecosystemSection}`, msgText, report),
             model: MAIN_CHAT_MODEL,
             onVisionStatus: (v) => { visionStatus = v; },
+            onProviderStatus: (v) => { providerStatus = v; },
             // Attached files/photos go to the synthesis too — research
             // must not answer as if the attachment was never sent.
             ...(file_urls?.length ? { file_urls } : {}),
@@ -598,7 +600,7 @@ Respond directly without prefixing your role name.`;
       if (text) await db.entities.Message.create({ conversation_id, role: 'assistant', content: text, owner_email: user.email });
       (async () => { try { await base44.entities.Conversation.update(conversation_id, { last_message_at: new Date().toISOString() }); } catch (_) {} })();
       const primary = text || toolImages[toolImages.length - 1];
-      return Response.json({ content: primary, images: text ? toolImages : toolImages.slice(0, -1), vision: visionStatus, live_search: { requested: live_search, used: wantsResearch && /\]\(<?https?:\/\//.test(primary), degraded: wantsResearch && !/\]\(<?https?:\/\//.test(primary) } });
+      return Response.json({ content: primary, images: text ? toolImages : toolImages.slice(0, -1), vision: visionStatus, provider: providerStatus, live_search: { requested: live_search, used: wantsResearch && /\]\(<?https?:\/\//.test(primary), degraded: wantsResearch && !/\]\(<?https?:\/\//.test(primary) } });
     }
 
     // --- Memory extraction and the first-turn title need only the user's
@@ -650,6 +652,7 @@ Return ONLY the prompt text, nothing else.`
         live_search_query: liveWeb ? String(message || '') : undefined, timezone,
         onLiveSearchStatus: (s) => { liveSearchStatus = s; },
         onVisionStatus: (s) => { visionStatus = s; },
+        onProviderStatus: (s) => { providerStatus = s; },
         model: liveWeb ? 'gemini_3_flash' : MAIN_CHAT_MODEL,
         ...(file_urls && file_urls.length ? { file_urls } : {}),
         ...(inline_images.length ? { inline_images, vision_question: String(message || '') } : {}),
@@ -690,6 +693,7 @@ Return ONLY the prompt text, nothing else.`
       content: assistantContent,
       live_search: liveSearchStatus,
       vision: visionStatus,
+      provider: providerStatus,
       memory: memoryUpdates,
       continuity: { memory: continuity.memoryStatus, recall: continuity.recallStatus, settings_ok: continuity.settingsOk },
     });
