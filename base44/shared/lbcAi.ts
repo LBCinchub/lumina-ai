@@ -10,7 +10,8 @@
 //
 // Primary: owner's OpenAI LBC Ultra agent (gpt-6.3-astra,
 // agent_6b3054aefc7c81918c9342859091122b) when the OPENAI_API_KEY
-// server secret is set (OPENAI_AGENT_ID optionally overrides the id).
+// server secret is set (AGENT_ID optionally overrides the id;
+// OPENAI_AGENT_ID accepted as alias).
 // Fallback: the unified LBC AI API (LBC_API_KEY secret). No secret in
 // code or frontend; Base44 InvokeLLM / integration credit is not used.
 //
@@ -20,7 +21,7 @@
 // Vision: attached images are fetched (own media host only) and sent
 // as image input to the agent, or base64 to the LBC API fallback.
 
-import { hostedLiveSearch, deriveSearchQuery, sourcesPromptBlock, sourcesFooter, currentDateLine, isWeatherQuery, weatherSource, deterministicWeatherAnswer, weatherPlace } from './liveSearch.ts';
+import { hostedLiveSearch, deriveSearchQuery, sourcesPromptBlock, sourcesFooter, currentDateLine, isWeatherQuery, weatherSource, deterministicWeatherAnswer, isPureWeatherQuery } from './liveSearch.ts';
 import { sanitizeInlineImages } from './attachmentMetadata.ts';
 import { validateCitations } from './citations.ts';
 import { lbcApiKey } from './lbcApiKey.ts';
@@ -154,19 +155,7 @@ export async function readCappedBytes(res: any, cap: number): Promise<Uint8Array
  * @param params Same shape as Core.InvokeLLM params.
  * @returns String reply, or parsed object when response_json_schema is set.
  */
-// Overall deadline for one photo turn: agent + denial retry + LBC full +
-// compact retry share this budget instead of stacking their individual
-// caps (40+30+45+30s) past the chat function call's lifetime.
-export const VISION_OVERALL_DEADLINE_MS = 95000;
-// Timeout for one stage given time left and time reserved for later
-// stages; 0 = skip the stage (not enough budget to be worth starting).
-export function stageTimeout(capMs: number, remainingMs: number, reserveMs = 0): number {
-  const available = remainingMs - reserveMs;
-  return available < 3000 ? 0 : Math.min(capMs, available);
-}
-
 export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promise<any> {
-  const startedAt = Date.now();
   // Owner rule: use the LBC API (lbc-ai-api), not Base44 InvokeLLM /
   // integrations. Live search = deterministic weather or hosted search
   // sources, synthesized by the LBC API below. No grounded InvokeLLM.
@@ -184,9 +173,12 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
       const sources = await weatherSource(query, fetch, (params as any).timezone).catch(() => []);
       if (sources.length) {
         onLiveSearchStatus?.({ requested: true, used: true, degraded: false, provider: 'open-meteo', sources: sources.map(x => x.url) });
-        const placeName = weatherPlace(query, (params as any).timezone);
-        const extra = query.replace(new RegExp(placeName.replace(/[^a-z ]/gi, ''), 'gi'), '').replace(/\b(weather|forecast|temperature|raining|snowing|windy|humidity|sunny|cloudy|hot|cold|warm|it|today|current|now|in|for|at|please|cite|sources|with|links|what|is|the|date|and|there|ontario|canada|how|like|outside|hi|hello|hey|thanks|thank|good|morning|afternoon|evening|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december)\b/gi, '').replace(/[^a-z]/gi, '');
-        if (extra.length < 4) return deterministicWeatherAnswer(sources, Date.now(), (params as any).timezone);
+        // Pure weather asks — including "check online whats the weather
+        // in toronto today and for next week" — answer deterministically
+        // from the fetched Open-Meteo source (weekly rows included),
+        // with citations and no model call. Extra topics fall through
+        // to the model with the same source as citable context.
+        if (isPureWeatherQuery(query, (params as any).timezone)) { (params as any).onProviderStatus?.({ provider: 'deterministic' }); return deterministicWeatherAnswer(sources, Date.now(), (params as any).timezone); }
         citeSources = sources;
         params = { ...params, add_context_from_internet: false, prompt: String(params.prompt || '') + sourcesPromptBlock(sources, currentDateLine(Date.now(), (params as any).timezone)) };
       }
@@ -244,22 +236,14 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
   // (invented links stripped, incl. zero-source searches), JSON source
   // replacement for research, and the sources footer.
   let denialRetry = false;
-  // Which provider actually read the photo (diagnostics only, no secrets):
-  // surfaced in the chat response `vision` field so a live failure says
-  // where it died instead of only "Something went wrong".
-  let visionProvider: string | null = null;
-  let visionError: string | null = null;
-  const overallMs = Number((params as any).overall_timeout_ms) > 0
-    ? Number((params as any).overall_timeout_ms)
-    : images.length ? VISION_OVERALL_DEADLINE_MS : 150000;
-  const remainingMs = () => startedAt + overallMs - Date.now();
-  const COULD_NOT_READ = 'I received your photo, but I could not read it clearly this time. Please try sending it again.';
+  let providerUsed = 'none'; // 'agent' | 'lbc' | 'deterministic' | 'search' | 'none' — diagnostics only, no secrets
   const finalize = (rawText: string): any => {
     let text = rawText;
     if (citeSources.length && /weather|forecast/i.test(citeSources[0]?.title || '') && !/°\s*C/.test(text) && !params.response_json_schema) {
       text = deterministicWeatherAnswer(citeSources, Date.now(), (params as any).timezone) + '\n\n' + text;
     }
-    (params as any).onVisionStatus?.({ vision_used: images.length > 0, images: images.length, denial_retry: denialRetry, ...(images.length ? { provider: visionProvider, error_code: visionError } : {}) });
+    (params as any).onVisionStatus?.({ vision_used: images.length > 0, images: images.length, denial_retry: denialRetry });
+    (params as any).onProviderStatus?.({ provider: providerUsed });
     if (searchAttempted && !params.response_json_schema) text = validateCitations(text, citeSources);
     if (params.response_json_schema) {
       const parsed: any = parseJsonReply(text);
@@ -290,96 +274,50 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
   // dedicated retry) falls back to the LBC API below.
   let agentDeniedVision = false;
   try {
-    // Stages share the overall deadline, reserving time for the LBC
-    // fallback, or the platform kills the turn and the user only sees
-    // "Something went wrong".
-    const agentTimeout = stageTimeout(images.length ? 40000 : 60000, remainingMs(), images.length ? 20000 : 0);
-    if (!agentTimeout) throw new Error('overall deadline: agent stage skipped');
-    const agentText = await invokeOpenAiAgent(prompt, { images, timeoutMs: agentTimeout });
-    if (agentText.trim() && !(images.length && isVisionDenial(agentText))) { visionProvider = 'agent'; return finalize(agentText); }
+    const agentText = await invokeOpenAiAgent(prompt, { images, timeoutMs: (params as any).agent_timeout_ms });
+    if (agentText.trim() && !(images.length && isVisionDenial(agentText))) { providerUsed = 'agent'; return finalize(agentText); }
     if (images.length && agentText.trim()) {
+      denialRetry = true;
+      const retryText = await invokeOpenAiAgent(visionRetryPrompt(), { images }).catch(() => '');
+      if (retryText.trim() && !isVisionDenial(retryText)) { providerUsed = 'agent'; return finalize(retryText); }
       agentDeniedVision = true;
-      const retryTimeout = stageTimeout(30000, remainingMs(), 20000);
-      if (retryTimeout) {
-        denialRetry = true;
-        const retryText = await invokeOpenAiAgent(visionRetryPrompt(), { images, timeoutMs: retryTimeout }).catch(() => '');
-        if (retryText.trim() && !isVisionDenial(retryText)) { visionProvider = 'agent'; return finalize(retryText); }
-      }
     }
-  } catch (_) { if (images.length) visionError = 'agent_failed'; /* fall back to LBC API */ }
+  } catch (_) { /* fall back to LBC API */ }
   if (!key) {
-    if (agentDeniedVision && !params.response_json_schema) { visionProvider = 'none'; visionError = 'vision_denied_no_fallback'; return finalize(COULD_NOT_READ); }
-    if (citeSources.length && !params.response_json_schema) return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources);
+    if (agentDeniedVision && !params.response_json_schema) return finalize('I received your photo, but I could not read it clearly this time. Please try sending it again.');
+    if (citeSources.length && !params.response_json_schema) { (params as any).onProviderStatus?.({ provider: 'search' }); return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources); }
     throw new Error('No AI provider configured (set OPENAI_API_KEY or LBC_API_KEY secret in Base44)');
   }
-  // mode 'full': every image in `images` plus the first duplicated as
-  // image_base64 (the shape the API has always been sent). mode 'compact':
-  // first image only, image_base64 only, no duplication — the retry shape
-  // when the full payload (huge chat prompt + duplicated base64) is what
-  // timed out / was rejected upstream. Every call is time-bounded; an
-  // unbounded fetch here hung the whole chat turn into a platform 500.
-  const callApi = async (input: string, tier: string, mode: 'full' | 'compact' | 'none', timeoutMs = 45000) => {
+  const callApi = async (input: string, tier: string, withImages: boolean) => {
     const r = await fetch(LBC_AI_API_URL, {
       method: 'POST',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(timeoutMs),
-      body: JSON.stringify({ input, tier, ...(mode === 'full' && images.length ? { images, image_base64: images[0].split(',')[1], image_mime: firstMime } : mode === 'compact' && images.length ? { image_base64: images[0].split(',')[1], image_mime: firstMime } : {}) }),
+      body: JSON.stringify({ input, tier, ...(withImages && images.length ? { images, image_base64: images[0].split(',')[1], image_mime: firstMime } : {}) }),
     });
     const d: any = await r.json().catch(() => ({}));
     return { ok: r.ok, status: r.status, text: typeof d?.text === 'string' ? d.text : '', error: d?.error };
   };
-  // Compact vision retry: short dedicated prompt, first photo only,
-  // balanced tier (the extension planner's proven screenshot shape).
-  // Returns usable text or '' — never throws.
-  const compactVisionRetry = async (): Promise<string> => {
-    denialRetry = true;
-    const compactTimeout = stageTimeout(30000, remainingMs());
-    if (!compactTimeout) { visionError = 'deadline_exceeded'; return ''; }
-    try {
-      const retry = await callApi(visionRetryPrompt(), 'balanced', 'compact', compactTimeout);
-      if (retry.ok && retry.text.trim() && !isVisionDenial(retry.text)) { visionProvider = 'lbc_compact'; visionError = null; return retry.text; }
-      visionError = retry.ok ? 'vision_denied' : `lbc_compact_http_${retry.status}`;
-    } catch (_) { visionError = 'lbc_compact_failed'; }
-    return '';
-  };
-  let res: { ok: boolean; status: number; text: string; error?: string } | null = null;
-  // Reserve compact-retry time on photo turns; if the budget is nearly
-  // gone, skip the full-payload call and go straight to compact/honest.
-  const fullTimeout = stageTimeout(45000, remainingMs(), images.length ? 15000 : 0);
-  try {
-    if (fullTimeout) res = await callApi(prompt, images.length ? 'best' : tierForModel(params.model), images.length ? 'full' : 'none', fullTimeout);
-    else if (images.length) visionError = 'deadline_exceeded';
-    else throw new Error('overall deadline exceeded');
-  }
-  catch (e) {
-    if (citeSources.length && !params.response_json_schema) return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources);
-    if (!images.length || params.response_json_schema) throw e;
-    visionError = 'lbc_failed';
-  }
-  if (!res || !res.ok || !res.text.trim()) {
-    if (citeSources.length && !params.response_json_schema) return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources);
-    if (!images.length || params.response_json_schema) {
-      throw new Error(res?.error || `LBC AI API request failed (${res?.status || 'no response'})`);
-    }
-    // Photo turn, full-payload call failed/empty: one compact retry, then
-    // an honest could-not-read reply — never a thrown 500 ("Something
-    // went wrong") for a photo the user can simply resend.
-    if (res && !res.ok) visionError = `lbc_http_${res.status}`;
-    else if (res) visionError = 'lbc_empty_reply';
-    const compact = await compactVisionRetry();
-    if (compact) return finalize(compact);
-    visionProvider = 'none';
-    return finalize(COULD_NOT_READ);
+  let res: { ok: boolean; status: number; text: string; error?: string };
+  try { res = await callApi(prompt, images.length ? 'best' : tierForModel(params.model), true); }
+  catch (e) { if (citeSources.length && !params.response_json_schema) { (params as any).onProviderStatus?.({ provider: 'search' }); return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources); } throw e; }
+  if (!res.ok) {
+    if (citeSources.length && !params.response_json_schema) { (params as any).onProviderStatus?.({ provider: 'search' }); return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources); }
+    throw new Error(res.error || `LBC AI API request failed (${res.status})`);
   }
   let text = res.text;
-  if (images.length) { visionProvider = 'lbc'; visionError = null; }
   if (images.length && isVisionDenial(text)) {
+    denialRetry = true;
     // Hard-test failure: model denied the inline photo — the full chat prompt
-    // (history + persona) drowns the image. Retry once compact: short
-    // dedicated vision prompt, first photo only, no history to contradict it.
-    const compact = await compactVisionRetry();
-    text = compact || COULD_NOT_READ;
-    if (!compact) visionProvider = 'none';
+    // (history + persona) drowns the image. Retry once with a short dedicated
+    // vision prompt on the best tier, image only, no history to contradict it.
+    try {
+      const retry = await callApi(visionRetryPrompt(), 'best', true);
+      if (retry.ok && retry.text.trim() && !isVisionDenial(retry.text)) text = retry.text;
+      else text = 'I received your photo, but I could not read it clearly this time. Please try sending it again.';
+    } catch (_) {
+      text = 'I received your photo, but I could not read it clearly this time. Please try sending it again.';
+    }
   }
+  providerUsed = 'lbc';
   return finalize(text);
 }
