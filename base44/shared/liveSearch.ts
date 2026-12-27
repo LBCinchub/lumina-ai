@@ -231,8 +231,37 @@ export function stripWeatherProductCompounds(query: string): string {
     .replace(/\bweather[- ]?(?:proof|resistant|sealed|tight|ready)\b/gi, ' ')
     .replace(/\bweather\s+(?:tires?|tyres?|jackets?|gear|clothing|boots?|mats?|floor mats?|covers?|stripping|seal(?:ant)?|station|app|channel|map|radar|alerts?|warnings?)\b/gi, ' ');
 }
-export function isWeatherQuery(query:string):boolean{const q=stripWeatherProductCompounds(query);return WEATHER.test(q)&&!/\b(tomorrow|weekend|next week)\b/i.test(q)&&!(/\b(price|buy|shop|tires?|turbine|for sale)\b/i.test(q)&&!/\b(weather|forecast)\b/i.test(q))}
-const PLACE_STOP = new Set(("good morning afternoon evening thanks thank ok okay whats what's hey hi hello show give get find search look up how tell check me today tonight tomorrow now right please cite sources source links link with and what is are the a an on in for at near like outside currently weather forecast temperature raining snowing windy humid conditions this next there here it its do does will be going friday saturday sunday monday tuesday wednesday thursday weekend").split(' '));
+// Tomorrow / weekend / next-week phrasing is still a weather question:
+// excluding it (the old behaviour) sent "weather in Toronto today and for
+// next week" to generic web search, where relevance filtering required
+// the literal words "next week" in a source, found none, and degraded to
+// "grounding unavailable" with no citations. The deterministic
+// Open-Meteo path below answers these ranges directly instead.
+export function isWeatherQuery(query:string):boolean{const q=stripWeatherProductCompounds(query);return WEATHER.test(q)&&!(/\b(price|buy|shop|tires?|turbine|for sale)\b/i.test(q)&&!/\b(weather|forecast)\b/i.test(q))}
+// How many daily forecast rows to fetch (today is row 0). "Today and for
+// next week" / 7-day means today plus the following 7 days = 8 rows;
+// "tomorrow" is today plus tomorrow; a weekend can be up to a week away,
+// so it also needs the full 8 rows to reach it.
+export function weatherForecastDays(query:string):number{
+ const q=String(query||'').toLowerCase();
+ if(/\b(next week|this week|weekly|week ahead|coming week|for the week|next (?:7|seven) days?|7[- ]day|seven[- ]day|weekend|next few days|coming days)\b/.test(q))return 8;
+ if(/\btomorrow\b/.test(q))return 2;
+ return 1;
+}
+// True when the message asks only for the weather itself (framing like
+// "check online whats … today and for next week" included), so the
+// deterministic answer can be returned as-is. Any extra topic — coat
+// advice, tire prices, driving — stays for the model, with the fetched
+// weather source handed to it as citable context.
+export function isPureWeatherQuery(query:string,timezone?:string):boolean{
+ const place=weatherPlace(query,timezone);
+ let rest=String(query||'').toLowerCase();
+ for(const token of place.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean))
+  rest=rest.replace(new RegExp(`\\b${token.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}\\b`,'g'),' ');
+ rest=rest.replace(/\b(weather|forecast|temperature|raining|snowing|windy|humidity|sunny|cloudy|hot|cold|warm|conditions|it|today|tonight|tomorrow|current|currently|now|in|for|at|near|on|over|during|please|cite|sources|source|with|links|link|what|whats|is|are|the|a|an|date|and|there|here|ontario|canada|how|like|outside|hi|hello|hey|thanks|thank|good|morning|afternoon|evening|check|online|search|google|look|up|find|get|show|tell|me|give|will|be|going|this|next|week|weekly|weekend|day|days|seven|coming|ahead|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december)\b/gi,' ');
+ return rest.replace(/[^a-z]/g,'').length<4;
+}
+const PLACE_STOP = new Set(("good morning afternoon evening thanks thank ok okay whats what's hey hi hello show give get find search look up how tell check me today tonight tomorrow now right please cite sources source links link with and what is are the a an on in for at near like outside currently weather forecast temperature raining snowing windy humid conditions this next there here it its do does will be going friday saturday sunday monday tuesday wednesday thursday weekend week weekly online day days seven coming ahead over during").split(' '));
 const STATE_SUFFIX = new Set(('california ontario texas florida arizona nevada oregon washington alberta quebec manitoba saskatchewan colorado illinois ohio georgia virginia pennsylvania michigan minnesota wisconsin missouri tennessee indiana maryland massachusetts connecticut utah idaho montana wyoming kansas nebraska iowa arkansas mississippi alabama kentucky louisiana oklahoma vermont maine hawaii alaska delaware canada usa us uk england scotland wales ireland australia ca on tx fl az nv or wa ny bc ab qc mb sk ns nb co il oh ga va pa mi mn wi mo tn in md ma ct ut id mt wy ks ne ia ar ms al ky la ok vt me hi ak de ri nj nm nh nc sc nd sd wv pe nl yt nt nu dc').split(' '));
 const STATE_PHRASE_SUFFIX = ['new york', 'british columbia', 'nova scotia', 'new brunswick', 'rhode island', 'new jersey', 'new mexico', 'new hampshire', 'north carolina', 'south carolina', 'north dakota', 'south dakota', 'west virginia'];
 function cleanPlaceCandidate(candidate: string): string {
@@ -298,15 +327,37 @@ export async function weatherSource(query:string,fetchFn:typeof fetch=fetch,time
   if(!loc){let g; for(let a=0;a<2;a++){ try{g=await fetchFn(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(place)}&count=5&language=en&format=json`,{signal:AbortSignal.timeout(6000)}); if(g.ok)break;}catch(e){ if(a)throw e; await new Promise(r=>setTimeout(r,300)); } }
    if(!g.ok)return[]; const gj:any=await g.json(); const results=gj?.results||[];
    loc=(/\b(ontario|canada)\b/i.test(query)?results.find((r:any)=>r.country_code==='CA'):null)||results[0]; if(!loc)return[];}
-  const url=`https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto`;
+  const days=weatherForecastDays(query);
+  const url=`https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=${days}&timezone=auto`;
   let j:any=null; for(let attempt=0;attempt<2&&!j;attempt++){ try{ const r=await fetchFn(url,{signal:AbortSignal.timeout(6000)}); if(!r.ok)throw new Error('open-meteo '+r.status); j=await r.json(); }catch(e){ if(attempt)throw e; await new Promise(res=>setTimeout(res,300)); } }
   const c=j.current||{}; const d=j.daily||{};
   if(c.temperature_2m===undefined&&d.temperature_2m_max?.[0]===undefined)throw new Error('open-meteo empty');
   const COND:Record<number,string>={0:'clear sky',1:'mainly clear',2:'partly cloudy',3:'overcast',45:'fog',48:'fog',51:'light drizzle',53:'drizzle',55:'drizzle',61:'light rain',63:'rain',65:'heavy rain',71:'light snow',73:'snow',75:'heavy snow',80:'rain showers',81:'rain showers',82:'heavy rain showers',85:'snow showers',86:'snow showers',95:'thunderstorm'};
   const parts=[c.temperature_2m!==undefined?`${c.temperature_2m}°C${COND[c.weather_code]?` (${COND[c.weather_code]})`:''}`:'',c.apparent_temperature!==undefined?`feels like ${c.apparent_temperature}°C`:'',c.relative_humidity_2m!==undefined?`humidity ${c.relative_humidity_2m}%`:'',c.wind_speed_10m!==undefined?`wind ${c.wind_speed_10m} km/h`:''].filter(Boolean);
-  const snippet=`${loc.name} weather at ${c.time||''} ${j.timezone||loc.timezone||''}: ${parts.join(', ')}.${d.temperature_2m_max?.[0]!==undefined?` Today high ${d.temperature_2m_max[0]}°C low ${d.temperature_2m_min?.[0]}°C${d.precipitation_probability_max?.[0]!==undefined?`, precipitation probability ${d.precipitation_probability_max[0]}%`:''}.`:''}`;
+  let snippet=`${loc.name} weather at ${c.time||''} ${j.timezone||loc.timezone||''}: ${parts.join(', ')}.${d.temperature_2m_max?.[0]!==undefined?` Today high ${d.temperature_2m_max[0]}°C low ${d.temperature_2m_min?.[0]}°C${d.precipitation_probability_max?.[0]!=null?`, precipitation probability ${d.precipitation_probability_max[0]}%`:''}.`:''}`;
+  if(days>1){
+   // Daily rows are local dates (timezone=auto): format from the
+   // YYYY-MM-DD components in UTC so the weekday never shifts a day.
+   const rows:string[]=[];
+   const count=Math.min(days,Array.isArray(d.temperature_2m_max)?d.temperature_2m_max.length:0);
+   for(let i=0;i<count;i++){
+    const raw=String(d.time?.[i]||''); const m=raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const label=m?new Intl.DateTimeFormat('en-CA',{timeZone:'UTC',weekday:'short',month:'short',day:'numeric'}).format(new Date(Date.UTC(+m[1],+m[2]-1,+m[3]))):`Day ${i+1}`;
+    const cond=COND[d.weather_code?.[i]];
+    rows.push(`- ${label}${i===0?' (today)':''}: ${cond?`${cond}, `:''}high ${d.temperature_2m_max[i]}°C, low ${d.temperature_2m_min?.[i]}°C${d.precipitation_probability_max?.[i]!=null?`, precipitation probability ${d.precipitation_probability_max[i]}%`:''}`);
+   }
+   if(rows.length>1)snippet+=`\n\n${loc.name} forecast (${rows.length===8?'today and the next 7 days':rows.length===2?'today and tomorrow':`next ${rows.length} days starting today`}):\n${rows.join('\n')}`;
+   else snippet+=`\n\nThe multi-day forecast could not be fetched this time — only today's weather above is live.`;
+  }
   return [{title:`${loc.name} weather forecast — Open-Meteo`,url,snippet}];
- }catch{ return known?.ec?environmentCanadaToronto(fetchFn):[]; }
+ }catch{
+  if(!known?.ec)return[];
+  const ec=await environmentCanadaToronto(fetchFn);
+  // Environment Canada fallback is current conditions only: say so
+  // plainly instead of presenting it as the weekly forecast asked for.
+  if(ec.length&&weatherForecastDays(query)>1)ec[0]={...ec[0],snippet:`${ec[0].snippet}\n\nThe multi-day forecast could not be fetched this time — only the current conditions above are live.`};
+  return ec;
+ }
 }
 export function deterministicWeatherAnswer(sources:LiveSource[],nowMs:number=Date.now(),timezone?:string):string{
  if(!sources.length)return'';
