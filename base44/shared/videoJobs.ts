@@ -5,7 +5,10 @@ import { invokeLbcAi } from './lbcAi.ts';
 // the returned file is verified to be a real video and stored privately.
 //
 // Provider: fal.ai Veo 3.1 Lite via the LBC AI API (POST /v1/video), so
-// rendering does not spend Base44 integration credits. Clips are 4, 6 or 8
+// rendering does not spend Base44 integration credits. NOT OpenAI Sora:
+// OpenAI shut down the Sora 2 models and Videos API on 2026-09-24 with no
+// replacement, so the Base44 OPENAI_API_KEY (chat agent) cannot generate
+// video — do not wire it up here. See docs/video-provider.md. Clips are 4, 6 or 8
 // seconds (aspect 16:9 or 9:16). Longer videos are therefore
 // built as a storyboard of consecutive scenes (up to 2 minutes total), one
 // scene per runVideoJob call so no single function invocation has to render
@@ -41,24 +44,28 @@ export function upstreamDetail(data: any): string {
 // back to Base44 GenerateVideo (pre-setup behaviour). A 503 from the API
 // means FAL_KEY is missing in Vercel: surfaced as fal_not_configured so
 // the user sees a clear setup message instead of a generic failure.
-export async function lbcVideoClient(fetchImpl: any = fetch) {
-  const key = await lbcApiKey();
+export async function lbcVideoClient(fetchImpl: any = fetch, keyOverride?: string) {
+  const key = keyOverride !== undefined ? String(keyOverride).trim() : await lbcApiKey();
   if (!key) return null;
   const headers = { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
   return {
     async submit({ prompt, duration_seconds, aspect_ratio }: any) {
-      // Fal 401 hard-test: "Cannot access application fal-ai/veo3.1" — the
-      // default app may not be enabled for the key. Fall back through
-      // cheaper/alternate fal models via the LBC API before giving up;
-      // transient 429/5xx also retry. Auth/balance errors that persist on
-      // every model surface once with the last detail (exact blocker).
+      // Two different 401s must not be conflated:
+      //  - "Cannot access application fal-ai/veo3.1": the key is accepted
+      //    but that model/app is not enabled for it -> alternate fal
+      //    models may work, so fall back through them.
+      //  - Plain invalid/unauthorized key (or LBC_API_KEY mismatch with
+      //    the Vercel API): every model will fail with the same key.
+      //    Trying variants only masks the root cause (and the last
+      //    variant's error replaced the real one), so stop at once and
+      //    surface the first, default-model detail.
       const variants: any[] = [
         {},
         { model: 'fal-ai/veo3.1/lite', audio: false },
         { model: 'fal-ai/veo3.1/fast', audio: false },
         { model: 'fal-ai/kling-video/v2.1/standard/text-to-video', audio: false },
       ];
-      let lastErr: Error | null = null;
+      let firstErr: Error | null = null;
       for (let i = 0; i < variants.length; i++) {
         try {
           const res = await fetchImpl(LBC_VIDEO_API, {
@@ -68,15 +75,20 @@ export async function lbcVideoClient(fetchImpl: any = fetch) {
           const data = await res.json().catch(() => ({}));
           if (res.status === 503 || data?.error === 'video_not_configured') throw new Error('fal_not_configured');
           if (res.ok && data?.request_id) return { request_id: variants[i].model ? `${data.request_id}|${variants[i].model}` : String(data.request_id) };
-          lastErr = new Error(`video_submit_failed:${res.status}:${upstreamDetail(data)}`);
-          if (![401, 403, 404, 422].includes(res.status)) break; // only definitive model-access errors fall back; timeout/429/5xx may have landed upstream
+          const detail = upstreamDetail(data);
+          if (!firstErr) firstErr = new Error(`video_submit_failed:${res.status}:${detail}`);
+          const modelAccess = /cannot access application|no access to|not enabled|model[^.]*?(not found|unavailable|not available)/i.test(detail);
+          // Fall back only when another model could plausibly succeed:
+          // model-access errors, unknown model (404), or model-specific
+          // validation (422). Plain 401/403 = a key was rejected; stop.
+          if (!modelAccess && ![404, 422].includes(res.status)) break;
         } catch (e: any) {
           if (e?.message === 'fal_not_configured') throw e;
           throw e; // network/timeout: submit may have landed — never resubmit variants
         }
         if (i < variants.length - 1) await new Promise((r) => setTimeout(r, 400 * (i + 1)));
       }
-      throw lastErr || new Error('video_submit_failed:0:');
+      throw firstErr || new Error('video_submit_failed:0:');
     },
     async status(request_id: string) {
       const [rid, model] = String(request_id).split('|');
@@ -407,7 +419,7 @@ export async function runVideoJob({ base44, db, user, jobId, fetchImpl = fetch, 
       : status === 402 || /insufficient|balance|credit|payment required|exhausted/.test(lower)
         ? `fal.ai has no balance for API video generation (upstream ${status || 402}${detail ? `: ${detail}` : ''}). Free dashboard generations do not cover API calls — add credits at fal.ai, then tap Try Again. Finished scenes are saved.`
         : status === 401 || status === 403 || /unauthorized|invalid.*key|authentication/.test(lower)
-          ? `Video auth failed (upstream ${status || 401}${detail ? `: ${detail}` : ''}) — one of the two keys was rejected. Owner checks in order: 1) Base44 LBC_API_KEY matches the Vercel lbc-ai-api password, 2) FAL_KEY in Vercel (lbc-ai-api, Production) is a valid fal key with no extra spaces, then redeploy and tap Try Again. Finished scenes are saved.`
+          ? `Video auth failed (upstream ${status || 401}${detail ? `: ${detail}` : ''}) — a key was rejected; other fal models cannot fix that with the same key. Owner checks in order: 1) Base44 LBC_API_KEY exactly matches the Vercel lbc-ai-api auth value; 2) FAL_KEY in Vercel lbc-ai-api is set for Production (not only Preview), is a current fal.ai API key from the account that has balance, pasted with no quotes or spaces — if unsure, create a new fal key and replace it; 3) redeploy lbc-ai-api after any env change (existing deployments keep the old values), then tap Try Again. Note: OPENAI_API_KEY in Base44 powers chat only — OpenAI shut down Sora/the Videos API on 2026-09-24 with no replacement, so it cannot generate video. Finished scenes are saved.`
           : code === 'not_video'
             ? `${sceneLabel} did not come back as a playable video, so it is not shown. Finished scenes are saved — tap Try Again to continue.`
             : `${sceneLabel} could not be created this time${status ? ` (upstream ${status})` : ''}${detail ? `: ${detail}` : ''}. Finished scenes are saved — tap Try Again to continue.`;
