@@ -1,9 +1,12 @@
 # LBC Ultra open-source agent — decision record
 
-Status: **decision + first integration step. Nothing here is merged,
-published, or live.** The current hand-rolled extension in
-`extensions/lbc-browser/` stays in place and untouched until a fork passes
-the live tests in §6. Attribution duties live in
+Status: **decision + fork created + provider proxy built. Nothing here is
+merged, published, or live.** The fork now exists —
+https://github.com/LBCinchub/nanobrowser @ `09ffdf4` — and this branch
+adds the server-side provider endpoint it will call
+(`base44/functions/lbcUltraChat/`, §5). The current hand-rolled extension
+in `extensions/lbc-browser/` stays in place and untouched until the fork
+passes the live tests in §6. Attribution duties live in
 [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md).
 
 Baseline audited: `LBCinchub/lumina-ai` @ `5cf4b01`.
@@ -18,8 +21,9 @@ approval policy:
    `chrome.debugger` + Puppeteer, multi-tab tab groups, Stop, Ask/Auto
    approval modes, attachments/vision, voice) —
    https://github.com/nanobrowser/nanobrowser
-   Fork/vendor it as the extension core, rebrand LBC, keep Apache notices,
-   point it at the LBC API as an OpenAI-compatible provider.
+   Forked as https://github.com/LBCinchub/nanobrowser @ `09ffdf4`;
+   rebrand LBC, keep Apache notices, point it at the LBC provider
+   endpoint (`lbcUltraChat`, §5) as an OpenAI-compatible provider.
 2. **Alibaba page-agent** (MIT, in-page DOM agent) —
    https://github.com/alibaba/page-agent
    Use for lbchub.site **own-site** control only (our pages, our DOM),
@@ -71,15 +75,15 @@ adopted cores already solve.
 
 ## 4. Fork + rebrand sequence
 
-1. **Fork** `nanobrowser/nanobrowser` into the `LBCinchub` account
+1. **Fork — done.** https://github.com/LBCinchub/nanobrowser @ `09ffdf4`
    ("add same as is" — Apache-2.0 permits this; keep `LICENSE`, any
-   `NOTICE`, and all headers). Note: the Muse GitHub App integration
-   cannot fork outside its installed repositories
-   (`403 Resource not accessible by integration`), so this step is done by
-   the account owner in the GitHub UI, or the fork is created another
-   approved way. Do not create a fake/empty repo claiming to be the fork.
-2. **Track upstream.** Keep `upstream` remote; record the exact upstream
-   commit the fork starts from in `extensions/lbc-browser/UPSTREAM.md`.
+   `NOTICE`, and all headers). The Muse GitHub App integration could not
+   fork outside its installed repositories
+   (`403 Resource not accessible by integration`), so the account owner
+   created it in the GitHub UI.
+2. **Track upstream.** Keep `upstream` remote; the fork point (`09ffdf4`)
+   is recorded in `extensions/lbc-browser/UPSTREAM.md` and
+   `THIRD_PARTY_NOTICES.md`.
 3. **Rebrand in the fork:** name, icons (LBC Ultra teal logo), side-panel
    strings, store listing. Mark every modified upstream file per
    Apache-2.0 §4(b); keep attribution + NOTICE (see
@@ -101,9 +105,38 @@ adopted cores already solve.
 ## 5. LBC API provider wiring + test gate
 
 Nanobrowser talks to OpenAI-compatible providers; LBC's contribution is a
-provider entry pointing at the LBC API (base URL + model names from
-configuration, **no secrets in the repo or the extension package** — keys
-stay server-side behind Base44 auth / the token bridge, §7).
+provider entry pointing at the LBC provider endpoint, built on this
+branch as the Base44 function `base44/functions/lbcUltraChat/entry.ts`
+(core: `base44/shared/lbcUltraChatProxy.ts`, tests:
+`tests/lbcUltraChat.test.mjs`):
+
+- **Endpoint:** `https://lbchub.site/functions/lbcUltraChat` — a single
+  Base44 function path. `POST` = chat completions; body-less `GET` =
+  OpenAI-style models list (only `gpt-6.3-astra`); `OPTIONS` = CORS
+  preflight for `chrome-extension://` origins and lbchub.site. Caveat to
+  verify when wiring the fork: OpenAI SDKs append `/chat/completions`
+  (and `/models`) to the configured base URL — if Base44 does not route
+  those subpaths to the function, the fork's provider entry must post to
+  the exact function URL instead. Not yet live-verified.
+- **Provider key = lbchub session token.** The user enters their
+  lbchub.site session token (`base44_access_token`) as the provider
+  "API key" in the fork; it arrives as `Authorization: Bearer <token>`
+  and the function requires Base44 auth (`createClientFromRequest` +
+  `auth.me()`), returning `401` with code `signed_out` otherwise.
+- **Secrets stay server-side.** The real `OPENAI_API_KEY` is read from
+  Base44 secrets (Deno env fallback) inside the function and sent only
+  to `https://api.openai.com/v1/chat/completions` — never in this repo,
+  the fork, or the extension package, and never logged. Missing secret
+  ⇒ `503 provider_not_configured`; upstream key rejection ⇒ `502
+  upstream_auth_failed` (not 401, so the client does not blame the
+  user's session token).
+- **Model forced** to `gpt-6.3-astra` whatever the client requests.
+  `messages`, `tools`, `tool_choice`, `stream` (SSE passed through
+  unbuffered) and the usual sampling knobs pass through an allowlist;
+  unknown fields are dropped, `max_tokens`/`max_completion_tokens` are
+  capped (8192), upstream calls time out (120s), and errors are
+  OpenAI-shaped (`{error:{message,type,code}}`) so the fork's provider
+  surfaces the real reason.
 
 Before any rebrand polish, the provider must pass a hard gate, because an
 agent core is only as good as the model's tool use:
@@ -149,7 +182,9 @@ Code tests passing is not a pass.
   explicitly enables it).
 - **lbchub.site allowlist** — the bridge only trusts our origin.
 - **Server-side secrets** — provider keys live in Base44/API deployment
-  configuration, names only in code/docs.
+  configuration, names only in code/docs. `OPENAI_API_KEY` is read only
+  inside `lbcUltraChat`; the only credential the fork ever holds is the
+  user's own lbchub session token, entered as its provider key (§5).
 - **LBC branding** — LBC Ultra name, teal logo, plain-chat side panel;
   everything LBC, not Lumina (only the token stays Lumina).
 
@@ -179,8 +214,16 @@ also the biggest store-review risk:
 
 Does: records the decision, attribution duties, fix mapping, sequence,
 gates, keep-zone, and store risk; marks the current engine legacy in
-`extensions/lbc-browser/UPSTREAM.md`.
+`extensions/lbc-browser/UPSTREAM.md`; records the fork
+(https://github.com/LBCinchub/nanobrowser @ `09ffdf4`); and adds the
+server-side OpenAI-compatible provider endpoint
+(`base44/functions/lbcUltraChat/` + `base44/shared/lbcUltraChatProxy.ts`
++ `tests/lbcUltraChat.test.mjs`) the fork will call with the user's
+lbchub session token as its provider key (§5).
 
-Does not: fork (blocked for the integration — owner action, §4.1), vendor
-any upstream code, change any extension behaviour, merge, publish, or add
-secrets. The legacy extension keeps working exactly as before.
+Does not: vendor any upstream code into this repo, change any extension
+behaviour, merge, publish, or add secrets. The proxy is code-tested
+(mocked auth/fetch) only — it is not live until this branch merges,
+Base44 publishes, the `OPENAI_API_KEY` secret is confirmed set, and the
+fork's provider wiring passes the §5 gate and §6 live tests. The legacy
+extension keeps working exactly as before.

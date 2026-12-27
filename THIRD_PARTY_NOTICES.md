@@ -1,20 +1,32 @@
 # Third-Party Notices
 
-LBC Ultra plans to build on the open-source projects below. This file records
-attribution and licence duties **before** any of their code is vendored or
-forked into an LBC repository, so the duties are never an afterthought.
-No code from these projects is included in this repository yet; when code is
-added, the corresponding entry below becomes the controlling checklist for
-that addition.
+LBC Ultra builds on the open-source projects below. This file records
+attribution and licence duties so they are never an afterthought.
+No code from these projects is included in **this** repository; the
+Nanobrowser fork lives in its own repository
+(https://github.com/LBCinchub/nanobrowser @ `09ffdf4`), where the
+Apache-2.0 duties in §1 apply to that codebase directly. When third-party
+code is added here, the corresponding entry below becomes the controlling
+checklist for that addition. The `lbcUltraChat` provider proxy in this
+repo (`base44/functions/lbcUltraChat/`,
+`base44/shared/lbcUltraChatProxy.ts`) is original LBC code — it calls an
+OpenAI-compatible API shape but contains no third-party code; provider
+secrets (`OPENAI_API_KEY`) stay server-side in Base44 and the fork only
+ever holds the user's lbchub session token as its provider key.
 
 ## 1. Nanobrowser — Apache License 2.0
 
 - Project: Nanobrowser, open-source AI agent for web automation
   (TypeScript, Manifest V3 side-panel Chrome/Edge extension).
 - Upstream: https://github.com/nanobrowser/nanobrowser
+- Fork: https://github.com/LBCinchub/nanobrowser @ `09ffdf4` (created by
+  the account owner; the GitHub App integration cannot fork outside its
+  installation).
 - Licence: Apache License, Version 2.0 (Apache-2.0).
-- Intended use: fork/vendor as the LBC Ultra extension core, rebranded LBC,
-  pointed at the LBC API as an OpenAI-compatible provider.
+- Intended use: the fork is the LBC Ultra extension core, rebranded LBC,
+  pointed at the LBC provider endpoint (`lbcUltraChat` in this repo) as
+  an OpenAI-compatible provider, with the user's lbchub session token
+  entered as the provider key and `OPENAI_API_KEY` held server-side only.
 
 Apache-2.0 duties we must honour when we fork/vendor/redistribute it:
 

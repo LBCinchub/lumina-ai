@@ -12,14 +12,14 @@ that keep current users unblocked are the only changes it should still get.
   (`chrome.debugger` + Puppeteer, multi-tab tab groups, Stop, Ask/Auto
   approval, attachments/vision, voice).
   Upstream: https://github.com/nanobrowser/nanobrowser
-- **Fork:** to be created under the `LBCinchub` GitHub account
-  (`LBCinchub/nanobrowser`). As of this writing the fork does **not**
-  exist yet: the Muse GitHub App integration cannot fork repositories
-  outside its installation (`403 Resource not accessible by integration`
-  on `POST /repos/nanobrowser/nanobrowser/forks`), so the account owner
-  creates the fork in the GitHub UI. When it exists, record here: fork
-  URL, upstream commit it started from, and the date. Until then, do not
-  claim a fork exists and do not create a placeholder repo with that name.
+- **Fork:** https://github.com/LBCinchub/nanobrowser @ `09ffdf4`,
+  created by the account owner in the GitHub UI (the Muse GitHub App
+  integration cannot fork repositories outside its installation —
+  `403 Resource not accessible by integration`). Provider wiring: the
+  fork points its OpenAI-compatible provider at this repo's
+  `lbcUltraChat` Base44 function, with the user's lbchub session token
+  entered as the provider key; `OPENAI_API_KEY` stays server-side in
+  Base44 secrets. See `docs/lbc-ultra-open-source-agent.md` §5.
 - **Own-site companion:** Alibaba **page-agent** (MIT, in-page DOM agent),
   https://github.com/alibaba/page-agent — for lbchub.site's own pages
   only, via the npm package wired to the LBC API, never the demo CDN.
