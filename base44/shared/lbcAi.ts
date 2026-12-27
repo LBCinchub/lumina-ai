@@ -232,12 +232,18 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
   // (invented links stripped, incl. zero-source searches), JSON source
   // replacement for research, and the sources footer.
   let denialRetry = false;
+  // Which provider actually read the photo (diagnostics only, no secrets):
+  // surfaced in the chat response `vision` field so a live failure says
+  // where it died instead of only "Something went wrong".
+  let visionProvider: string | null = null;
+  let visionError: string | null = null;
+  const COULD_NOT_READ = 'I received your photo, but I could not read it clearly this time. Please try sending it again.';
   const finalize = (rawText: string): any => {
     let text = rawText;
     if (citeSources.length && /weather|forecast/i.test(citeSources[0]?.title || '') && !/°\s*C/.test(text) && !params.response_json_schema) {
       text = deterministicWeatherAnswer(citeSources, Date.now(), (params as any).timezone) + '\n\n' + text;
     }
-    (params as any).onVisionStatus?.({ vision_used: images.length > 0, images: images.length, denial_retry: denialRetry });
+    (params as any).onVisionStatus?.({ vision_used: images.length > 0, images: images.length, denial_retry: denialRetry, ...(images.length ? { provider: visionProvider, error_code: visionError } : {}) });
     if (searchAttempted && !params.response_json_schema) text = validateCitations(text, citeSources);
     if (params.response_json_schema) {
       const parsed: any = parseJsonReply(text);
@@ -268,49 +274,82 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
   // dedicated retry) falls back to the LBC API below.
   let agentDeniedVision = false;
   try {
-    const agentText = await invokeOpenAiAgent(prompt, { images });
-    if (agentText.trim() && !(images.length && isVisionDenial(agentText))) return finalize(agentText);
+    // Bounded tighter for photos: agent (40s) + denial retry (30s) + LBC
+    // fallback must fit inside one chat function call, or the platform
+    // kills the turn and the user only sees "Something went wrong".
+    const agentText = await invokeOpenAiAgent(prompt, { images, timeoutMs: images.length ? 40000 : 60000 });
+    if (agentText.trim() && !(images.length && isVisionDenial(agentText))) { visionProvider = 'agent'; return finalize(agentText); }
     if (images.length && agentText.trim()) {
       denialRetry = true;
-      const retryText = await invokeOpenAiAgent(visionRetryPrompt(), { images }).catch(() => '');
-      if (retryText.trim() && !isVisionDenial(retryText)) return finalize(retryText);
+      const retryText = await invokeOpenAiAgent(visionRetryPrompt(), { images, timeoutMs: 30000 }).catch(() => '');
+      if (retryText.trim() && !isVisionDenial(retryText)) { visionProvider = 'agent'; return finalize(retryText); }
       agentDeniedVision = true;
     }
-  } catch (_) { /* fall back to LBC API */ }
+  } catch (_) { if (images.length) visionError = 'agent_failed'; /* fall back to LBC API */ }
   if (!key) {
-    if (agentDeniedVision && !params.response_json_schema) return finalize('I received your photo, but I could not read it clearly this time. Please try sending it again.');
+    if (agentDeniedVision && !params.response_json_schema) { visionProvider = 'none'; visionError = 'vision_denied_no_fallback'; return finalize(COULD_NOT_READ); }
     if (citeSources.length && !params.response_json_schema) return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources);
     throw new Error('No AI provider configured (set OPENAI_API_KEY or LBC_API_KEY secret in Base44)');
   }
-  const callApi = async (input: string, tier: string, withImages: boolean) => {
+  // mode 'full': every image in `images` plus the first duplicated as
+  // image_base64 (the shape the API has always been sent). mode 'compact':
+  // first image only, image_base64 only, no duplication — the retry shape
+  // when the full payload (huge chat prompt + duplicated base64) is what
+  // timed out / was rejected upstream. Every call is time-bounded; an
+  // unbounded fetch here hung the whole chat turn into a platform 500.
+  const callApi = async (input: string, tier: string, mode: 'full' | 'compact' | 'none', timeoutMs = 45000) => {
     const r = await fetch(LBC_AI_API_URL, {
       method: 'POST',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ input, tier, ...(withImages && images.length ? { images, image_base64: images[0].split(',')[1], image_mime: firstMime } : {}) }),
+      signal: AbortSignal.timeout(timeoutMs),
+      body: JSON.stringify({ input, tier, ...(mode === 'full' && images.length ? { images, image_base64: images[0].split(',')[1], image_mime: firstMime } : mode === 'compact' && images.length ? { image_base64: images[0].split(',')[1], image_mime: firstMime } : {}) }),
     });
     const d: any = await r.json().catch(() => ({}));
     return { ok: r.ok, status: r.status, text: typeof d?.text === 'string' ? d.text : '', error: d?.error };
   };
-  let res: { ok: boolean; status: number; text: string; error?: string };
-  try { res = await callApi(prompt, images.length ? 'best' : tierForModel(params.model), true); }
-  catch (e) { if (citeSources.length && !params.response_json_schema) return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources); throw e; }
-  if (!res.ok) {
+  // Compact vision retry: short dedicated prompt, first photo only,
+  // balanced tier (the extension planner's proven screenshot shape).
+  // Returns usable text or '' — never throws.
+  const compactVisionRetry = async (): Promise<string> => {
+    denialRetry = true;
+    try {
+      const retry = await callApi(visionRetryPrompt(), 'balanced', 'compact', 30000);
+      if (retry.ok && retry.text.trim() && !isVisionDenial(retry.text)) { visionProvider = 'lbc_compact'; visionError = null; return retry.text; }
+      visionError = retry.ok ? 'vision_denied' : `lbc_compact_http_${retry.status}`;
+    } catch (_) { visionError = 'lbc_compact_failed'; }
+    return '';
+  };
+  let res: { ok: boolean; status: number; text: string; error?: string } | null = null;
+  try { res = await callApi(prompt, images.length ? 'best' : tierForModel(params.model), images.length ? 'full' : 'none'); }
+  catch (e) {
     if (citeSources.length && !params.response_json_schema) return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources);
-    throw new Error(res.error || `LBC AI API request failed (${res.status})`);
+    if (!images.length || params.response_json_schema) throw e;
+    visionError = 'lbc_failed';
+  }
+  if (!res || !res.ok || !res.text.trim()) {
+    if (citeSources.length && !params.response_json_schema) return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources);
+    if (!images.length || params.response_json_schema) {
+      throw new Error(res?.error || `LBC AI API request failed (${res?.status || 'no response'})`);
+    }
+    // Photo turn, full-payload call failed/empty: one compact retry, then
+    // an honest could-not-read reply — never a thrown 500 ("Something
+    // went wrong") for a photo the user can simply resend.
+    if (res && !res.ok) visionError = `lbc_http_${res.status}`;
+    else if (res) visionError = 'lbc_empty_reply';
+    const compact = await compactVisionRetry();
+    if (compact) return finalize(compact);
+    visionProvider = 'none';
+    return finalize(COULD_NOT_READ);
   }
   let text = res.text;
+  if (images.length) { visionProvider = 'lbc'; visionError = null; }
   if (images.length && isVisionDenial(text)) {
-    denialRetry = true;
     // Hard-test failure: model denied the inline photo — the full chat prompt
-    // (history + persona) drowns the image. Retry once with a short dedicated
-    // vision prompt on the best tier, image only, no history to contradict it.
-    try {
-      const retry = await callApi(visionRetryPrompt(), 'best', true);
-      if (retry.ok && retry.text.trim() && !isVisionDenial(retry.text)) text = retry.text;
-      else text = 'I received your photo, but I could not read it clearly this time. Please try sending it again.';
-    } catch (_) {
-      text = 'I received your photo, but I could not read it clearly this time. Please try sending it again.';
-    }
+    // (history + persona) drowns the image. Retry once compact: short
+    // dedicated vision prompt, first photo only, no history to contradict it.
+    const compact = await compactVisionRetry();
+    text = compact || COULD_NOT_READ;
+    if (!compact) visionProvider = 'none';
   }
   return finalize(text);
 }

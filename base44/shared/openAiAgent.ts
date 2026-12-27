@@ -26,7 +26,7 @@ export function extractAgentText(payload: any): string {
   let fallback = '';
   for (const item of items) {
     if (item?.type !== 'message' || item?.role !== 'assistant') continue;
-    const text = (Array.isArray(item.content) ? item.content : [{type:'output_text',text:String(item.content||'')}]).filter((c:any)=>c?.type==='output_text').map((c:any)=>c.text||'').join('').trim();
+    const text = (Array.isArray(item.content) ? item.content : [{type:'output_text',text:String(item.content||'')}]).filter((c:any)=>c?.type==='output_text' || c?.type==='text').map((c:any)=>c.text||'').join('').trim();
     if (!text) continue;
     if (item.phase === 'final_answer') return text;
     fallback = text;
@@ -57,7 +57,14 @@ export async function invokeOpenAiAgent(prompt: string, opts: any = {}): Promise
     const text = extractAgentText(items);
     if (s.status === 'idle' && text) return text;
     if (s.status === 'idle') throw new Error('OpenAI agent idle with no answer');
-    if (['failed','cancelled','expired','requires_action','completed'].includes(s.status)) throw new Error(`OpenAI agent session ${s.status}`);
+    // A terminal status WITH a final answer is a success, not a failure:
+    // sessions may end 'completed' instead of returning to 'idle', and
+    // throwing here discarded a good (vision) answer and forced a slow
+    // fallback that could fail the whole chat turn.
+    if (['failed','cancelled','expired','requires_action','completed'].includes(s.status)) {
+      if (text) return text;
+      throw new Error(`OpenAI agent session ${s.status}`);
+    }
     await sleep(opts.pollMs ?? 1500);
   }
   try { await fetchFn(`${BASE}/${encodeURIComponent(session.id)}/events`, { method:'POST', headers, signal: AbortSignal.timeout(5000), body: JSON.stringify([{ type:'agent.session.input.cancel' }]) }); } catch (_) {}
