@@ -6,6 +6,7 @@ import { useSpeechInput } from '@/hooks/useSpeechInput';
 import { useSpeechOutput, speechText } from '@/hooks/useSpeechOutput';
 import { useVoiceOnset } from '@/hooks/useVoiceOnset';
 import { useWakeLock } from '@/hooks/useWakeLock';
+import { isFiller } from '@/hooks/useCallTurns';
 import LbcAvatar from '@/components/brand/LbcAvatar';
 import CallCaption from '@/components/chat/CallCaption';
 import CallTypeBox from '@/components/chat/CallTypeBox';
@@ -28,6 +29,7 @@ export function CallProvider({ children }) {
   const convoRef = useRef(null); const sendingRef = useRef(false);
   const bridgeRef = useRef(null); const pendingRef = useRef([]);
   const spokenIdsRef = useRef(new Set()); const genRef = useRef(0);
+  const queuedTurnRef = useRef(''); // words said while she was thinking: answered next, never dropped
   const { speak, stop: stopSpeaking, speaking, unlock, getSpoken } = useSpeechOutput();
   const location = useLocation(); const navigate = useNavigate();
 
@@ -38,7 +40,13 @@ export function CallProvider({ children }) {
 
   const submitTurn = useCallback(async (raw) => {
     const text = String(raw || '').trim();
-    if (!text || sendingRef.current || !activeRef.current) return;
+    if (!text || !activeRef.current) return;
+    if (sendingRef.current) {
+      // Continuous conversation: queue what the caller added while she
+      // thinks instead of dropping it (and leaving the mic dead).
+      if (!isFiller(text)) queuedTurnRef.current = `${queuedTurnRef.current} ${text}`.trim();
+      return;
+    }
     sendingRef.current = true; setSending(true); setTranscript('');
     const gen = genRef.current;
     // Keep listening while she thinks/speaks so caller can barge in.
@@ -66,10 +74,24 @@ export function CallProvider({ children }) {
       speak(content, () => { if (activeRef.current && !mutedRef.current) micRef.current?.restart(); });
     } catch {
       if (activeRef.current && gen === genRef.current) { setReply('That turn did not go through. Say it again or type below.'); if (!mutedRef.current) micRef.current?.restart(); }
-    } finally { sendingRef.current = false; setSending(false); }
+    } finally {
+      sendingRef.current = false; setSending(false);
+      // Answer what was queued while thinking; the new reply's speech
+      // replaces the one being talked over. Mic loop stays alive either way.
+      const queued = queuedTurnRef.current; queuedTurnRef.current = '';
+      if (queued && activeRef.current && gen === genRef.current) {
+        stopSpeakingRef.current?.();
+        setTimeout(() => submitTurnRef.current?.(queued), 50);
+      } else if (activeRef.current && !mutedRef.current) {
+        micRef.current?.restart();
+      }
+    }
   }, [appendTurn, speak]);
+  const submitTurnRef = useRef(submitTurn); submitTurnRef.current = submitTurn;
+  const stopSpeakingRef = useRef(stopSpeaking); stopSpeakingRef.current = stopSpeaking;
 
   const mic = useSpeechInput({
+    continuous: true, // a call keeps listening turn after turn until hang-up/mute
     onTranscript: (t) => setTranscript(t),
     onAutoSubmit: (t) => submitTurn(t),
     onBargeIn: () => { stopSpeaking(); },
@@ -78,6 +100,16 @@ export function CallProvider({ children }) {
   const micRef = useRef(mic); micRef.current = mic;
   useVoiceOnset({ active: active && !muted, speaking, onOnset: () => { micRef.current?.callerStarted(); stopSpeaking(); micRef.current?.restart(); } });
   useWakeLock(active);
+
+  // Watchdog: whatever path a turn took (dropped callback, speech-service
+  // hiccup, TTS that never reported done), an unmuted live call must end
+  // up listening again. restart() is a no-op while a session is running
+  // or after a terminal mic error (that one shows the retry/type box).
+  useEffect(() => {
+    if (!active || muted) return;
+    const id = setInterval(() => { if (activeRef.current && !mutedRef.current) micRef.current?.restart(); }, 2000);
+    return () => clearInterval(id);
+  }, [active, muted]);
 
   // Auto-collapse (never end) on page switch.
   const firstPath = useRef(location.pathname);
@@ -90,13 +122,13 @@ export function CallProvider({ children }) {
   }, [active]);
 
   const startCall = useCallback((convoId) => {
-    unlock(); genRef.current++; convoRef.current = convoId || null;
+    unlock(); genRef.current++; queuedTurnRef.current = ''; convoRef.current = convoId || null;
     activeRef.current = true; mutedRef.current = false;
     setMuted(false); setReply(''); setTranscript(''); setExpanded(true); setActive(true);
     setTimeout(() => micRef.current?.start(), 100);
   }, [unlock]);
   const endCall = useCallback(() => {
-    genRef.current++; activeRef.current = false; stopSpeaking(); micRef.current?.stop();
+    genRef.current++; queuedTurnRef.current = ''; activeRef.current = false; stopSpeaking(); micRef.current?.stop();
     setActive(false); setMuted(false); mutedRef.current = false;
   }, [stopSpeaking]);
   const toggleMute = useCallback(() => {
