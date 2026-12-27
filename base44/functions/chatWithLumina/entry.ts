@@ -655,7 +655,10 @@ Return ONLY the prompt text, nothing else.`
         onProviderStatus: (s) => { providerStatus = s; },
         model: liveWeb ? 'gemini_3_flash' : MAIN_CHAT_MODEL,
         ...(file_urls && file_urls.length ? { file_urls } : {}),
-        ...(inline_images.length ? { inline_images, vision_question: String(message || '') } : {}),
+        ...(inline_images.length ? { inline_images } : {}),
+        // Photo question for the compact vision retry, whichever way the
+        // photo arrived (inline base64 or an uploaded file_url).
+        ...(hasPhoto ? { vision_question: String(message || '') } : {}),
       };
       const replying = invokeLbcAi(base44, llmCall);
       startSideWork();
@@ -698,7 +701,10 @@ Return ONLY the prompt text, nothing else.`
       continuity: { memory: continuity.memoryStatus, recall: continuity.recallStatus, settings_ok: continuity.settingsOk },
     });
   } catch (error) {
-    // Never leak internal details or private context in error responses.
-    return Response.json({ error: 'Something went wrong' }, { status: 500 });
+    // Never leak internal details or private context in error responses,
+    // but log name/message server-side (no prompt, no secrets) so a live
+    // failure is diagnosable from function logs instead of a bare 500.
+    try { console.error('chatWithLumina failed:', String(error?.name || 'Error'), String(error?.message || error).slice(0, 300)); } catch (_) {}
+    return Response.json({ error: 'Something went wrong', error_code: 'chat_failed' }, { status: 500 });
   }
 }
