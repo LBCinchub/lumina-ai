@@ -10,7 +10,8 @@
 //
 // Primary: owner's OpenAI LBC Ultra agent (gpt-6.3-astra,
 // agent_6b3054aefc7c81918c9342859091122b) when the OPENAI_API_KEY
-// server secret is set (OPENAI_AGENT_ID optionally overrides the id).
+// server secret is set (AGENT_ID optionally overrides the id;
+// OPENAI_AGENT_ID accepted as alias).
 // Fallback: the unified LBC AI API (LBC_API_KEY secret). No secret in
 // code or frontend; Base44 InvokeLLM / integration credit is not used.
 //
@@ -232,12 +233,14 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
   // (invented links stripped, incl. zero-source searches), JSON source
   // replacement for research, and the sources footer.
   let denialRetry = false;
+  let providerUsed = 'none'; // 'agent' | 'lbc' — diagnostics only, no secrets
   const finalize = (rawText: string): any => {
     let text = rawText;
     if (citeSources.length && /weather|forecast/i.test(citeSources[0]?.title || '') && !/°\s*C/.test(text) && !params.response_json_schema) {
       text = deterministicWeatherAnswer(citeSources, Date.now(), (params as any).timezone) + '\n\n' + text;
     }
     (params as any).onVisionStatus?.({ vision_used: images.length > 0, images: images.length, denial_retry: denialRetry });
+    (params as any).onProviderStatus?.({ provider: providerUsed });
     if (searchAttempted && !params.response_json_schema) text = validateCitations(text, citeSources);
     if (params.response_json_schema) {
       const parsed: any = parseJsonReply(text);
@@ -268,12 +271,12 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
   // dedicated retry) falls back to the LBC API below.
   let agentDeniedVision = false;
   try {
-    const agentText = await invokeOpenAiAgent(prompt, { images });
-    if (agentText.trim() && !(images.length && isVisionDenial(agentText))) return finalize(agentText);
+    const agentText = await invokeOpenAiAgent(prompt, { images, timeoutMs: (params as any).agent_timeout_ms });
+    if (agentText.trim() && !(images.length && isVisionDenial(agentText))) { providerUsed = 'agent'; return finalize(agentText); }
     if (images.length && agentText.trim()) {
       denialRetry = true;
       const retryText = await invokeOpenAiAgent(visionRetryPrompt(), { images }).catch(() => '');
-      if (retryText.trim() && !isVisionDenial(retryText)) return finalize(retryText);
+      if (retryText.trim() && !isVisionDenial(retryText)) { providerUsed = 'agent'; return finalize(retryText); }
       agentDeniedVision = true;
     }
   } catch (_) { /* fall back to LBC API */ }
@@ -312,5 +315,6 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
       text = 'I received your photo, but I could not read it clearly this time. Please try sending it again.';
     }
   }
+  providerUsed = 'lbc';
   return finalize(text);
 }

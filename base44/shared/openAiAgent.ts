@@ -1,6 +1,7 @@
 // OpenAI managed agent (GPT-6.3 Astra) — server-side only.
-// Secrets: OPENAI_API_KEY (required to enable), OPENAI_AGENT_ID (optional
-// override; defaults to the owner's LBC Ultra agent). Never in frontend code.
+// Secrets: OPENAI_API_KEY (required to enable), AGENT_ID (optional
+// override; OPENAI_AGENT_ID accepted as alias; defaults to the owner's
+// LBC Ultra agent). Never in frontend code.
 // Any failure throws so callers fall back to the LBC API.
 export const DEFAULT_OPENAI_AGENT_ID = 'agent_6b3054aefc7c81918c9342859091122b';
 const BASE = 'https://api.openai.com/v1/agents/sessions';
@@ -9,10 +10,15 @@ async function secret(name: string): Promise<string> {
   try { const r: any = await import('base44:runtime'); const v = r?.secrets?.get?.(name); if (v) return String(v).trim(); } catch (_) {}
   try { return ((globalThis as any).Deno?.env?.get?.(name) || '').trim(); } catch { return ''; }
 }
+// Owner may paste a secret with surrounding quotes/spaces — strip them
+// so a quoted value does not silently 401 and mask as "agent down".
+const clean = (v: unknown) => String(v || '').trim().replace(/^["']|["']$/g, '').trim();
 export async function openAiAgentConfig(env?: Record<string,string>) {
-  const key = env?.OPENAI_API_KEY ?? await secret('OPENAI_API_KEY');
-  const agentId = env?.OPENAI_AGENT_ID ?? await secret('OPENAI_AGENT_ID');
-  return { key: String(key || '').trim(), agentId: String(agentId || '').trim() || DEFAULT_OPENAI_AGENT_ID };
+  const key = clean(env ? env.OPENAI_API_KEY : await secret('OPENAI_API_KEY'));
+  // AGENT_ID is the owner's secret name; OPENAI_AGENT_ID kept as alias.
+  const agentId = clean(env ? (env.AGENT_ID || env.OPENAI_AGENT_ID)
+    : (await secret('AGENT_ID') || await secret('OPENAI_AGENT_ID')));
+  return { key, agentId: agentId || DEFAULT_OPENAI_AGENT_ID };
 }
 export function agentInput(prompt: string, images: string[] = []) {
   if (!images.length) return prompt;
