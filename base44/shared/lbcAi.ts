@@ -23,6 +23,7 @@
 import { hostedLiveSearch, deriveSearchQuery, sourcesPromptBlock, sourcesFooter, currentDateLine, isWeatherQuery, weatherSource, deterministicWeatherAnswer, weatherPlace } from './liveSearch.ts';
 import { sanitizeInlineImages } from './attachmentMetadata.ts';
 import { lbcApiKey } from './lbcApiKey.ts';
+import { invokeOpenAiAgent } from './openAiAgent.ts';
 const LBC_AI_API_URL = 'https://lbc-ai-api.vercel.app/v1/chat';
 
 export interface InvokeLbcAiParams {
@@ -95,10 +96,6 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
     }
   }
   const key = await lbcApiKey();
-  if (!key) {
-    if (citeSources.length && !params.response_json_schema) return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources);
-    throw new Error('LBC API key not configured (LBC_API_KEY secret missing in Base44)');
-  }
 
   let prompt = String(params.prompt || '');
   // Real vision: fetch attached images (own media host only, SSRF-safe) and
@@ -130,6 +127,21 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
     prompt += `\n\nRespond with ONLY a JSON object matching this JSON schema. No markdown, no code fences, no commentary:\n${JSON.stringify(params.response_json_schema)}`;
   }
 
+  // Primary: owner's OpenAI LBC Ultra agent (gpt-6.3-astra) when
+  // OPENAI_API_KEY secret is set. Any failure falls back to LBC API below.
+  try {
+    const agentText = await invokeOpenAiAgent(prompt, { images });
+    if (agentText.trim() && !(images.length && /(can(?:not|'t) (view|see|look)|no (photo|image|attachment) (attached|provided)|photo was not provided|try uploading (it )?again|don'?t see a (photo|image))/i.test(agentText))) {
+      if (citeSources.length && /weather|forecast/i.test(citeSources[0]?.title || '') && !/°\s*C/.test(agentText) && !params.response_json_schema) {
+        return deterministicWeatherAnswer(citeSources, Date.now(), (params as any).timezone) + '\n\n' + agentText + (agentText.includes(citeSources[0].url) ? '' : sourcesFooter(citeSources));
+      }
+      return params.response_json_schema ? parseJsonReply(agentText) : (citeSources.length && !citeSources.some((x:any)=>agentText.includes(x.url)) ? agentText + sourcesFooter(citeSources) : agentText);
+    }
+  } catch (_) { /* fall back to LBC API */ }
+  if (!key) {
+    if (citeSources.length && !params.response_json_schema) return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources);
+    throw new Error('No AI provider configured (set OPENAI_API_KEY or LBC_API_KEY secret in Base44)');
+  }
   const DENIAL = /(no|not|n'?t|never|unable|can(?:not|'t)|don'?t have access|haven'?t).{0,40}(photo|image|picture|attachment)|(photo|image|picture|attachment).{0,30}(not (attached|provided|shared)|missing|wasn'?t provided)|can(?:not|'t) (view|look at)|don'?t have a view of|try uploading it again/i;
   const callApi = async (input: string, tier: string, withImages: boolean) => {
     const r = await fetch(LBC_AI_API_URL, {
