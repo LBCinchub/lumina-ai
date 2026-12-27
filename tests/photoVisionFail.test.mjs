@@ -185,3 +185,45 @@ test('DEADLINE: tiny overall budget skips agent + full stages, compact still ans
   assert.equal(calls.lbc.length, 1);
   assert.equal(JSON.parse(calls.lbc[0][1].body).images, undefined);
 });
+
+test('REBASE #78: provider diagnostics stay in sync (compact = lbc, vision = lbc_compact)', async () => {
+  mockFetch({ lbc: [{ status: 504, error: 'upstream timeout' }, { status: 200, text: 'The photo shows a red car.' }] });
+  let vision, provider;
+  const out = await invokeLbcAi({}, photo({
+    onVisionStatus: (v) => { vision = v; },
+    onProviderStatus: (v) => { provider = v; },
+  }));
+  assert.equal(out, 'The photo shows a red car.');
+  assert.equal(vision.provider, 'lbc_compact');
+  assert.deepEqual(provider, { provider: 'lbc' });
+  // Chat wiring keeps PR #78 provider field alongside vision.
+  const chat = read('base44/functions/chatWithLumina/entry.ts');
+  assert.match(chat, /onProviderStatus/);
+  assert.match(chat, /provider: providerStatus/);
+});
+
+test('REBASE #78: agent_timeout_ms caps agent + denial retry (no 60s default), deadline still wins', async () => {
+  // Session 1 answers with a vision denial; the denial-retry session
+  // hangs. With agent_timeout_ms=1500 both stages must be bounded by
+  // ~1.5s (retry: min(30s, agent cap)), not the 60s agent default,
+  // then the LBC fallback answers.
+  let sessions = 0;
+  globalThis.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    if (u.includes('api.openai.com')) {
+      if (opts.method === 'POST' && !u.includes('/events')) { sessions += 1; return { ok: true, status: 201, json: async () => ({ id: 'sess_' + sessions, status: 'in_progress' }) }; }
+      if (u.includes('/items')) return { ok: true, status: 200, json: async () => (u.includes('sess_1') ? agentReply("I don't see any photo attached.") : { data: [] }) };
+      return { ok: true, status: 200, json: async () => ({ id: 'x', status: u.includes('sess_1') ? 'idle' : 'in_progress' }) };
+    }
+    if (u.includes('lbc-ai-api.vercel.app')) return { ok: true, status: 200, json: async () => ({ text: 'LBC saw a red car.' }) };
+    throw new Error('unexpected fetch ' + u);
+  };
+  let provider;
+  const started = Date.now();
+  const out = await invokeLbcAi({}, photo({ agent_timeout_ms: 1500, onProviderStatus: (v) => { provider = v; } }));
+  const elapsed = Date.now() - started;
+  assert.equal(out, 'LBC saw a red car.');
+  assert.equal(sessions, 2, 'denial retry was attempted');
+  assert.ok(elapsed < 6000, `bounded by agent_timeout_ms, took ${elapsed}ms`);
+  assert.deepEqual(provider, { provider: 'lbc' });
+});
