@@ -59,7 +59,12 @@ async function buildHtml(base44, { request, design, currentHtml }) {
     if (html && html.length > 45000) {
       const retry = await invokeLbcAi(base44, { prompt: `${HTML_RULES}\n\nRewrite this page MUCH more compactly, under 40,000 characters, keeping all sections:\n${html.slice(0,60000)}` }).catch(() => null);
       const compact = extractHtml(retry);
-      return compact && compact.length < html.length ? compact : html;
+      // Blank check applies on this path too: a >45k blank page (or a
+      // blank compact rewrite) must not bypass into the preview.
+      const chosen = compact && compact.length < html.length && hasVisibleContent(compact) ? compact
+        : hasVisibleContent(html) ? html : null;
+      if (!chosen) { lastBuildError='model returned a blank page (no visible content)'; return null; }
+      return chosen;
     }
     if(!html) lastBuildError='model returned no complete HTML document';
     else if(!hasVisibleContent(html)) { lastBuildError='model returned a blank page (no visible content)'; return null; }

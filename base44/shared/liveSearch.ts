@@ -38,14 +38,19 @@ export function parseBingRss(xml: string): LiveSource[] {
 // which left tire-price searches with zero citable sources (degraded).
 export function parseDuckDuckGoLite(html: string): LiveSource[] {
   const out: LiveSource[] = [];
-  const re = /<a[^>]+class="[^"]*result-link[^"]*"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>(?:[\s\S]{0,600}?class="[^"]*result-snippet[^"]*"[^>]*>([\s\S]*?)<\/td>)?/g;
+  const attr = (tag: string, name: string) => {
+    const m = tag.match(new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i'));
+    return m ? (m[1] ?? m[2] ?? m[3] ?? '') : '';
+  };
+  const re = /<a\b([^>]*)>([\s\S]*?)<\/a>(?:[\s\S]{0,800}?<td\b[^>]*class\s*=\s*(?:"[^"]*result-snippet[^"]*"|'[^']*result-snippet[^']*')[^>]*>([\s\S]*?)<\/td>)?/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(html)) && out.length < 6) {
-    let url = m[1].replace(/&amp;/g, '&');
+    if (!/result-link/.test(attr(m[1], 'class'))) continue;
+    let url = attr(m[1], 'href').replace(/&amp;/g, '&');
     const uddg = url.match(/[?&]uddg=([^&]+)/);
     if (uddg) { try { url = decodeURIComponent(uddg[1]); } catch { /* keep */ } }
     if (url.startsWith('//')) url = 'https:' + url;
-    if (!/^https?:\/\//.test(url)) continue;
+    if (!/^https?:\/\//.test(url) || /duckduckgo\.com\//.test(url)) continue;
     out.push({ title: strip(m[2]) || url, url, snippet: strip(m[3] || '').slice(0, 400) });
   }
   return out;
@@ -67,15 +72,25 @@ export function parseBingHtml(html: string): LiveSource[] {
 // list (snippets often omit the city): keep sources hitting the main
 // topic term plus at least half the required terms, ranked as usual.
 // Weather keeps its strict place rule — never relaxed.
+const KNOWN_CITIES = ['toronto','ottawa','kanata','montreal','vancouver','calgary','edmonton','winnipeg','hamilton','kitchener','waterloo','london','halifax','victoria','regina','saskatoon','mississauga','brampton','scarborough','etobicoke','gatineau','laval','quebec city','new york','los angeles','chicago','houston','phoenix','seattle','denver','boston','miami','atlanta','dallas','detroit','buffalo','rochester','syracuse','albany','portland','austin','nashville','charlotte','columbus','cleveland','pittsburgh','philadelphia','baltimore','sacramento','fresno','tucson','albuquerque','milwaukee','memphis','louisville','richmond','hartford','providence'];
 export function filterRelaxedSources(query: string, sources: LiveSource[]): LiveSource[] {
   const q = cleanSearchQuery(query);
   if (isWeatherQuery(q)) return [];
   const required = queryTerms(q).filter(t => !GENERIC.has(t));
   if (!required.length) return [];
+  // Missing city in a snippet is forgivable; a DIFFERENT city is not:
+  // "winter tire prices Toronto" must never relax into an Ottawa page.
+  const qNorm = ` ${tokens(q).join(' ')} `;
+  const queryCities = KNOWN_CITIES.filter(c => qNorm.includes(` ${c} `));
   const passing: Array<{ src: LiveSource; score: number; host: string }> = [];
   for (const src of sources || []) {
     let host = ''; try { host = new URL(src.url).hostname.replace(/^www\./, ''); } catch { continue; }
     const allStems = new Set(tokens(`${src.title} ${src.snippet} ${src.url}`).map(stem));
+    if (queryCities.length) {
+      const srcNorm = ` ${tokens(`${src.title} ${src.snippet} ${src.url}`).join(' ')} `;
+      const wrongCity = KNOWN_CITIES.some(c => !queryCities.includes(c) && srcNorm.includes(` ${c} `));
+      if (wrongCity && !queryCities.some(c => srcNorm.includes(` ${c} `))) continue;
+    }
     const hits = required.filter(t => termHit(t, allStems)).length;
     if (!termHit(required[0], allStems) || hits < Math.ceil(required.length / 2)) continue;
     passing.push({ src, score: scoreSource(q, src), host });
@@ -257,11 +272,9 @@ export function needsLiveSearch(message: string): boolean {
 }
 // An explicit live-search toggle bypasses the keyword gate (the old
 // \bprice\b gate silently dropped "prices"). Without the toggle,
-// weather AND plainly-current asks auto-search: an explicit search verb
-// ("search tire prices in Toronto"), prices/costs, news, or a cite/
-// sources request. Live test: "tire prices in Toronto" with the toggle
-// off answered unsearched because only weather auto-searched, even
-// though needsLiveSearch already matched. Build/create requests and
+// weather AND explicit in-message search/cite requests auto-search
+// ("search tire prices in Toronto", "… cite sources"). A bare price
+// ask respects an off toggle. Build/create requests and
 // greeting-only messages never search.
 export function shouldLiveSearch(message: string, explicit: boolean): boolean {
   const m = String(message || '');
@@ -269,9 +282,12 @@ export function shouldLiveSearch(message: string, explicit: boolean): boolean {
   if (/^\s*(please\s+)?(build|make|create|design)\b/i.test(m)) return false;
   if (explicit) return true;
   if (!needsLiveSearch(m)) return false;
+  // Toggle respected: a bare price/topic ask does not override an off
+  // toggle. Only an explicit in-message search/cite request (or
+  // weather/news, which are inherently current) auto-searches.
   return isWeatherQuery(m)
-    || /^\s*(please\s+)?(search|google|look up|find|check)\b/i.test(m)
-    || /\b(prices?|costs?|rates?|news|headlines?|cite|sources?|latest|current|today|market|score|stocks?|exchange rate|who won)\b/i.test(m);
+    || /^\s*(please\s+)?(search|google|look up)\b/i.test(m)
+    || /\b(live search|search the web|search online|cite|sources?|news|headlines?|who won)\b/i.test(m);
 }
 export function currentDateLine(nowMs:number=Date.now(),timezone?:string):string{
  let tz=timezone||'America/Toronto'; try{new Intl.DateTimeFormat('en-CA',{timeZone:tz})}catch{tz='America/Toronto'}

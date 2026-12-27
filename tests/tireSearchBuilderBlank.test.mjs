@@ -10,14 +10,19 @@ test('TIRE SEARCH: natural phrasings are live-search intent', () => {
   assert.ok(parseSearchIntent('what are tire prices in Ottawa? cite sources'));
   assert.equal(parseSearchIntent('find winter tires near Kanata').query, 'winter tires near Kanata');
   assert.equal(parseSearchIntent('search my notes for tires'), null);
+  // No broad hijack of ordinary chat.
+  for (const x of ['find my keys','search for meaning of life','google how to change a tire','find a poem about tires','find the answer'])
+    assert.equal(parseSearchIntent(x), null, x);
   assert.equal(parseSearchIntent('build an online shop for tires'), null);
   assert.equal(parseBrowserIntent('search tire prices Ottawa').query, 'tire prices Ottawa');
 });
 
-test('TIRE SEARCH: prices/search auto-live-search without toggle; build/greeting do not', () => {
-  assert.equal(ls.shouldLiveSearch('tire prices in Toronto', false), true);
+test('TIRE SEARCH: explicit search/cite auto-live-search; bare price respects off toggle', () => {
+  assert.equal(ls.shouldLiveSearch('tire prices in Toronto', false), false); // toggle off respected
+  assert.equal(ls.shouldLiveSearch('tire prices in Toronto', true), true);
   assert.equal(ls.shouldLiveSearch('search tire prices in Toronto', false), true);
-  assert.equal(ls.shouldLiveSearch('all-weather tire prices in Toronto', false), true);
+  assert.equal(ls.shouldLiveSearch('what are tire prices in Ottawa? cite sources', false), true);
+  assert.equal(ls.shouldLiveSearch('all-weather tire prices in Toronto', false), false);
   assert.equal(ls.isWeatherQuery('all-weather tire prices in Toronto'), false);
   assert.equal(ls.shouldLiveSearch('build an online shop for tires with prices', false), false);
   assert.equal(ls.shouldLiveSearch('hi', false), false);
@@ -25,8 +30,12 @@ test('TIRE SEARCH: prices/search auto-live-search without toggle; build/greeting
 });
 
 test('TIRE SEARCH: lite/bing-html providers parse; relaxed pass rescues city-less snippets', async () => {
-  const lite = ls.parseDuckDuckGoLite('<a class="result-link" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fshop.example%2Ftires">Tire prices</a><td class="result-snippet">winter tire prices compared</td>');
+  // Real DDG Lite markup: href before class, single quotes, rut param.
+  const lite = ls.parseDuckDuckGoLite("<a rel='nofollow' href='//duckduckgo.com/l/?uddg=https%3A%2F%2Fshop.example%2Ftires&amp;rut=abc123' class='result-link'>Tire prices</a><td class='result-snippet'>winter tire prices compared</td>");
   assert.equal(lite[0].url, 'https://shop.example/tires');
+  assert.match(lite[0].snippet, /winter tire prices/);
+  const lite2 = ls.parseDuckDuckGoLite('<a class="result-link" href="https://direct.example/x">Direct</a>');
+  assert.equal(lite2[0].url, 'https://direct.example/x');
   const bing = ls.parseBingHtml('<li class="b_algo"><h2><a href="https://guide.example/tires">Winter tire price guide</a></h2><p>winter tire prices in Toronto compared</p></li>');
   assert.equal(bing[0].url, 'https://guide.example/tires');
   // Strict filter needs every topical term; relaxed keeps topic+half.
@@ -36,6 +45,12 @@ test('TIRE SEARCH: lite/bing-html providers parse; relaxed pass rescues city-les
   const found = await ls.hostedLiveSearch('winter tire prices Toronto', fetchFn);
   assert.ok(found.some(s => s.url === 'https://shop.example/tires'));
   assert.deepEqual(ls.filterRelaxedSources('weather in Toronto', [{ title: 'Toronto', url: 'https://a.example/', snippet: 'x' }]), []);
+  // Relaxed never crosses cities: Ottawa page for a Toronto query is out,
+  // a city-less snippet still passes.
+  assert.deepEqual(ls.filterRelaxedSources('winter tire prices Toronto',
+    [{ title: 'Winter tire prices Ottawa', url: 'https://a.example/', snippet: 'winter tire prices in Ottawa' }]), []);
+  assert.equal(ls.filterRelaxedSources('winter tire prices Toronto',
+    [{ title: 'Winter tire prices', url: 'https://a.example/', snippet: 'winter tire prices compared' }]).length, 1);
 });
 
 test('EMBEDDED PANEL: search engines are frame-blocked, panel server-reads instead of blank iframe', () => {
@@ -59,6 +74,13 @@ test('EMBEDDED BUILDER: blank html never previews; visible section guaranteed', 
   const ob = read('base44/functions/orchestrateBuild/entry.ts');
   assert.ok(ob.includes('hasVisibleContent'));
   assert.ok(ob.includes('blank page'));
+  // >45k path validates blank too (no bypass via compact rewrite).
+  assert.ok(ob.includes('hasVisibleContent(compact)'));
+  assert.ok(ob.includes('hasVisibleContent(html) ? html : null'));
+  // Client live_search flag is the toggle only (no intent override).
+  const conv = read('src/pages/Converse.jsx');
+  assert.ok(conv.includes('live_search: liveSearch,'));
+  assert.ok(!conv.includes('liveSearch || !!searchIntent'));
 });
 
 test('REVIEWER: linked prompt never auto-runs, is cleared, confirms into fresh project', () => {

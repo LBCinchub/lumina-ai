@@ -66,10 +66,16 @@ export function parseSearchIntent(text = '') {
     .replace(/^(please\s+|can you\s+|could you\s+|i want you to\s+|i want u to\s+)/i, '');
   if (/^(build|make|create|design)\b/i.test(t)) return null;
   if (/\b(my|our)\s+(notes?|files?|documents?|docs?|emails?|messages?|conversations?|chats?|calendar|contacts?)\b/i.test(t)) return null;
+  // Bare search/find/google only hijacks chat when the topic plainly
+  // needs the live web (prices, near/local, buy/shop, reviews, news,
+  // weather, hours, tickets…) or names a place — "find my keys",
+  // "search for meaning", "google how to…" stay ordinary chat.
+  const SIGNAL = /\b(prices?|costs?|rates?|buy|shop|store|near|nearby|reviews?|news|weather|forecast|hours|for sale|cheap|deals?|market|stocks?|score|tickets?|hotels?|flights?|restaurants?)\b/i;
+  const bare = t.match(/^(?:search|google|look up|find)\s+(?:for\s+|me\s+)?(.+)$/i);
   const m = t.match(/^(search|google|look up|find)\s+(the\s+)?(web|internet|online|google)\s*(for\s+)?(.+)$/i)
          || t.match(/^(?:search|google|look up)\s+(?:for\s+)?(.+?)\s+(?:online|on the web|on google)$/i)
          || t.match(/\blive search\s*(?:for|about|:)?\s+(.+)$/i)
-         || t.match(/^(?:search|google|look up|find)\s+(?:for\s+|me\s+)?(.+)$/i)
+         || (bare && (SIGNAL.test(bare[1]) || /\b(?:in|near)\s+[A-Z]/.test(bare[1])) ? bare : null)
          || (/\b(?:prices?|costs?|rates?)\b/i.test(t) && /\b(?:cite|sources?|today|current|latest|online|market|in\s+[A-Z])\b/.test(t) ? [null, t] : null)
          || (/\b(?:check|search|look up)\b.*\b(?:market price|price)\b.*\bonline\b/i.test(t) ? [null, t] : null)
          || (/\b(estimate|invoice|quote)\b/i.test(t) && /\b(online|market)\b/i.test(t) ? [null, t] : null);
