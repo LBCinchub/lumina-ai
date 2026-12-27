@@ -44,6 +44,12 @@ function ctxFor(user: any, s = store(), { plan = 'ultra', tokens = {} as Record<
   };
   return { base44, db: { entities: s.ent }, user, s, connIds, timezone: 'UTC' };
 }
+// Research plugin: stub the hosted-search providers (no live network);
+// a real query is required now that search precision rejects 'q'.
+const stubSearch = () => vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(
+  String(url).includes('duckduckgo')
+    ? '<a class="result__a" href="https://real.example/tires">Winter tire prices Toronto</a><a class="result__snippet" href="https://real.example/tires">winter tire prices Toronto compared</a>'
+    : '<rss><channel></channel></rss>', { status: 200 })));
 const consent = async (id: string) => (await previewInstall({} as any, id) as any).consent;
 const install = async (c: any, id: string) => installPlugin(c, await consent(id));
 
@@ -132,7 +138,8 @@ test('Unauthorized Capability Block: A Record With A Stale Permission Hash Needs
   expect((await setPluginEnabled(c, { plugin_id: 'research-briefs', enabled: true })).code).toBe('needs_reapproval');
   expect(c.base44.integrations.Core.InvokeLLM).not.toHaveBeenCalled();
   expect((await install(c, 'research-briefs')).code).toBe('reapproved');
-  expect((await usePlugin(c, 'research-briefs', 'q')).ok).toBe(true);
+  stubSearch();
+  expect((await usePlugin(c, 'research-briefs', 'winter tire prices Toronto')).ok).toBe(true);
 });
 
 test('Plan, Connection And Scope States Are Distinct', async () => {
@@ -213,7 +220,8 @@ test('Chat Command Routing', async () => {
   expect((c.s.tables.PluginInstallation || []).length).toBe(0);
   expect(await handlePluginCommand({ kind: 'confirm', id: 'research-briefs', version: '2.0.0' }, c)).toMatch(/Not Installed/);
   expect(await handlePluginCommand({ kind: 'confirm', id: 'research-briefs', version: '1.0.0' }, c)).toMatch(/Installed And Enabled/);
-  expect(await handlePluginCommand({ kind: 'use', id: 'research-briefs', input: 'q' }, c)).toMatch(/Status: \*\*Done/);
+  stubSearch();
+  expect(await handlePluginCommand({ kind: 'use', id: 'research-briefs', input: 'winter tire prices Toronto' }, c)).toMatch(/Status: \*\*Done/);
   const src = fs.readFileSync('base44/functions/chatWithLumina/entry.ts', 'utf8');
   expect(src.indexOf('detectPluginCommand(msgStr)')).toBeLessThan(src.indexOf('detectActionIntent(message)'));
 });

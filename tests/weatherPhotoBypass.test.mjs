@@ -65,7 +65,7 @@ test('reviewer send-back cases',()=>{
   assert.equal(ls.isWeatherQuery('snow tires price in Toronto'),false);
   assert.equal(ls.isWeatherQuery('wind turbine price in Toronto today'),false);
   const e=read('base44/functions/chatWithLumina/entry.ts');
-  assert.match(e,/forecast\|temperature\|raining/); assert.match(e,/droppedInline/); assert.match(e,/generateLbcImage/);
+  assert.match(e,/shouldLiveSearch/); assert.match(e,/isWeatherQuery/); assert.match(e,/droppedInline/); assert.match(e,/generateLbcImage/);
   const c=read('src/pages/Converse.jsx');
   assert.match(c,/raining\|snowing/);
 });

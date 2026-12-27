@@ -8,20 +8,21 @@
 // for this app, using the same custom password configured in Vercel for
 // lbc-ai-api. Never put the value in code, frontend files, or chat.
 //
-// Fallback: if LBC_API_KEY is not set, calls fall back to Base44
-// InvokeLLM so nothing breaks before the secret is added. Once the
-// secret is set, all calls go to the LBC AI API and Base44 AI credit
-// is no longer used for these calls.
+// Primary: owner's OpenAI LBC Ultra agent (gpt-6.3-astra,
+// agent_6b3054aefc7c81918c9342859091122b) when the OPENAI_API_KEY
+// server secret is set (OPENAI_AGENT_ID optionally overrides the id).
+// Fallback: the unified LBC AI API (LBC_API_KEY secret). No secret in
+// code or frontend; Base44 InvokeLLM / integration credit is not used.
 //
-// Known differences vs Base44 InvokeLLM:
-// - add_context_from_internet: the LBC API has no live-web tool yet, so
-//   live-search calls route to Base44 InvokeLLM (Gemini grounding) —
-//   real search with citations, never a fake "searched" answer.
-// - file_urls: URLs are passed to the model as references in the prompt;
-//   file contents are not fetched by the API yet.
+// Live search: deterministic weather or hosted search sources are
+// fetched here and handed to whichever provider answers, with citation
+// validation on the way out — never a fake "searched" answer.
+// Vision: attached images are fetched (own media host only) and sent
+// as image input to the agent, or base64 to the LBC API fallback.
 
 import { hostedLiveSearch, deriveSearchQuery, sourcesPromptBlock, sourcesFooter, currentDateLine, isWeatherQuery, weatherSource, deterministicWeatherAnswer, weatherPlace } from './liveSearch.ts';
 import { sanitizeInlineImages } from './attachmentMetadata.ts';
+import { validateCitations } from './citations.ts';
 import { lbcApiKey } from './lbcApiKey.ts';
 import { invokeOpenAiAgent } from './openAiAgent.ts';
 const LBC_AI_API_URL = 'https://lbc-ai-api.vercel.app/v1/chat';
@@ -57,6 +58,95 @@ function parseJsonReply(text: string): unknown {
   }
 }
 
+
+// Vision denial: the model claiming it cannot see/receive the attached
+// photo. Widened beyond the original pattern (which missed "I don't see
+// any photo", "no image was provided", "unable to view images", "please
+// upload it again" variants) without flagging real observations such as
+// "I can't see any people in the photo".
+export function isVisionDenial(text: string): boolean {
+  // Normalize curly apostrophes/quotes first: "don’t see any photo" is the
+  // same denial as "don't …" and must not slip past the patterns below.
+  const raw = String(text || '').replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+  if (!raw.trim()) return true;
+  const PHOTO = '(?:photo|image|picture|attachment)(?: file)?';
+  // Advice is not a denial: "upload the photo here to your listing",
+  // "share a photo with me on Facebook", "you should send a photo to
+  // your insurer", "consider taking a photo for your records" tell the
+  // user where a photo should go next — they do not claim the attached
+  // photo was not seen. Drop those sentences before the request
+  // patterns run, unless the same sentence also explicitly denies
+  // seeing/receiving the attachment.
+  const EXPLICIT = new RegExp(`\\b(?:can(?:not|'t)|unable|don't|do not|haven't|have not|didn't|did not|never|no)\\b[^.!?]{0,40}\\b(?:see|view|received|receive|got|access|open|process|${PHOTO})\\b|\\b${PHOTO}\\b[^.!?]{0,30}\\b(?:not|missing|wasn't|isn't)\\b`, 'i');
+  const ADVICE_DEST = new RegExp(`\\b(?:upload|send|share|attach|post|add)(?:ing)?\\b[^.!?]{0,80}\\b(?:to|with|on|in|for)\\s+(?:your|the|a|an|our|their|his|her)?\\s*(?:\\w+\\s+){0,2}?(?:listing|team|insurer|insurance|claim|customer|client|email|form|post|facebook|instagram|marketplace|website|web ?site|page|profile|group|records?|portfolio|gallery|store|shop|account|channel|thread|conversation with)\\b`, 'i');
+  const ADVICE_MODAL = /\b(?:you (?:should|could|might|may want to|can)|i (?:recommend|suggest|advise)|consider|it (?:helps|would help|is a good idea)|a good idea is|try to|make sure to|be sure to|remember to)\b[^.!?]{0,80}\b(?:upload|send|share|attach|post|take|add)(?:ing)?\b[^.!?]{0,40}\b(?:photo|image|picture|attachment|one|it)\b/i;
+  const t = raw.split(/(?<=[.!?])\s+/).filter(sentence =>
+    !((ADVICE_DEST.test(sentence) || ADVICE_MODAL.test(sentence)) && !EXPLICIT.test(sentence))).join(' ');
+  if (!t.trim()) return false;
+  return new RegExp(`\\bno ${PHOTO} (?:attached|provided|shared|received|visible)\\b`, 'i').test(t)
+    || new RegExp(`\\b(?:don't|do not) have (?:a|any|the|your)? ?${PHOTO}\\b`, 'i').test(t)
+    || new RegExp(`\\bnever (?:received|got) (?:a|any|the|your)? ?${PHOTO}\\b`, 'i').test(t)
+    // The photo itself is the subject: "the photo is not visible / is
+    // missing". Not "in the photo, the licence plate is not visible" and
+    // not "the photo shows missing shingles" — those are real observations.
+    || new RegExp(`\\b${PHOTO}(?: itself| you (?:sent|attached|shared)| attached)? (?:is|was|seems|appears) (?:not (?:attached|provided|shared|visible|accessible|received)|missing|wasn't (?:provided|attached|received)|isn't (?:visible|accessible|attached))\\b`, 'i').test(t)
+    || new RegExp(`\\b${PHOTO} (?:wasn't|isn't|was not|is not) (?:provided|attached|received|visible|accessible)\\b`, 'i').test(t)
+    || new RegExp(`\\b(?:can(?:not|'t)|unable to|not able to|don't have (?:a view of|access to)|no access to)\\s+(?:view|see|look at|access|process|open)\\s+(?:the|a|any|your)?\\s*(?:attached\\s+)?${PHOTO}s?\\b`, 'i').test(t)
+    || new RegExp(`\\b(?:don't|do not|can't|cannot) see (?:a|an|any|the|your) (?:attached )?${PHOTO}\\b`, 'i').test(t)
+    || new RegExp(`\\b(?:haven't|have not|didn't|did not) (?:received|got|get) (?:a|any|the|your)? ?${PHOTO}\\b`, 'i').test(t)
+    || new RegExp(`\\b(?:no|not an?) ${PHOTO} (?:was|has been|is) (?:attached|provided|shared|received|visible)\\b`, 'i').test(t)
+    // Missed-denial forms: nothing arrived / loaded / is supported.
+    || new RegExp(`\\b(?:no|not an?|the|that|your) ${PHOTO} (?:came through|did(?:n't| not) come through|failed to load|did(?:n't| not) load|is(?:n't| not) (?:showing|loading|coming through)|is blank on my end)\\b`, 'i').test(t)
+    || new RegExp(`\\b${PHOTO} (?:did(?:n't| not)|has(?:n't| not)) (?:come through|load|arrive)\\b`, 'i').test(t)
+    || /\b(?:nothing|no\s+(?:photo|image|picture|attachment|file))\s+(?:was\s+)?attached\b/i.test(t)
+    || /\byou (?:did(?:n't| not)|haven't|have not) attach(?:ed)? (?:anything|a|an|the|any)\b/i.test(t)
+    || new RegExp(`\\bthere (?:is|was) no ${PHOTO} (?:in|attached to|with) (?:this|your|the) (?:chat|message|conversation)\\b`, 'i').test(t)
+    || new RegExp(`\\bi (?:only|just) see text\\b[^.!?]{0,30}\\bno ${PHOTO}\\b`, 'i').test(t)
+    || /\ball i (?:can )?see is (?:a )?(?:broken image|blank|an? error)\b/i.test(t)
+    || /\b(?:images?|photos?|attachments?) (?:are|is) not (?:supported|something i can (?:view|see|process))\b/i.test(t)
+    || /\b(?:this chat|i) (?:does not|do not|doesn't|don't) support (?:images?|photos?|attachments?)\b/i.test(t)
+    || /\bi (?:do not|don't) have (?:vision|image) (?:capabilit\w+|support|access)\b/i.test(t)
+    || /\b(?:my )?vision (?:is )?(?:not available|unavailable|isn't available)\b/i.test(t)
+    || new RegExp(`\\bwithout (?:seeing|viewing) (?:the|a|your) ${PHOTO}\\b[^.!?]{0,40}\\b(?:can(?:not|'t)|unable)\\b`, 'i').test(t)
+    || new RegExp(`\\bi (?:would )?need to (?:see|view) (?:the|a|your) ${PHOTO} (?:to|before)\\b`, 'i').test(t)
+    || new RegExp(`\\bcan(?:not|'t) access (?:the|a|your) (?:file|${PHOTO})\\b`, 'i').test(t)
+    // Asking for the photo (again / to me / here / so I can look) is a
+    // denial; telling the user to share it with their team, on Facebook,
+    // or to upload it to a listing is advice, not a denial (filtered above).
+    || new RegExp(`\\b(?:please|try) (?:re-?)?(?:upload|send|share|attach)(?:ing)? (?:it|the ${PHOTO}|a ${PHOTO}|your ${PHOTO})? ?(?:again|here|with me|to me)\\b`, 'i').test(t)
+    || new RegExp(`\\bplease (?:upload|send|share|attach) (?:it|the ${PHOTO}|a ${PHOTO}|your ${PHOTO}) so (?:i|we) can\\b`, 'i').test(t)
+    || new RegExp(`\\bplease (?:upload|attach|send) (?:it|the ${PHOTO}|a ${PHOTO}|your ${PHOTO})\\s*[.!]`, 'i').test(t)
+    || new RegExp(`\\bplease share (?:a|an) ${PHOTO}\\s*[.!]`, 'i').test(t)
+    || new RegExp(`\\bplease (?:upload|send|attach) (?:a|an|the|your) ${PHOTO}(?: of (?:(?!\\s+(?:to|with)\\s)[^.!]){0,40})?\\s*(?:[.!]|so (?:i|we) can\\b|$)`, 'i').test(t)
+    || new RegExp(`\\bplease (?:upload|send|share|attach|provide) (?:one|it|the ${PHOTO}|a ${PHOTO}) so (?:i|we) can (?:see|view|look)\\b`, 'i').test(t)
+    || new RegExp(`\\bplease provide (?:the|a|your) ${PHOTO}\\s*[.!?]`, 'i').test(t)
+    || new RegExp(`\\b(?:could|can|would) you (?:please )?(?:upload|send|share|attach) (?:the|a|your|it|one)(?: ${PHOTO})?(?: with me| to me| here)?\\s*\\?`, 'i').test(t)
+    || new RegExp(`\\bi need you to (?:upload|send|share|attach) (?:the|a|your) ${PHOTO}\\b`, 'i').test(t)
+    || /\bas (?:a|an) (?:text|language)[- ]?(?:based )?(?:model|ai)\b.{0,60}\b(?:can't|cannot|unable|don't)\b/i.test(t);
+}
+// Cap total fetched-image bytes handed to the vision model (inline images
+// already count against it), so file_urls cannot balloon the payload.
+export const MAX_VISION_TOTAL_BYTES = 4_500_000;
+export async function readCappedBytes(res: any, cap: number): Promise<Uint8Array | null> {
+  const reader = res?.body?.getReader?.();
+  if (!reader) {
+    const buf = new Uint8Array(await res.arrayBuffer());
+    return buf.length && buf.length <= cap ? buf : null;
+  }
+  const chunks: Uint8Array[] = []; let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > cap) { try { await reader.cancel(); } catch { /* capped */ } return null; }
+    chunks.push(value);
+  }
+  if (!total) return null;
+  const out = new Uint8Array(total); let off = 0;
+  for (const c of chunks) { out.set(c, off); off += c.length; }
+  return out;
+}
+
 /**
  * InvokeLLM-compatible call.
  * @param client Base44 client (or asServiceRole) — used only for the
@@ -69,7 +159,13 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
   // integrations. Live search = deterministic weather or hosted search
   // sources, synthesized by the LBC API below. No grounded InvokeLLM.
   let citeSources: any[] = [];
+  // A search was attempted even when it found nothing citable: invented
+  // citations must still be stripped (zero-source validation), and JSON
+  // "sources" must be replaced with the real (possibly empty) list so a
+  // model-invented source is never legitimized downstream (deepSearch).
+  let searchAttempted = false;
   if (params.add_context_from_internet) {
+    searchAttempted = true;
     const onLiveSearchStatus = (params as any).onLiveSearchStatus;
     const query = deriveSearchQuery(String(params.prompt || ''), (params as any).live_search_query);
     if (isWeatherQuery(query) && !params.response_json_schema) {
@@ -77,7 +173,7 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
       if (sources.length) {
         onLiveSearchStatus?.({ requested: true, used: true, degraded: false, provider: 'open-meteo', sources: sources.map(x => x.url) });
         const placeName = weatherPlace(query, (params as any).timezone);
-        const extra = query.replace(new RegExp(placeName.replace(/[^a-z ]/gi, ''), 'gi'), '').replace(/\b(weather|forecast|temperature|raining|snowing|windy|humidity|today|current|now|in|for|at|please|cite|sources|with|links|what|is|the|date|and|there|ontario|canada|how|like|outside|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december)\b/gi, '').replace(/[^a-z]/gi, '');
+        const extra = query.replace(new RegExp(placeName.replace(/[^a-z ]/gi, ''), 'gi'), '').replace(/\b(weather|forecast|temperature|raining|snowing|windy|humidity|sunny|cloudy|hot|cold|warm|it|today|current|now|in|for|at|please|cite|sources|with|links|what|is|the|date|and|there|ontario|canada|how|like|outside|hi|hello|hey|thanks|thank|good|morning|afternoon|evening|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december)\b/gi, '').replace(/[^a-z]/gi, '');
         if (extra.length < 4) return deterministicWeatherAnswer(sources, Date.now(), (params as any).timezone);
         citeSources = sources;
         params = { ...params, add_context_from_internet: false, prompt: String(params.prompt || '') + sourcesPromptBlock(sources, currentDateLine(Date.now(), (params as any).timezone)) };
@@ -101,6 +197,7 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
   // Real vision: fetch attached images (own media host only, SSRF-safe) and
   // send base64 to LBC API like lbcExtensionPlan does — URL-as-text is blind.
   const images: string[] = [...sanitizeInlineImages(params.inline_images)]; let firstMime = images.length ? (images[0].match(/^data:([^;]+);/)?.[1] || 'image/jpeg') : 'image/jpeg';
+  let visionBytes = images.reduce((n, d) => n + Math.floor((d.split(',')[1]?.length || 0) * 0.75), 0);
   for (const u of (Array.isArray(params.file_urls) ? params.file_urls.slice(0, Math.max(0, 3 - images.length)) : [])) {
     try {
       let raw=String(u); let trustedSigned=false;
@@ -111,9 +208,11 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
       const type = (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
       if (!r.ok || !['image/png','image/jpeg','image/webp','image/gif'].includes(type)) continue;
       const declared = Number(r.headers.get('content-length') || 0);
-      if (declared > 4*1024*1024) continue;
-      const buf = new Uint8Array(await r.arrayBuffer());
-      if (!buf.length || buf.length > 4*1024*1024) continue;
+      const remaining = MAX_VISION_TOTAL_BYTES - visionBytes;
+      if (remaining <= 0 || declared > remaining) continue;
+      const buf = await readCappedBytes(r, remaining);
+      if (!buf) continue;
+      visionBytes += buf.length;
       let bin = ''; for (let i=0;i<buf.length;i+=32768) bin += String.fromCharCode(...buf.subarray(i,i+32768));
       if (!images.length) firstMime = type;
       images.push(`data:${type};base64,${btoa(bin)}`);
@@ -127,22 +226,62 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
     prompt += `\n\nRespond with ONLY a JSON object matching this JSON schema. No markdown, no code fences, no commentary:\n${JSON.stringify(params.response_json_schema)}`;
   }
 
-  // Primary: owner's OpenAI LBC Ultra agent (gpt-6.3-astra) when
-  // OPENAI_API_KEY secret is set. Any failure falls back to LBC API below.
+  // Shared post-processing for BOTH providers, so the OpenAI agent path
+  // can never bypass what the LBC API path enforces: deterministic
+  // weather temperatures, vision diagnostics, citation validation
+  // (invented links stripped, incl. zero-source searches), JSON source
+  // replacement for research, and the sources footer.
+  let denialRetry = false;
+  const finalize = (rawText: string): any => {
+    let text = rawText;
+    if (citeSources.length && /weather|forecast/i.test(citeSources[0]?.title || '') && !/°\s*C/.test(text) && !params.response_json_schema) {
+      text = deterministicWeatherAnswer(citeSources, Date.now(), (params as any).timezone) + '\n\n' + text;
+    }
+    (params as any).onVisionStatus?.({ vision_used: images.length > 0, images: images.length, denial_retry: denialRetry });
+    if (searchAttempted && !params.response_json_schema) text = validateCitations(text, citeSources);
+    if (params.response_json_schema) {
+      const parsed: any = parseJsonReply(text);
+      // JSON research answers may only cite sources actually fetched —
+      // including when none were fetched (empty list, never invented).
+      if (searchAttempted && parsed && typeof parsed === 'object') {
+        const scrub = (v: any): any => typeof v === 'string' ? validateCitations(v, citeSources)
+          : Array.isArray(v) ? v.map(scrub)
+          : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, val]) => [k, k === 'sources' ? val : scrub(val)]))
+          : v;
+        const cleaned = scrub(parsed);
+        cleaned.sources = citeSources.map((x: any) => ({ title: x.title, url: x.url }));
+        return cleaned;
+      }
+      return parsed;
+    }
+    return citeSources.length && !citeSources.some((x:any)=>text.includes(x.url)) ? text + sourcesFooter(citeSources) : text;
+  };
+  const visionRetryPrompt = () => {
+    const userAsk = String((params as any).vision_question || '').trim().slice(0, 500);
+    return `Look at the attached image and describe exactly what you see: subjects, colours, text, layout.${userAsk ? ` The user asked: "${userAsk}" — answer that about the image.` : ''} Never say no photo was attached; it is attached to this request.`;
+  };
+
+  // Primary: owner's OpenAI LBC Ultra agent (gpt-6.3-astra) when the
+  // OPENAI_API_KEY server secret is set. Chat, research synthesis and
+  // vision all come through invokeLbcAi, so all of them use the agent
+  // first; any failure (incl. a vision denial that survives one short
+  // dedicated retry) falls back to the LBC API below.
+  let agentDeniedVision = false;
   try {
     const agentText = await invokeOpenAiAgent(prompt, { images });
-    if (agentText.trim() && !(images.length && /(can(?:not|'t) (view|see|look)|no (photo|image|attachment) (attached|provided)|photo was not provided|try uploading (it )?again|don'?t see a (photo|image))/i.test(agentText))) {
-      if (citeSources.length && /weather|forecast/i.test(citeSources[0]?.title || '') && !/°\s*C/.test(agentText) && !params.response_json_schema) {
-        return deterministicWeatherAnswer(citeSources, Date.now(), (params as any).timezone) + '\n\n' + agentText + (agentText.includes(citeSources[0].url) ? '' : sourcesFooter(citeSources));
-      }
-      return params.response_json_schema ? parseJsonReply(agentText) : (citeSources.length && !citeSources.some((x:any)=>agentText.includes(x.url)) ? agentText + sourcesFooter(citeSources) : agentText);
+    if (agentText.trim() && !(images.length && isVisionDenial(agentText))) return finalize(agentText);
+    if (images.length && agentText.trim()) {
+      denialRetry = true;
+      const retryText = await invokeOpenAiAgent(visionRetryPrompt(), { images }).catch(() => '');
+      if (retryText.trim() && !isVisionDenial(retryText)) return finalize(retryText);
+      agentDeniedVision = true;
     }
   } catch (_) { /* fall back to LBC API */ }
   if (!key) {
+    if (agentDeniedVision && !params.response_json_schema) return finalize('I received your photo, but I could not read it clearly this time. Please try sending it again.');
     if (citeSources.length && !params.response_json_schema) return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources);
     throw new Error('No AI provider configured (set OPENAI_API_KEY or LBC_API_KEY secret in Base44)');
   }
-  const DENIAL = /(no|not|n'?t|never|unable|can(?:not|'t)|don'?t have access|haven'?t).{0,40}(photo|image|picture|attachment)|(photo|image|picture|attachment).{0,30}(not (attached|provided|shared)|missing|wasn'?t provided)|can(?:not|'t) (view|look at)|don'?t have a view of|try uploading it again/i;
   const callApi = async (input: string, tier: string, withImages: boolean) => {
     const r = await fetch(LBC_AI_API_URL, {
       method: 'POST',
@@ -160,23 +299,18 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
     throw new Error(res.error || `LBC AI API request failed (${res.status})`);
   }
   let text = res.text;
-  if (images.length && (DENIAL.test(text) || !text.trim())) {
+  if (images.length && isVisionDenial(text)) {
+    denialRetry = true;
     // Hard-test failure: model denied the inline photo — the full chat prompt
     // (history + persona) drowns the image. Retry once with a short dedicated
     // vision prompt on the best tier, image only, no history to contradict it.
     try {
-      const userAsk = String((params as any).vision_question || '').trim().slice(0, 500);
-      const retry = await callApi(
-        `Look at the attached image and describe exactly what you see: subjects, colours, text, layout.${userAsk ? ` The user asked: "${userAsk}" — answer that about the image.` : ''} Never say no photo was attached; it is attached to this request.`,
-        'best', true);
-      if (retry.ok && retry.text.trim() && !DENIAL.test(retry.text)) text = retry.text;
+      const retry = await callApi(visionRetryPrompt(), 'best', true);
+      if (retry.ok && retry.text.trim() && !isVisionDenial(retry.text)) text = retry.text;
       else text = 'I received your photo, but I could not read it clearly this time. Please try sending it again.';
     } catch (_) {
       text = 'I received your photo, but I could not read it clearly this time. Please try sending it again.';
     }
   }
-  if (citeSources.length && /weather|forecast/i.test(citeSources[0]?.title || '') && !/°\s*C/.test(text)) {
-    text = deterministicWeatherAnswer(citeSources, Date.now(), (params as any).timezone) + '\n\n' + text;
-  }
-  return params.response_json_schema ? parseJsonReply(text) : (citeSources.length && !citeSources.some((x:any)=>text.includes(x.url)) ? text + sourcesFooter(citeSources) : text);
+  return finalize(text);
 }
