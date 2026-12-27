@@ -15,7 +15,7 @@ test('chat live_search flag forces live web',()=>{
 });
 test('layout: panel capped, chat column min-h-0, wider column',()=>{
  const c=read('src/pages/Converse.jsx');
- assert.ok(c.includes('max-w-4xl')); assert.ok(c.includes('min-w-0 min-h-0'));
+ assert.ok(c.includes('max-w-[1180px]')); assert.ok(c.includes('min-w-0 min-h-0'));
  const b=read('src/components/chat/BrowserPanel.jsx');
  assert.ok(b.includes('max-h-[52dvh]')); assert.ok(b.includes('overflow-y-auto'));
  assert.ok(b.includes('h-[30dvh]')); assert.ok(!b.includes('allow-forms'));

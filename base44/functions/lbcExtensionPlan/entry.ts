@@ -108,6 +108,7 @@ ${shot ? '\nA screenshot of the visible tab is attached — use it together with
     // the extension never receives steps it cannot execute.
     let raw = '';
     let visionUsed = false;
+    let provider = 'lbc'; // diagnostics: which brain planned this
     try {
       const agentText = await invokeOpenAiAgent(prompt, { images: shot ? [shot] : [], timeoutMs: 55000 });
       const candidate = String(agentText || '').replace(/```json|```/g, '').trim();
@@ -116,6 +117,7 @@ ${shot ? '\nA screenshot of the visible tab is attached — use it together with
         && !(shot && isVisionDenial(String(parsedAgent.reply || '')))) {
         raw = candidate;
         visionUsed = !!shot;
+        provider = 'agent';
       }
     } catch (_) { /* fall back to LBC API */ }
     if (!raw) {
@@ -139,8 +141,8 @@ ${shot ? '\nA screenshot of the visible tab is attached — use it together with
       const parsed = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1));
       return json(req, { reply: String(parsed.reply || '').slice(0, 3000),
         question: String(parsed.question || '').slice(0, 500), done: !!parsed.done, caption: String(parsed.caption || '').slice(0, 2000), mediaPrompt: String(parsed.mediaPrompt || '').slice(0, 1000),
-        visionUsed, understanding: parsed.understanding || null, steps: Array.isArray(parsed.steps) ? parsed.steps.slice(0, 12) : [] });
-    } catch { return json(req, { reply: raw.slice(0, 3000), question: '', done: false, visionUsed, steps: [] }); }
+        visionUsed, provider, understanding: parsed.understanding || null, steps: Array.isArray(parsed.steps) ? parsed.steps.slice(0, 12) : [] });
+    } catch { return json(req, { reply: raw.slice(0, 3000), question: '', done: false, visionUsed, provider, steps: [] }); }
   } catch (_) {
     return json(req, { error: 'planner_failed', message: 'Planner failed — simple steps can still run.' }, 500);
   }
