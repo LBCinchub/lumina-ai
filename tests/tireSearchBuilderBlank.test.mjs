@@ -1,6 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert'; import fs from 'node:fs';
 import { parseSearchIntent, parseBrowserIntent, isFrameBlockedUrl } from '../src/lib/webBrowser.js';
 import { isBlankHtml } from '../src/lib/buildPreview.js';
+import { consumePromptParam } from '../src/lib/buildPrompt.js';
 const ls = await import('../base44/shared/liveSearch.ts');
 const read = p => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
@@ -47,7 +48,7 @@ test('EMBEDDED PANEL: search engines are frame-blocked, panel server-reads inste
   assert.ok(b.includes('serverRead(url)'));
 });
 
-test('EMBEDDED BUILDER: blank html never previews; visible section guaranteed; prompt auto-runs', () => {
+test('EMBEDDED BUILDER: blank html never previews; visible section guaranteed', () => {
   assert.equal(isBlankHtml('<html><head><title>x</title></head><body></body></html>'), true);
   assert.equal(isBlankHtml('<html><body><script>var x=1</script></body></html>'), true);
   assert.equal(isBlankHtml('<body><h1>Tire Shop</h1><p>Shop tires by size, compare prices, book installation.</p></body>'), false);
@@ -58,7 +59,27 @@ test('EMBEDDED BUILDER: blank html never previews; visible section guaranteed; p
   const ob = read('base44/functions/orchestrateBuild/entry.ts');
   assert.ok(ob.includes('hasVisibleContent'));
   assert.ok(ob.includes('blank page'));
+});
+
+test('REVIEWER: linked prompt never auto-runs, is cleared, confirms into fresh project', () => {
+  // Consumed once + removed from URL: refresh/back cannot re-offer it.
+  const { prompt, next } = consumePromptParam(new URLSearchParams('prompt=Build+a+tire+shop&x=1'));
+  assert.equal(prompt, 'Build a tire shop');
+  assert.equal(next.has('prompt'), false);
+  assert.equal(next.get('x'), '1');
+  assert.equal(consumePromptParam(new URLSearchParams('')).prompt, null);
+  assert.equal(consumePromptParam(new URLSearchParams('prompt=%20%20')).prompt, null);
   const build = read('src/pages/Build.jsx');
-  assert.ok(build.includes('autoRanRef'));
-  assert.ok(build.includes("searchParams.get('prompt')"));
+  assert.ok(!build.includes('autoRanRef')); // no URL auto-run (external link trigger)
+  assert.ok(build.includes('pendingPrompt'));
+  assert.ok(build.includes('Build in new project'));
+  assert.ok(build.includes('confirmPendingPrompt'));
+  assert.ok(build.includes('send(prompt, { fresh: true })'));
+  assert.ok(build.includes("setSearchParams(consumePromptParam(searchParams).next, { replace: true })"));
+  // Fresh isolation: restored project id/html/messages are not reused.
+  assert.ok(build.includes('const saveProjectId = fresh ? null : activeProjectId'));
+  assert.ok(build.includes('const baseHTML = fresh ? null : latestHTML'));
+  assert.ok(build.includes('const baseMessages = fresh ? [] : messages'));
+  assert.ok(build.includes('current_html: baseHTML'));
+  assert.ok(build.includes('BuildProject.update(saveProjectId, attempt)')); // build save never targets restored id when fresh
 });
