@@ -21,7 +21,7 @@
 // Vision: attached images are fetched (own media host only) and sent
 // as image input to the agent, or base64 to the LBC API fallback.
 
-import { hostedLiveSearch, deriveSearchQuery, sourcesPromptBlock, sourcesFooter, currentDateLine, isWeatherQuery, weatherSource, deterministicWeatherAnswer, weatherPlace } from './liveSearch.ts';
+import { hostedLiveSearch, deriveSearchQuery, sourcesPromptBlock, sourcesFooter, currentDateLine, isWeatherQuery, weatherSource, deterministicWeatherAnswer, isPureWeatherQuery } from './liveSearch.ts';
 import { sanitizeInlineImages } from './attachmentMetadata.ts';
 import { validateCitations } from './citations.ts';
 import { lbcApiKey } from './lbcApiKey.ts';
@@ -173,9 +173,12 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
       const sources = await weatherSource(query, fetch, (params as any).timezone).catch(() => []);
       if (sources.length) {
         onLiveSearchStatus?.({ requested: true, used: true, degraded: false, provider: 'open-meteo', sources: sources.map(x => x.url) });
-        const placeName = weatherPlace(query, (params as any).timezone);
-        const extra = query.replace(new RegExp(placeName.replace(/[^a-z ]/gi, ''), 'gi'), '').replace(/\b(weather|forecast|temperature|raining|snowing|windy|humidity|sunny|cloudy|hot|cold|warm|it|today|current|now|in|for|at|please|cite|sources|with|links|what|is|the|date|and|there|ontario|canada|how|like|outside|hi|hello|hey|thanks|thank|good|morning|afternoon|evening|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december)\b/gi, '').replace(/[^a-z]/gi, '');
-        if (extra.length < 4) return deterministicWeatherAnswer(sources, Date.now(), (params as any).timezone);
+        // Pure weather asks — including "check online whats the weather
+        // in toronto today and for next week" — answer deterministically
+        // from the fetched Open-Meteo source (weekly rows included),
+        // with citations and no model call. Extra topics fall through
+        // to the model with the same source as citable context.
+        if (isPureWeatherQuery(query, (params as any).timezone)) return deterministicWeatherAnswer(sources, Date.now(), (params as any).timezone);
         citeSources = sources;
         params = { ...params, add_context_from_internet: false, prompt: String(params.prompt || '') + sourcesPromptBlock(sources, currentDateLine(Date.now(), (params as any).timezone)) };
       }
