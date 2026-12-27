@@ -30,6 +30,16 @@ function extractHtml(raw) {
   return s.slice(start, end + 7);
 }
 
+// A complete-looking document with an empty body still previews blank
+// in the embedded builder — treat it as no HTML so retry/fallback runs.
+function hasVisibleContent(html) {
+  if (!html) return false;
+  const body = (html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i) || [])[1] ?? html;
+  const text = body.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/\s+/g, ' ').trim();
+  return text.length >= 20 || /<(img|svg|canvas|video|button|input)\b/i.test(body);
+}
+
 let lastBuildError='';
 function fallbackHtml(request){
  const shop=/shop|store|tire|tyre|product|cart|e-?commerce/i.test(request);
@@ -52,6 +62,7 @@ async function buildHtml(base44, { request, design, currentHtml }) {
       return compact && compact.length < html.length ? compact : html;
     }
     if(!html) lastBuildError='model returned no complete HTML document';
+    else if(!hasVisibleContent(html)) { lastBuildError='model returned a blank page (no visible content)'; return null; }
     return html;
   } catch (e) {
     lastBuildError=String(e?.message||e).slice(0,240);

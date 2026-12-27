@@ -88,7 +88,7 @@ test('SEARCH: date appended only for weather/news; toggle bypasses gate', () => 
   assert.equal(ls.needsLiveSearch('tire prices in Toronto'), true); // prices, not just price
   assert.equal(ls.shouldLiveSearch('tire prices in Toronto', true), true);
   assert.equal(ls.shouldLiveSearch('anything at all', true), true); // explicit toggle bypass
-  assert.equal(ls.shouldLiveSearch('tire prices in Toronto', false), false);
+  assert.equal(ls.shouldLiveSearch('tire prices in Toronto', false), true); // prices auto-search, toggle or not
   assert.equal(ls.shouldLiveSearch('Toronto weather', false), true);
   assert.equal(ls.shouldLiveSearch('hi', true), false);
 });

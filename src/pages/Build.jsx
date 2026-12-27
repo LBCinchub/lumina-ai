@@ -288,6 +288,7 @@ export default function Build() {
 
       // Show the preview immediately — a save failure must not hide a built page.
       setMessages(finalMessages); setLatestHTML(nextHTML); if (imageUrl) setLatestImageUrl(imageUrl);
+      if (nextHTML) setMobilePreview(true);
       try{localStorage.setItem('lbc-build-draft',JSON.stringify({html:nextHTML,messages:finalMessages.slice(-6)}))}catch{}
       // Chunked save retries: full payload, then trimmed messages/no image,
       // then html-only minimal — fuller sites exceed entity payload limits.
@@ -342,6 +343,15 @@ export default function Build() {
       setPreviewLoading(false);
     }
   };
+
+  const autoRanRef = useRef(false);
+  useEffect(() => {
+    const prompt = searchParams.get('prompt');
+    if (!prompt || autoRanRef.current || loadingProjects) return;
+    autoRanRef.current = true;
+    send(prompt);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadingProjects]);
 
   const isEmpty = messages.length === 0;
   const activeProject = projects.find(p => p.id === activeProjectId);

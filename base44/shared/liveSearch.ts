@@ -32,6 +32,63 @@ export function parseBingRss(xml: string): LiveSource[] {
   return out;
 }
 
+
+// DuckDuckGo Lite + Bing HTML fallbacks: from datacenter IPs the html
+// endpoint often returns a captcha/anomaly page and Bing RSS can 403,
+// which left tire-price searches with zero citable sources (degraded).
+export function parseDuckDuckGoLite(html: string): LiveSource[] {
+  const out: LiveSource[] = [];
+  const re = /<a[^>]+class="[^"]*result-link[^"]*"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>(?:[\s\S]{0,600}?class="[^"]*result-snippet[^"]*"[^>]*>([\s\S]*?)<\/td>)?/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html)) && out.length < 6) {
+    let url = m[1].replace(/&amp;/g, '&');
+    const uddg = url.match(/[?&]uddg=([^&]+)/);
+    if (uddg) { try { url = decodeURIComponent(uddg[1]); } catch { /* keep */ } }
+    if (url.startsWith('//')) url = 'https:' + url;
+    if (!/^https?:\/\//.test(url)) continue;
+    out.push({ title: strip(m[2]) || url, url, snippet: strip(m[3] || '').slice(0, 400) });
+  }
+  return out;
+}
+export function parseBingHtml(html: string): LiveSource[] {
+  const out: LiveSource[] = [];
+  for (const block of html.split(/<li class="b_algo"/).slice(1)) {
+    if (out.length >= 6) break;
+    const a = block.match(/<h2[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/);
+    if (!a) continue;
+    const url = a[1].replace(/&amp;/g, '&');
+    if (!/^https?:\/\//.test(url) || /bing\.com\//.test(url)) continue;
+    const snippet = strip((block.match(/<p[^>]*>([\s\S]*?)<\/p>/) || [])[1] || '').slice(0, 400);
+    out.push({ title: strip(a[2]) || url, url, snippet });
+  }
+  return out;
+}
+// Second pass when the strict every-topical-term filter empties the
+// list (snippets often omit the city): keep sources hitting the main
+// topic term plus at least half the required terms, ranked as usual.
+// Weather keeps its strict place rule — never relaxed.
+export function filterRelaxedSources(query: string, sources: LiveSource[]): LiveSource[] {
+  const q = cleanSearchQuery(query);
+  if (isWeatherQuery(q)) return [];
+  const required = queryTerms(q).filter(t => !GENERIC.has(t));
+  if (!required.length) return [];
+  const passing: Array<{ src: LiveSource; score: number; host: string }> = [];
+  for (const src of sources || []) {
+    let host = ''; try { host = new URL(src.url).hostname.replace(/^www\./, ''); } catch { continue; }
+    const allStems = new Set(tokens(`${src.title} ${src.snippet} ${src.url}`).map(stem));
+    const hits = required.filter(t => termHit(t, allStems)).length;
+    if (!termHit(required[0], allStems) || hits < Math.ceil(required.length / 2)) continue;
+    passing.push({ src, score: scoreSource(q, src), host });
+  }
+  passing.sort((a, b) => b.score - a.score);
+  const seen = new Set<string>(); const out: LiveSource[] = [];
+  for (const { src, host } of passing) {
+    if (seen.has(host)) continue;
+    seen.add(host); out.push(src); if (out.length >= 4) break;
+  }
+  return out;
+}
+
 const MONTHS = 'january|february|march|april|may|june|july|august|september|october|november|december';
 const WEEKDAYS = 'monday|tuesday|wednesday|thursday|friday|saturday|sunday';
 // Strip framing/instruction tails so only the topical question reaches the
@@ -199,13 +256,22 @@ export function needsLiveSearch(message: string): boolean {
     && !isGreetingOnly(m);
 }
 // An explicit live-search toggle bypasses the keyword gate (the old
-// \bprice\b gate silently dropped "prices"); without the toggle only
-// weather auto-searches. Greeting-only messages never search either way.
+// \bprice\b gate silently dropped "prices"). Without the toggle,
+// weather AND plainly-current asks auto-search: an explicit search verb
+// ("search tire prices in Toronto"), prices/costs, news, or a cite/
+// sources request. Live test: "tire prices in Toronto" with the toggle
+// off answered unsearched because only weather auto-searched, even
+// though needsLiveSearch already matched. Build/create requests and
+// greeting-only messages never search.
 export function shouldLiveSearch(message: string, explicit: boolean): boolean {
   const m = String(message || '');
   if (!m.trim() || isGreetingOnly(m)) return false;
+  if (/^\s*(please\s+)?(build|make|create|design)\b/i.test(m)) return false;
   if (explicit) return true;
-  return needsLiveSearch(m) && isWeatherQuery(m);
+  if (!needsLiveSearch(m)) return false;
+  return isWeatherQuery(m)
+    || /^\s*(please\s+)?(search|google|look up|find|check)\b/i.test(m)
+    || /\b(prices?|costs?|rates?|news|headlines?|cite|sources?|latest|current|today|market|score|stocks?|exchange rate|who won)\b/i.test(m);
 }
 export function currentDateLine(nowMs:number=Date.now(),timezone?:string):string{
  let tz=timezone||'America/Toronto'; try{new Intl.DateTimeFormat('en-CA',{timeZone:tz})}catch{tz='America/Toronto'}
@@ -336,7 +402,9 @@ export async function hostedLiveSearch(query: string, fetchFn: typeof fetch = fe
   const rewritten=rewriteSearchQuery(query,opts.now,opts.timezone); const q = encodeURIComponent(rewritten);
   const attempts: Array<[string, (t: string) => LiveSource[]]> = [
     [`https://html.duckduckgo.com/html/?q=${q}&kl=ca-en`, parseDuckDuckGo],
+    [`https://lite.duckduckgo.com/lite/?q=${q}&kl=ca-en`, parseDuckDuckGoLite],
     [`https://www.bing.com/search?format=rss&q=${q}&cc=CA&mkt=en-CA`, parseBingRss],
+    [`https://www.bing.com/search?q=${q}&cc=CA&mkt=en-CA`, parseBingHtml],
   ];
   // Merge both providers and rank by relevance; first-provider-wins let a
   // weak DuckDuckGo page crowd out a precise Bing result (and vice versa).
@@ -352,7 +420,8 @@ export async function hostedLiveSearch(query: string, fetchFn: typeof fetch = fe
   const merged = (await Promise.all(attempts.map(fetchProvider))).flat();
   const byUrl = new Map<string, LiveSource>();
   for (const src of merged) { const key = src.url.replace(/\/$/, ''); if (!byUrl.has(key)) byUrl.set(key, src); }
-  return filterRelevantSources(query, [...byUrl.values()]);
+  const strict = filterRelevantSources(query, [...byUrl.values()]);
+  return strict.length ? strict : filterRelaxedSources(query, [...byUrl.values()]);
 }
 
 export function sourcesPromptBlock(sources: LiveSource[], dateLine=''): string {

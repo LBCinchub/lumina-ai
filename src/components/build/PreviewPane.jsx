@@ -2,6 +2,8 @@ import React from 'react';
 import { Loader } from 'lucide-react';
 import LuminaMark from '@/components/layout/LuminaMark';
 import { cn } from '@/lib/utils';
+import { isBlankHtml } from '@/lib/buildPreview';
+export { isBlankHtml };
 
 const WIDTH = { desktop: '100%', tablet: '768px', mobile: '390px' };
 
@@ -68,6 +70,17 @@ const NAV_GUARD = `<script>
     detail(title,(card?card.innerText:a.textContent).trim());
   },true);
   document.addEventListener('submit',function(e){e.preventDefault();e.stopImmediatePropagation()},true);
+  // Generated multi-page sites sometimes hide every [data-page] section
+  // and rely on their own JS to show home; if that JS errors the
+  // embedded preview is blank. Guarantee one section is visible.
+  function ensureVisible(){
+    var pages=document.querySelectorAll('[data-page]');
+    if(!pages.length)return;
+    var any=[].some.call(pages,function(s){return s.style.display!=='none'&&getComputedStyle(s).display!=='none'});
+    if(!any)show(pages[0]);
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ensureVisible);else ensureVisible();
+  setTimeout(ensureVisible,600);
   try{window.open=function(){return null};HTMLFormElement.prototype.submit=function(){}}catch(_){}
 })();
 <\/script>`;
@@ -86,7 +99,8 @@ export function withPreviewNavGuard(html) {
   return NAV_GUARD + cleaned;
 }
 
-export default function PreviewPane({ html, imageUrl, loading, deviceMode, refreshKey }) {
+export default function PreviewPane({ html: rawHtml, imageUrl, loading, deviceMode, refreshKey }) {
+  const html = isBlankHtml(rawHtml) ? null : rawHtml;
   const framed = deviceMode !== 'desktop';
 
   if (!html && !imageUrl) {
@@ -114,7 +128,7 @@ export default function PreviewPane({ html, imageUrl, loading, deviceMode, refre
           srcDoc={withPreviewNavGuard(html)}
           title="Live preview"
           sandbox="allow-scripts"
-          className={cn('flex-1 w-full border-0', framed && 'rounded-lg shadow-xl')}
+          className={cn('flex-1 w-full min-h-[320px] border-0 bg-white', framed && 'rounded-lg shadow-xl')}
           style={{ maxWidth: WIDTH[deviceMode] || '100%' }}
         />
       ) : (

@@ -293,7 +293,9 @@ test('REVIEWER: all-weather tires are not a weather query', () => {
   ]) {
     assert.equal(ls.isWeatherQuery(q), false, q);
     assert.equal(ls.weatherPlace(q), '', q);
-    assert.equal(ls.shouldLiveSearch(q, false), false, q);
+    // Product price asks auto-search as products (never as weather);
+    // a bare product name with no price/search ask does not.
+    assert.equal(ls.shouldLiveSearch(q, false), /prices/.test(q), q);
     assert.doesNotMatch(ls.rewriteSearchQuery(q, Date.parse('2026-12-26T17:00:00Z')), /December 26, 2026/, q);
   }
   // Explicit toggle still searches them as a product query.
