@@ -62,11 +62,11 @@ export default function AppShell({ children }) {
   const isAdmin = user?.role === 'admin';
 
   return (
-    <div className="lbc-space-shell h-[100dvh] overflow-hidden bg-background text-foreground flex">
+    <div className="lbc-space-shell h-[100dvh] w-full min-w-0 overflow-hidden bg-background text-foreground flex">
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-[#39FF14] focus:px-4 focus:py-2 focus:text-zinc-950">Skip to content</a>
       <DeviceVerification />
 
-      <aside className="hidden md:flex w-64 shrink-0 border-r border-sidebar-border bg-sidebar flex-col h-[100dvh] sticky top-0">
+      <aside className="hidden md:flex w-52 lg:w-56 xl:w-60 shrink-0 border-r border-sidebar-border bg-sidebar flex-col h-[100dvh] sticky top-0">
         <div className="px-5 h-16 flex items-center"><Brand /></div>
         <NavSections isAdmin={isAdmin} />
         <AccountFooter user={user} />
@@ -101,7 +101,7 @@ export default function AppShell({ children }) {
       <div className="hidden md:flex fixed top-0 left-1/2 -translate-x-1/2 z-40 h-16 items-center pointer-events-none">
         <div className="pointer-events-auto rounded-full bg-transparent px-3 py-1"><Brand size={40} /></div>
       </div>
-      <main id="main-content" tabIndex={-1} className="relative z-10 flex-1 flex flex-col min-w-0 min-h-0 overflow-x-hidden overflow-y-auto pt-[calc(3.5rem+env(safe-area-inset-top))] md:pt-16 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
+      <main id="main-content" tabIndex={-1} className="relative z-10 flex-1 w-full flex flex-col min-w-0 min-h-0 overflow-x-hidden overflow-y-auto pt-[calc(3.5rem+env(safe-area-inset-top))] md:pt-16 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
         {children ?? <Outlet />}
       </main>
 

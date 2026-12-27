@@ -49,7 +49,7 @@ export default function ChatSidebar({ conversations = [], activeId, onSelect, on
   }, [conversations, query]);
 
   return (
-    <aside className="hidden xl:flex w-[280px] shrink-0 min-h-0 flex-col border-r border-border/60 bg-sidebar">
+    <aside className="hidden 2xl:flex w-[248px] shrink-0 min-h-0 flex-col border-r border-border/60 bg-sidebar">
       <div className="px-4 pt-5 pb-3 flex items-center gap-2.5">
         <BrandLogo size={40} alt="LBC Ultra AI" />
         <div className="min-w-0">
