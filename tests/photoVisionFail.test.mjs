@@ -5,7 +5,10 @@
 // image_base64 only, balanced tier — the extension planner's screenshot
 // shape), then an honest could-not-read reply instead of a throw.
 // Also: an agent session ending 'completed' WITH a final answer is a
-// success, not a failure that discards the answer.
+// success, not a failure that discards the answer. Reviewer send-back:
+// failed/cancelled/etc. must throw to fallback even when text is present
+// (that text is commentary), and commentary-phase text is never an
+// answer at any status. Stages share one overall deadline.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -13,14 +16,14 @@ const read = p => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
 const env = { OPENAI_API_KEY: 'test-openai-key', LBC_API_KEY: 'test-lbc-key' };
 globalThis.Deno = { env: { get: (n) => env[n] || '' } };
-const { invokeLbcAi } = await import('../base44/shared/lbcAi.ts');
-const { invokeOpenAiAgent } = await import('../base44/shared/openAiAgent.ts');
+const { invokeLbcAi, stageTimeout, VISION_OVERALL_DEADLINE_MS } = await import('../base44/shared/lbcAi.ts');
+const { invokeOpenAiAgent, extractAgentText } = await import('../base44/shared/openAiAgent.ts');
 
 const IMG = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
-const agentReply = (text) => ({ data: [{ type: 'message', role: 'assistant', phase: 'final_answer', content: [{ type: 'output_text', text }] }] });
+const agentReply = (text, phase = 'final_answer') => ({ data: [{ type: 'message', role: 'assistant', ...(phase ? { phase } : {}), content: [{ type: 'output_text', text }] }] });
 
 // lbc: array of per-call behaviors: {status, text} | {throw:true}
-function mockFetch({ agentFails = true, agentText = '', agentStatus = 'idle', lbc = [] } = {}) {
+function mockFetch({ agentFails = true, agentText = '', agentStatus = 'idle', agentPhase = 'final_answer', lbc = [] } = {}) {
   const calls = { agent: [], lbc: [] };
   globalThis.fetch = async (url, opts = {}) => {
     const u = String(url);
@@ -28,7 +31,7 @@ function mockFetch({ agentFails = true, agentText = '', agentStatus = 'idle', lb
       calls.agent.push([u, opts]);
       if (agentFails) return { ok: false, status: 400, json: async () => ({}) };
       if (opts.method === 'POST') return { ok: true, status: 201, json: async () => ({ id: 'sess_1', status: 'in_progress' }) };
-      if (u.includes('/items')) return { ok: true, status: 200, json: async () => agentReply(agentText) };
+      if (u.includes('/items')) return { ok: true, status: 200, json: async () => agentReply(agentText, agentPhase) };
       return { ok: true, status: 200, json: async () => ({ id: 'sess_1', status: agentStatus }) };
     }
     if (u.includes('lbc-ai-api.vercel.app')) {
@@ -123,4 +126,62 @@ test('CHAT: vision_question sent for file_url photos too; 500 logs + error_code'
   assert.match(chat, /\.\.\.\(hasPhoto \? \{ vision_question:/);
   assert.match(chat, /console\.error\('chatWithLumina failed:'/);
   assert.match(chat, /error_code: 'chat_failed'/);
+});
+
+test('REVIEWER: failed/cancelled/expired/requires_action with commentary -> LBC fallback, never commentary', async () => {
+  for (const agentStatus of ['failed', 'cancelled', 'expired', 'requires_action']) {
+    const calls = mockFetch({ agentFails: false, agentStatus, agentPhase: 'commentary',
+      agentText: 'Let me look at that photo for you…', lbc: [{ status: 200, text: 'LBC saw a red car.' }] });
+    const out = await invokeLbcAi({}, photo());
+    assert.equal(out, 'LBC saw a red car.', agentStatus);
+    assert.equal(calls.lbc.length, 1, agentStatus);
+  }
+});
+
+test('REVIEWER: failed/cancelled throw even with final_answer text present', async () => {
+  for (const agentStatus of ['failed', 'cancelled']) {
+    mockFetch({ agentFails: false, agentStatus, agentPhase: 'final_answer',
+      agentText: 'Partial answer from a dead session', lbc: [{ status: 200, text: 'LBC fallback answer.' }] });
+    assert.equal(await invokeLbcAi({}, photo()), 'LBC fallback answer.', agentStatus);
+  }
+});
+
+test('REVIEWER: completed/idle with commentary only -> fallback; completed unphased -> returns', async () => {
+  for (const agentStatus of ['completed', 'idle']) {
+    mockFetch({ agentFails: false, agentStatus, agentPhase: 'commentary',
+      agentText: 'Working on it…', lbc: [{ status: 200, text: 'LBC fallback answer.' }] });
+    assert.equal(await invokeLbcAi({}, photo()), 'LBC fallback answer.', agentStatus);
+  }
+  const calls = mockFetch({ agentFails: false, agentStatus: 'completed', agentPhase: '',
+    agentText: 'Legacy unphased answer: a red car.', lbc: [{ status: 200, text: 'unused' }] });
+  assert.equal(await invokeLbcAi({}, photo()), 'Legacy unphased answer: a red car.');
+  assert.equal(calls.lbc.length, 0);
+  // Commentary is excluded at extraction too; final wins over commentary.
+  assert.equal(extractAgentText(agentReply('Working on it…', 'commentary')), '');
+  assert.equal(extractAgentText({ data: [
+    { type: 'message', role: 'assistant', phase: 'commentary', content: [{ type: 'output_text', text: 'Looking…' }] },
+    { type: 'message', role: 'assistant', phase: 'final_answer', content: [{ type: 'output_text', text: 'A red car.' }] },
+  ] }), 'A red car.');
+});
+
+test('DEADLINE: stageTimeout budgets cap/remaining/reserve and skips when starved', () => {
+  assert.equal(VISION_OVERALL_DEADLINE_MS, 95000);
+  assert.equal(stageTimeout(40000, 95000, 20000), 40000);
+  assert.equal(stageTimeout(40000, 50000, 20000), 30000);
+  assert.equal(stageTimeout(30000, 21000, 20000), 0);
+  assert.equal(stageTimeout(30000, 2500), 0);
+  assert.equal(stageTimeout(30000, 10000), 10000);
+});
+
+test('DEADLINE: tiny overall budget skips agent + full stages, compact still answers', async () => {
+  const calls = mockFetch({ agentFails: false, agentStatus: 'idle',
+    agentText: "I don't see any photo attached.", lbc: [{ status: 200, text: 'LBC saw a red car.' }] });
+  const out = await invokeLbcAi({}, photo({ overall_timeout_ms: 4000 }));
+  assert.equal(out, 'LBC saw a red car.');
+  // Reserve budgeting: with 4s total, agent (20s reserve) and LBC-full
+  // (15s reserve) are skipped rather than stacking past the deadline;
+  // the one call made is the compact retry.
+  assert.equal(calls.agent.filter(([, o]) => o.method === 'POST').length, 0);
+  assert.equal(calls.lbc.length, 1);
+  assert.equal(JSON.parse(calls.lbc[0][1].body).images, undefined);
 });

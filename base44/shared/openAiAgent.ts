@@ -21,17 +21,27 @@ export function agentInput(prompt: string, images: string[] = []) {
     { type: 'input_text', text: prompt },
   ]}];
 }
-export function extractAgentText(payload: any): string {
+// Split assistant messages by phase: only a final_answer (or a legacy
+// unphased message) can ever be the answer. Commentary/analysis-phase
+// text ("Let me look at that photo…") is progress narration, never a
+// reply — returning it from a failed/cancelled session was the PR #77
+// reviewer failure.
+export function extractAgentAnswer(payload: any): { final: string; unphased: string } {
   const items = Array.isArray(payload) ? payload : (payload?.data || payload?.items || []);
-  let fallback = '';
+  let final = ''; let unphased = '';
   for (const item of items) {
     if (item?.type !== 'message' || item?.role !== 'assistant') continue;
     const text = (Array.isArray(item.content) ? item.content : [{type:'output_text',text:String(item.content||'')}]).filter((c:any)=>c?.type==='output_text' || c?.type==='text').map((c:any)=>c.text||'').join('').trim();
     if (!text) continue;
-    if (item.phase === 'final_answer') return text;
-    fallback = text;
+    if (item.phase === 'final_answer') { if (!final) final = text; }
+    else if (!item.phase) unphased = text;
+    // Any other explicit phase (commentary, analysis, …) is not an answer.
   }
-  return fallback;
+  return { final, unphased };
+}
+export function extractAgentText(payload: any): string {
+  const { final, unphased } = extractAgentAnswer(payload);
+  return final || unphased;
 }
 export async function invokeOpenAiAgent(prompt: string, opts: any = {}): Promise<string> {
   const fetchFn = opts.fetchFn || fetch;
@@ -46,27 +56,33 @@ export async function invokeOpenAiAgent(prompt: string, opts: any = {}): Promise
   if (!create.ok || !session?.id) throw new Error(`OpenAI agent session failed (${create.status})`);
   const sleep = opts.sleep || ((ms:number)=>new Promise(r=>setTimeout(r,ms)));
   while (Date.now() < deadline) {
+    // Poll fetches must not overshoot the caller's deadline.
+    const pollSignal = () => AbortSignal.timeout(Math.max(1000, Math.min(15000, deadline - Date.now())));
     const [sRes, iRes] = await Promise.all([
-      fetchFn(`${BASE}/${encodeURIComponent(session.id)}`, { headers, signal: AbortSignal.timeout(15000) }),
-      fetchFn(`${BASE}/${encodeURIComponent(session.id)}/items?limit=500`, { headers, signal: AbortSignal.timeout(15000) }),
+      fetchFn(`${BASE}/${encodeURIComponent(session.id)}`, { headers, signal: pollSignal() }),
+      fetchFn(`${BASE}/${encodeURIComponent(session.id)}/items?limit=500`, { headers, signal: pollSignal() }),
     ]);
     const s: any = await sRes.json().catch(()=>({}));
     const items: any = await iRes.json().catch(()=>({}));
     if (!sRes.ok) throw new Error(`OpenAI agent status failed (${sRes.status})`);
     if (!iRes.ok) throw new Error(`OpenAI agent items failed (${iRes.status})`);
-    const text = extractAgentText(items);
-    if (s.status === 'idle' && text) return text;
-    if (s.status === 'idle') throw new Error('OpenAI agent idle with no answer');
-    // A terminal status WITH a final answer is a success, not a failure:
-    // sessions may end 'completed' instead of returning to 'idle', and
-    // throwing here discarded a good (vision) answer and forced a slow
-    // fallback that could fail the whole chat turn.
-    if (['failed','cancelled','expired','requires_action','completed'].includes(s.status)) {
-      if (text) return text;
+    const { final, unphased } = extractAgentAnswer(items);
+    const answer = final || unphased;
+    // Only a successfully finished session returns an answer: 'completed'
+    // (may end there instead of returning to 'idle') or 'idle' awaiting
+    // input, and only final/unphased text — never commentary.
+    if (s.status === 'completed' || s.status === 'idle') {
+      if (answer) return answer;
+      throw new Error(`OpenAI agent ${s.status} with no final answer`);
+    }
+    // Every other terminal status throws so callers fall back to the LBC
+    // API — even if text is present, a failed/cancelled/expired session's
+    // last message is commentary or a partial, not a trustworthy reply.
+    if (['failed','cancelled','expired','requires_action'].includes(s.status)) {
       throw new Error(`OpenAI agent session ${s.status}`);
     }
-    await sleep(opts.pollMs ?? 1500);
+    await sleep(Math.min(opts.pollMs ?? 1500, Math.max(0, deadline - Date.now())));
   }
-  try { await fetchFn(`${BASE}/${encodeURIComponent(session.id)}/events`, { method:'POST', headers, signal: AbortSignal.timeout(5000), body: JSON.stringify([{ type:'agent.session.input.cancel' }]) }); } catch (_) {}
+  try { await fetchFn(`${BASE}/${encodeURIComponent(session.id)}/events`, { method:'POST', headers, signal: AbortSignal.timeout(1500), body: JSON.stringify([{ type:'agent.session.input.cancel' }]) }); } catch (_) {}
   throw new Error('OpenAI agent session timed out');
 }

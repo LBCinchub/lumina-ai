@@ -154,7 +154,19 @@ export async function readCappedBytes(res: any, cap: number): Promise<Uint8Array
  * @param params Same shape as Core.InvokeLLM params.
  * @returns String reply, or parsed object when response_json_schema is set.
  */
+// Overall deadline for one photo turn: agent + denial retry + LBC full +
+// compact retry share this budget instead of stacking their individual
+// caps (40+30+45+30s) past the chat function call's lifetime.
+export const VISION_OVERALL_DEADLINE_MS = 95000;
+// Timeout for one stage given time left and time reserved for later
+// stages; 0 = skip the stage (not enough budget to be worth starting).
+export function stageTimeout(capMs: number, remainingMs: number, reserveMs = 0): number {
+  const available = remainingMs - reserveMs;
+  return available < 3000 ? 0 : Math.min(capMs, available);
+}
+
 export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promise<any> {
+  const startedAt = Date.now();
   // Owner rule: use the LBC API (lbc-ai-api), not Base44 InvokeLLM /
   // integrations. Live search = deterministic weather or hosted search
   // sources, synthesized by the LBC API below. No grounded InvokeLLM.
@@ -237,6 +249,10 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
   // where it died instead of only "Something went wrong".
   let visionProvider: string | null = null;
   let visionError: string | null = null;
+  const overallMs = Number((params as any).overall_timeout_ms) > 0
+    ? Number((params as any).overall_timeout_ms)
+    : images.length ? VISION_OVERALL_DEADLINE_MS : 150000;
+  const remainingMs = () => startedAt + overallMs - Date.now();
   const COULD_NOT_READ = 'I received your photo, but I could not read it clearly this time. Please try sending it again.';
   const finalize = (rawText: string): any => {
     let text = rawText;
@@ -274,16 +290,21 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
   // dedicated retry) falls back to the LBC API below.
   let agentDeniedVision = false;
   try {
-    // Bounded tighter for photos: agent (40s) + denial retry (30s) + LBC
-    // fallback must fit inside one chat function call, or the platform
-    // kills the turn and the user only sees "Something went wrong".
-    const agentText = await invokeOpenAiAgent(prompt, { images, timeoutMs: images.length ? 40000 : 60000 });
+    // Stages share the overall deadline, reserving time for the LBC
+    // fallback, or the platform kills the turn and the user only sees
+    // "Something went wrong".
+    const agentTimeout = stageTimeout(images.length ? 40000 : 60000, remainingMs(), images.length ? 20000 : 0);
+    if (!agentTimeout) throw new Error('overall deadline: agent stage skipped');
+    const agentText = await invokeOpenAiAgent(prompt, { images, timeoutMs: agentTimeout });
     if (agentText.trim() && !(images.length && isVisionDenial(agentText))) { visionProvider = 'agent'; return finalize(agentText); }
     if (images.length && agentText.trim()) {
-      denialRetry = true;
-      const retryText = await invokeOpenAiAgent(visionRetryPrompt(), { images, timeoutMs: 30000 }).catch(() => '');
-      if (retryText.trim() && !isVisionDenial(retryText)) { visionProvider = 'agent'; return finalize(retryText); }
       agentDeniedVision = true;
+      const retryTimeout = stageTimeout(30000, remainingMs(), 20000);
+      if (retryTimeout) {
+        denialRetry = true;
+        const retryText = await invokeOpenAiAgent(visionRetryPrompt(), { images, timeoutMs: retryTimeout }).catch(() => '');
+        if (retryText.trim() && !isVisionDenial(retryText)) { visionProvider = 'agent'; return finalize(retryText); }
+      }
     }
   } catch (_) { if (images.length) visionError = 'agent_failed'; /* fall back to LBC API */ }
   if (!key) {
@@ -312,15 +333,24 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
   // Returns usable text or '' — never throws.
   const compactVisionRetry = async (): Promise<string> => {
     denialRetry = true;
+    const compactTimeout = stageTimeout(30000, remainingMs());
+    if (!compactTimeout) { visionError = 'deadline_exceeded'; return ''; }
     try {
-      const retry = await callApi(visionRetryPrompt(), 'balanced', 'compact', 30000);
+      const retry = await callApi(visionRetryPrompt(), 'balanced', 'compact', compactTimeout);
       if (retry.ok && retry.text.trim() && !isVisionDenial(retry.text)) { visionProvider = 'lbc_compact'; visionError = null; return retry.text; }
       visionError = retry.ok ? 'vision_denied' : `lbc_compact_http_${retry.status}`;
     } catch (_) { visionError = 'lbc_compact_failed'; }
     return '';
   };
   let res: { ok: boolean; status: number; text: string; error?: string } | null = null;
-  try { res = await callApi(prompt, images.length ? 'best' : tierForModel(params.model), images.length ? 'full' : 'none'); }
+  // Reserve compact-retry time on photo turns; if the budget is nearly
+  // gone, skip the full-payload call and go straight to compact/honest.
+  const fullTimeout = stageTimeout(45000, remainingMs(), images.length ? 15000 : 0);
+  try {
+    if (fullTimeout) res = await callApi(prompt, images.length ? 'best' : tierForModel(params.model), images.length ? 'full' : 'none', fullTimeout);
+    else if (images.length) visionError = 'deadline_exceeded';
+    else throw new Error('overall deadline exceeded');
+  }
   catch (e) {
     if (citeSources.length && !params.response_json_schema) return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources);
     if (!images.length || params.response_json_schema) throw e;
