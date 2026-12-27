@@ -12,14 +12,14 @@ const chip = 'inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl border
 export default function ChatEmptyState({ opener, hasContext, onDeepSearch, onImage, onPrompt, onHandsFree }) {
   const extState = useExtensionStatus();
   return (
-    <div className="min-h-full flex flex-col items-center justify-start px-5 py-6 md:py-10 motion-safe:animate-fade-up">
+    <div className="min-h-full w-full max-w-[1180px] mx-auto flex flex-col items-center justify-start px-5 py-6 md:py-10 motion-safe:animate-fade-up">
       <BrandLogo size={64} alt="LBC Ultra AI" className="mb-5" />
       <h1 className="font-serif text-2xl md:text-3xl tracking-tight text-center mb-2 max-w-lg">{opener}</h1>
       <p className="text-sm text-muted-foreground text-center max-w-sm">Converse, Build, And Grow With LBC Ultra AI.</p>
       <ExtensionStatus state={extState} className="mt-3 flex flex-col items-center" />
       <WelcomeMoment />
-      <Link to="/twin" className="w-full max-w-xl mt-3 rounded-2xl border border-border bg-card px-4 py-3 text-sm hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><span className="font-medium">Your twin is ready</span><span className="block text-muted-foreground mt-0.5">Open My Twin — profile, memory and voice.</span></Link>
-      <div className="grid sm:grid-cols-2 gap-3 w-full max-w-xl mt-6 text-left">
+      <Link to="/twin" className="w-full max-w-3xl mt-3 rounded-2xl border border-border bg-card px-4 py-3 text-sm hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><span className="font-medium">Your twin is ready</span><span className="block text-muted-foreground mt-0.5">Open My Twin — profile, memory and voice.</span></Link>
+      <div className="grid sm:grid-cols-2 gap-3 w-full max-w-3xl mt-6 text-left">
         <Link to="/build" className="rounded-2xl border border-primary/40 bg-primary/10 p-4 hover:bg-primary/15 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <Hammer className="w-6 h-6 mb-2" aria-hidden="true" />
           <span className="block font-medium">Build Your Website</span>
@@ -35,7 +35,7 @@ export default function ChatEmptyState({ opener, hasContext, onDeepSearch, onIma
         </Link>
       </div>
       {onPrompt && (
-        <div className="w-full max-w-xl mt-7">
+        <div className="w-full max-w-3xl mt-7">
           <p className="text-[10.5px] uppercase tracking-[0.14em] text-muted-foreground/60 text-center mb-2.5">Start with</p>
           <SuggestedPrompts onPick={onPrompt} />
         </div>
