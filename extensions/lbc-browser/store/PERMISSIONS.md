@@ -60,7 +60,7 @@ Data the extension handles, and where it goes:
 1. **Task text** the user types/speaks in the side panel is sent (max 4,000
    chars, with the user's lbchub.site sign-in cookie) to
    `https://lbchub.site/functions/lbcExtensionPlan` to plan the task, and
-   from there to the LBC AI API for the model response. Side-panel tasks and
+   from there to the LBC AI planning service (owner's OpenAI LBC Ultra agent, LBC AI API fallback) for the model response. Side-panel tasks and
    signed-out/offline tasks are parsed locally and send nothing.
 2. **Page content** (title, URL, up to ~6,000 chars of visible text) is
    included in that planning request only when the user's task refers to

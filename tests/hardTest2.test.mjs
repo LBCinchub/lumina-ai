@@ -20,7 +20,7 @@ test('github does not hijack search/estimate',()=>{
  assert.match(sourcesFooter([{title:'A',url:'https://a.example',snippet:''}]),/\]\(<?https?:\/\//);
 });
 test('citations query clean + footer',()=>{
- assert.equal(deriveSearchQuery('','Live search test: Toronto weather? cite sources'),'Toronto weather?');
+ assert.equal(deriveSearchQuery('','Live search test: Toronto weather? cite sources'),'Toronto weather');
  assert.match(sourcesFooter([{title:'A',url:'https://a.example',snippet:''}]),/\[A\]\(<https:\/\/a\.example>\)/);
  const lbc=fs.readFileSync('base44/shared/lbcAi.ts','utf8');
  assert.match(lbc,/sourcesFooter\(citeSources\)/); assert.doesNotMatch(lbc,/integrations\.Core\.InvokeLLM\(/); assert.match(lbc,/lbcApiKey/);

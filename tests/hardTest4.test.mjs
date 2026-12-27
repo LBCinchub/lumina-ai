@@ -21,7 +21,7 @@ test('weather retry + temps + EC fallback', async () => {
 
 test('vision denial retry + best tier wiring', () => {
   const lbc = fs.readFileSync('base44/shared/lbcAi.ts', 'utf8');
-  assert.match(lbc, /DENIAL/); assert.match(lbc, /dedicated\s*\n?\s*\/\/ vision|short dedicated/);
+  assert.match(lbc, /isVisionDenial/); assert.match(lbc, /dedicated\s*\n?\s*\/\/ vision|short dedicated/);
   assert.match(lbc, /images\.length \? 'best'/);
   assert.match(lbc, /vision_question/);
   const chat = fs.readFileSync('base44/functions/chatWithLumina/entry.ts', 'utf8');

@@ -3,6 +3,7 @@ import { ArrowUp, Mic, MicOff, Paperclip, X, Image, Video, FileText, Eye, EyeOff
 import { cn } from '@/lib/utils';
 import { useSpeechInput } from '@/hooks/useSpeechInput';
 import { base44 } from '@/api/base44Client';
+import { voiceSubmitDecision, mergeRestoredAttachments } from '@/lib/chatComposer';
 import ReactMarkdown from 'react-markdown';
 
 function AttachmentPreview({ attachments, onRemove }) {
@@ -34,6 +35,8 @@ const Composer = forwardRef(function Composer(
   const textareaRef = useRef(null);
   const fileInputRef = useRef(null);
   const [attachments, setAttachments] = useState([]);
+  const attachmentsRef = useRef([]);
+  useEffect(() => { attachmentsRef.current = attachments; }, [attachments]);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const [showPreview, setShowPreview] = useState(false);
@@ -44,18 +47,57 @@ const Composer = forwardRef(function Composer(
   useEffect(() => { onSubmitRef.current = onSubmit; }, [onSubmit]);
   useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
   useEffect(() => { onBargeInRef.current = onBargeIn; }, [onBargeIn]);
+  // Always-current for the voice auto-submit callback, which can fire
+  // after a reply started (disabled) or a photo began preparing.
+  const disabledRef = useRef(disabled);
+  disabledRef.current = disabled;
+  const uploadingRef = useRef(uploading);
+  uploadingRef.current = uploading;
+
+  // A failed send (onSubmit resolves false / rejects) restores its
+  // attachments instead of silently losing the photo.
+  const restoreAttachments = (restored) => {
+    if (!restored?.length) return;
+    const merged = mergeRestoredAttachments(attachmentsRef.current, restored);
+    attachmentsRef.current = merged;
+    setAttachments(merged);
+  };
+  const dispatchSubmit = (text, pending) => {
+    onChangeRef.current('');
+    let result;
+    try { result = onSubmitRef.current(text, pending); }
+    catch { restoreAttachments(pending); return; }
+    if (result?.then) {
+      result.then((ok) => { if (ok === false) restoreAttachments(pending); })
+        .catch(() => restoreAttachments(pending));
+    }
+  };
 
   const { listening, supported, error: micError, toggle: toggleVoice, start: startVoice, stop: stopVoice, restart: restartVoice, callerStarted } = useSpeechInput({
     onTranscript: (text) => onChangeRef.current(text),
     onAutoSubmit: (text) => {
-      onChangeRef.current('');
-      onSubmitRef.current(text, []);
+      // Never race a reply in flight or a photo still preparing: hold the
+      // transcript in the box (attachments kept) for a manual send.
+      const decision = voiceSubmitDecision({ disabled: disabledRef.current, uploading: uploadingRef.current });
+      if (decision.action === 'hold') {
+        onChangeRef.current(text);
+        setUploadError(decision.reason === 'uploading'
+          ? 'Voice message held — your photo is still preparing. Press send when it is ready so the photo goes with it.'
+          : 'Voice message held — a reply is still in progress. Press send when it finishes.');
+        return;
+      }
+      // Voice auto-submit carries any attached photo with it — dropping
+      // attachments here made the model answer blind ("no photo attached").
+      const pending = attachmentsRef.current;
+      attachmentsRef.current = [];
+      setAttachments([]);
+      dispatchSubmit(text, pending);
     },
     onBargeIn: () => onBargeInRef.current?.(),
     getSpoken,
   });
 
-  useImperativeHandle(ref, () => ({ start: startVoice, stop: stopVoice, restart: restartVoice, callerStarted, clearAttachments: () => { setAttachments([]); setUploadError(''); } }), [startVoice, stopVoice, restartVoice, callerStarted]);
+  useImperativeHandle(ref, () => ({ start: startVoice, stop: stopVoice, restart: restartVoice, callerStarted, restoreAttachments, clearAttachments: () => { attachmentsRef.current = []; setAttachments([]); setUploadError(''); } }), [startVoice, stopVoice, restartVoice, callerStarted]);
 
   useEffect(() => { onListeningChange?.(listening); }, [listening, onListeningChange]);
   useEffect(() => { onMicErrorChange?.(micError); }, [micError, onMicErrorChange]);
@@ -71,9 +113,10 @@ const Composer = forwardRef(function Composer(
   const submit = () => {
     const text = value.trim();
     if ((text || attachments.length) && !disabled && !uploading) {
-      onChangeRef.current('');
-      onSubmitRef.current(text, attachments);
+      const pending = attachments;
+      attachmentsRef.current = [];
       setAttachments([]);
+      dispatchSubmit(text, pending);
     }
   };
 

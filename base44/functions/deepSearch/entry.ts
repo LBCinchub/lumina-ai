@@ -2,6 +2,7 @@ import { invokeLbcAi } from '../../shared/lbcAi.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 import { getUserPlan } from '../../shared/tiers.ts';
 import { fetchPageText } from '../../shared/pageReader.ts';
+import { onlyKnownSources, validateCitations } from '../../shared/citations.ts';
 
 // Deep Search — the LBC AI Ultra flagship research capability. Server-side
 // only: decomposes a question, fires parallel targeted live-web searches,
@@ -109,7 +110,7 @@ async function invokeJson(base44, opts) {
   const res = await invokeLbcAi(base44, {
     prompt: opts.prompt,
     ...(opts.schema ? { response_json_schema: opts.schema } : {}),
-    ...(opts.web ? { add_context_from_internet: true, model: 'gemini_3_flash' } : {}),
+    ...(opts.web ? { add_context_from_internet: true, model: 'gemini_3_flash', live_search_query: opts.query || '' } : {}),
   });
   return res && typeof res === 'object' ? res : {};
 }
@@ -134,12 +135,13 @@ async function runDeepSearch(base44, question) {
       prompt: `You are a research agent of LBC AI Deep Search. Answer this sub-question using live web search. Base your answer only on what you actually find — never guess. Record the sources you used. If the evidence is thin, lower your confidence.\n\nSub-question: ${q}\n\nReturn JSON with fields: answer, confidence (low/medium/high), sources (list of {title, url}).`,
       schema: SEARCH_SCHEMA,
       web: true,
+      query: q,
     });
     return {
       question: q,
       answer: String(r.answer || '').slice(0, 3000),
       confidence: CONFIDENCE_LEVELS.includes(r.confidence) ? r.confidence : 'low',
-      sources: Array.isArray(r.sources) ? r.sources.slice(0, 8) : [],
+      sources: Array.isArray(r.sources) ? r.sources.filter(s => s && typeof s.url === 'string' && /^https?:\/\//.test(s.url)).slice(0, 8) : [],
     };
   };
 
@@ -206,26 +208,28 @@ Return JSON with fields: answer, findings (list of {claim, confidence, evidence}
     schema: REPORT_SCHEMA,
   });
 
-  // Log every source: search-recorded plus synthesis-cited, deduplicated.
-  const sourceSeen = new Set();
-  const sources = [];
-  const allSourceEntries = [
-    ...findings.flatMap(f => f.sources || []),
-    ...(Array.isArray(synthesis.sources) ? synthesis.sources : []),
-  ];
-  for (const s of allSourceEntries) {
-    if (s && typeof s.url === 'string' && !sourceSeen.has(s.url)) {
-      sourceSeen.add(s.url);
-      sources.push({ title: String(s.title || s.url).slice(0, 200), url: s.url.slice(0, 500) });
-    }
-  }
+  // Only sources a search actually fetched may be logged/cited. The
+  // synthesis step runs without web access, so any source it adds that no
+  // search returned is invented — filtering it out here stops it being
+  // legitimized in the report, the source list, or later page reads.
+  const fetchedSources = findings.flatMap(f => f.sources || []);
+  const sources = onlyKnownSources(
+    [...fetchedSources, ...(Array.isArray(synthesis.sources) ? synthesis.sources : [])],
+    fetchedSources,
+  ).slice(0, 40);
+  const scrub = (v) => typeof v === 'string' ? validateCitations(v, sources) : v;
+  const unverified = (Array.isArray(synthesis.unverified) ? synthesis.unverified : []).slice(0, 20).map(scrub);
+  if (!sources.length) unverified.unshift('No citable sources were found, so nothing in this report is source-verified.');
 
   return {
-    answer: String(synthesis.answer || '').slice(0, 20000),
-    findings: Array.isArray(synthesis.findings) ? synthesis.findings.slice(0, 30) : [],
-    sources: sources.slice(0, 40),
-    unverified: Array.isArray(synthesis.unverified) ? synthesis.unverified.slice(0, 20) : [],
-    confidence: CONFIDENCE_LEVELS.includes(synthesis.confidence) ? synthesis.confidence : 'low',
+    answer: scrub(String(synthesis.answer || '')).slice(0, 20000),
+    findings: (Array.isArray(synthesis.findings) ? synthesis.findings.slice(0, 30) : [])
+      .map(f => f && typeof f === 'object'
+        ? { ...f, claim: scrub(String(f.claim || '')), evidence: scrub(String(f.evidence || '')) }
+        : f),
+    sources,
+    unverified,
+    confidence: sources.length && CONFIDENCE_LEVELS.includes(synthesis.confidence) ? synthesis.confidence : 'low',
     sub_questions: subQuestions,
     rounds_used: roundsUsed,
     searches_used: searchesUsed,

@@ -21,7 +21,9 @@ send, delete, book, pay, or confirm, and you can stop a task at any time.
   voice input, see below) is sent over HTTPS to lbchub.site
   (`/functions/lbcExtensionPlan`, with your lbchub.site sign-in cookie) so
   the LBC AI service can plan the task, and is forwarded from there to the
-  LBC AI API (`lbc-ai-api.vercel.app`) to generate the plan/reply. Tasks run
+  LBC AI planning service — the owner's OpenAI LBC Ultra agent, with the
+  LBC AI API (`lbc-ai-api.vercel.app`) as fallback — to generate the
+  plan/reply. Tasks run
   from the side panel, and tasks run while signed out or offline, are
   parsed locally in the extension and are not sent.
 - **Page content.** When your task refers to the current page (for example

@@ -10,7 +10,10 @@ const ALLOWED_IMAGE_HOSTS = new Set(['media.base44.com']);
 const ALLOWED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 export const MAX_REFERENCE_BYTES = 10 * 1024 * 1024;
 
-const RESEARCH_RE = /\b(deep\s*(research|search|dive)|research (this|the|whether|how|why|what)|look\s+(it|this)\s+up|find sources|with sources|cite sources)\b/i;
+// Citation-only phrasing ("cite sources", "with sources", "find sources")
+// is NOT research intent: it must not divert a live weather/search answer
+// into deepSearch before the deterministic weather path runs.
+const RESEARCH_RE = /\b(deep\s*(research|search|dive)|research (this|the|whether|how|why|what)|look\s+(it|this)\s+up)\b/i;
 const EDIT_RE = /\b(edit|change|modify|adjust|remove|replace|recolou?r|make (it|this|the)|turn (it|this|the)|add\b.*\bto (it|this|the (image|photo|picture))|put\b.*\bon|background|brighter|darker|crop|retouch)\b/i;
 const PROMPT_ONLY_RE = /\b(write|give me|draft|suggest)\b.{0,30}\bprompt\b/i;
 
@@ -77,7 +80,8 @@ export async function verifyReadableImage(url: string, fetchFn: typeof fetch = f
 // Strip framing so only the user's question goes to the search provider —
 // never history, memory, credentials or documents.
 export function researchQuestion(message: string): string {
-  return String(message || '').replace(/^\s*(please\s+)?(do\s+a\s+)?deep\s*(research|search|dive)\s*(on|into|about|:)?\s*/i, '').trim().slice(0, 2000);
+  return String(message || '').replace(/^\s*(please\s+)?(do\s+a\s+)?deep\s*(research|search|dive)\s*(on|into|about|:)?\s*/i, '')
+    .replace(/[.?!]?\s*(please\s+)?(cite|with|find|include|add)\s+(your\s+)?sources?\b.*$/i, '').trim().slice(0, 2000);
 }
 
 type Report = { answer?: string; sources?: Array<{ title?: string; url?: string }>; unverified?: string[]; searches_used?: number; confidence?: string };

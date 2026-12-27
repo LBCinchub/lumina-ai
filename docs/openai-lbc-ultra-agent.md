@@ -1,4 +1,4 @@
 # OpenAI LBC Ultra agent (GPT-6.3 Astra)
-Server-side only in `base44/shared/openAiAgent.ts`, called from `invokeLbcAi`.
+Server-side only in `base44/shared/openAiAgent.ts`, called from `invokeLbcAi` (chat, research synthesis, vision, documents, agents — every `invokeLbcAi` caller) and from `lbcExtensionPlan` (extension planner, screenshot vision included; only a parseable plan is accepted).
 Set Base44 secrets: `OPENAI_API_KEY` (required to enable), `OPENAI_AGENT_ID` (optional override; defaults to agent_6b3054aefc7c81918c9342859091122b).
-No secret in code/frontend. Any OpenAI failure falls back to LBC API (`LBC_API_KEY`).
+No secret in code/frontend. Any OpenAI failure — including a vision denial that survives one short retry — falls back to the LBC API (`LBC_API_KEY`). Citation validation, JSON research-source replacement, vision diagnostics and deterministic weather apply on both paths. Image/voice/video generation and media status stay on the LBC API (the agent does not generate media).

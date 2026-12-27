@@ -1,5 +1,5 @@
 import { invokeLbcAi } from '../../shared/lbcAi.ts';
-import { currentDateLine } from '../../shared/liveSearch.ts';
+import { currentDateLine, isWeatherQuery, shouldLiveSearch } from '../../shared/liveSearch.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 import { isFounderEmail, isAdmin, OWNER_AUTHORITY_PROMPT, isAllowedRepo, issueConfirmation, writeAudit } from '../../shared/security.ts';
 import { detectCodeFixIntent, handleCodeFix } from '../../shared/githubCodeFix.ts';
@@ -23,7 +23,7 @@ import { detectVideoIntent, createVideoJob, videoReply, VIDEO_MARKER } from '../
 import { detectConnectorIntent, handleConnectorIntent, CONNECT_MARKER } from '../../shared/chatConnectors.ts';
 import { assembleContinuity, loadRecentThread } from '../../shared/chatContinuity.ts';
 import { authorizeConversation, authorizeSelectedThreads } from '../../shared/conversationAccess.ts';
-import { repairGroundingMarkers } from '../../shared/citations.ts';
+import { repairGroundingMarkers, validateCitations } from '../../shared/citations.ts';
 import { loadPreferences, preferencesPrompt } from '../../shared/chatPreferences.ts';
 import { ecosystemPrompt, ecosystemReply, isSupportFollowup } from '../../shared/lbcDirectory.ts';
 import { normalizeAttachments, saveMessageAttachments, sanitizeInlineImages } from '../../shared/attachmentMetadata.ts';
@@ -163,6 +163,7 @@ export default async function(req) {
     const droppedInline = (Array.isArray(inlineImagesRaw) ? inlineImagesRaw.length : 0) - inline_images.length;
     const live_search = liveSearchRaw === true || liveSearchRaw === 'true' || liveSearchRaw === 1;
     let liveSearchStatus = { requested: live_search, used: false, degraded: false, reason: live_search && file_urls?.length ? 'attachments_pause_live_search' : undefined };
+    let visionStatus = { vision_used: false, images: 0, denial_retry: false };
 
     if (!conversation_id || (!message && (!file_urls || !file_urls.length) && !inline_images.length)) {
       return Response.json({ error: 'Missing conversation_id or message' }, { status: 400 });
@@ -224,7 +225,7 @@ export default async function(req) {
     await saveMessageAttachments(db, user, conversation_id, userMessage.id, normalizeAttachments(attachments, file_urls));
 
     // --- Plugin commands (typed, server-resolved): show/install/enable/use.
-    const searchTask = live_search && /\b(live search|search|google|look up|weather|news|price|market|cite|sources|score|stock|exchange rate|current|latest|today|yesterday)\b/i.test(msgStr);
+    const searchTask = live_search && /\b(live search|search|google|look up|weather|news|prices?|costs?|market|cite|sources|score|stocks?|exchange rate|current|latest|today|yesterday)\b/i.test(msgStr);
     const pluginCmd = (searchTask || file_urls?.length || inline_images.length) ? null : detectPluginCommand(msgStr);
     if (pluginCmd) {
       const content = await handlePluginCommand(pluginCmd, { base44, db, user, timezone });
@@ -344,7 +345,8 @@ export default async function(req) {
     const mention = message.includes('@')
       ? matchAgentMention(message, await base44.entities.UserAgent.list('-created_date', 100).catch(() => []))
       : null;
-    const delegatedGoal = live_search ? null : (mention && mention.goal.length >= 5 ? mention.goal : detectDelegation(message));
+    const hasPhoto = !!(file_urls?.length || inline_images.length);
+    const delegatedGoal = (live_search || hasPhoto) ? null : (mention && mention.goal.length >= 5 ? mention.goal : detectDelegation(message));
     if (delegatedGoal) {
       const outcome = await startDelegatedRun({ base44, db, user, conversationId: conversation_id, goal: delegatedGoal, agentId: mention?.agent.id });
       const content = delegationMessage(outcome, mention?.agent.name);
@@ -361,9 +363,18 @@ export default async function(req) {
     // Model Tier, the user's own choice in Settings: 'highest' answers with the
     // main model, which cannot search, so per-message live web search is off.
     // Attachments and live web search are never combined in one call.
-    const needsLive = /\b(live search|search|google|look up|weather|forecast|temperature|raining|snowing|windy|humidity|news|price|market|cite|sources|score|stock|exchange rate|current|latest|today|yesterday|who won|who is the)\b/i.test(msgStr) && !/^(hi|hello|hey|thanks|thank you|ok|okay)\b[^.]{0,30}$/i.test(msgStr.trim()); // greetings/tasks never trigger live-search warnings
-    const liveWeb = webEnabled && needsLive && !(file_urls && file_urls.length) && !inline_images.length && (live_search === true || /\b(weather|forecast|temperature|raining|snowing|windy|humidity)\b/i.test(msgStr));
-    const noLiveWebNote = liveWeb ? '\nLIVE WEB SEARCH IS ON FOR THIS ANSWER: you must ground current facts in live web results and cite named markdown links for sources actually used. Never say live search is disabled or off; earlier turns saying so are superseded. Compare sources when asked and show where they agree/disagree.\n' : '\nLIVE WEB SEARCH IS OFF FOR THIS ANSWER: do not claim you searched, and cite only sources present above. For news, prices or other current facts, say your information may be out of date.\n';
+    // Explicit live-search toggle bypasses the keyword gate (which used to
+    // drop "prices" via \bprice\b); without it only weather auto-searches.
+    const liveWeb = webEnabled && !hasPhoto && shouldLiveSearch(msgStr, live_search === true);
+    // Follow-up about an earlier photo with nothing re-attached: be honest
+    // (client resends the last inline photo when it still has it).
+    const photoRefNote = (!hasPhoto
+      && !/\b(generate|create|draw|make|design|paint|render)\b[^.?!]{0,40}\b(image|picture|photo|pic)\b/i.test(msgStr)
+      && (/\b(this|that|the|my|attached|previous|last) (photo|picture|image|pic)\b/i.test(msgStr)
+        || /\b(what|who|where|describe|read)\b[^.?!]{0,40}\b(in|on|about) (it|that|this)\b/i.test(msgStr)
+        || /\b(what colou?r is it|what does it say|read the (text|sign|plate))\b/i.test(msgStr)))
+      ? '\nThe user may be referring to a photo from earlier in this conversation; it is not re-attached to this message. Answer from the conversation if you can, otherwise say plainly you cannot see it now and ask them to resend it — never invent its contents.\n' : '';
+    const noLiveWebNote = photoRefNote + (liveWeb ? '\nLIVE WEB SEARCH IS ON FOR THIS ANSWER: you must ground current facts in live web results and cite named markdown links for sources actually used. Never say live search is disabled or off; earlier turns saying so are superseded. Compare sources when asked and show where they agree/disagree.\n' : '\nLIVE WEB SEARCH IS OFF FOR THIS ANSWER: do not claim you searched, and cite only sources present above. For news, prices or other current facts, say your information may be out of date.\n');
 
     // --- Live page reading: when the user's message contains links, LBC AI
     // reads them server-side and treats the content as UNTRUSTED evidence.
@@ -499,7 +510,7 @@ Respond directly without prefixing your role name.`;
     const msgText = typeof message === 'string' ? message : '';
     const ref = resolveImageReference(file_urls, history, msgText);
     const wantsEdit = detectEditIntent(msgText, ref.status !== 'none' || inline_images.length > 0 || droppedInline > 0);
-    const wantsResearch = detectResearchIntent(msgText);
+    const wantsResearch = detectResearchIntent(msgText) && !(liveWeb && isWeatherQuery(msgText));
     const toolNotes: string[] = [];
 
     if (wantsEdit && inline_images.length) {
@@ -537,6 +548,11 @@ Respond directly without prefixing your role name.`;
       }
     }
 
+    let researchFailed = false;
+    let researchDisclosure = '';
+    // Failure is only suppressed when the vision fallthrough below will
+    // answer instead — and even then it is disclosed on that answer.
+    const researchWillFallthrough = () => hasPhoto && !wantsEdit;
     if (wantsResearch) {
       try {
         const res = await base44.functions.invoke('deepSearch', { question: researchQuestion(msgText) });
@@ -545,21 +561,36 @@ Respond directly without prefixing your role name.`;
           const synth = await invokeLbcAi(base44, {
             prompt: synthesisPrompt(`${LBC_SYSTEM_PROMPT}\n${ecosystemSection}`, msgText, report),
             model: MAIN_CHAT_MODEL,
-            ...(inline_images.length ? { inline_images, vision_question: msgText } : {}),
+            onVisionStatus: (v) => { visionStatus = v; },
+            // Attached files/photos go to the synthesis too — research
+            // must not answer as if the attachment was never sent.
+            ...(file_urls?.length ? { file_urls } : {}),
+            ...(inline_images.length ? { inline_images } : {}),
+            ...(hasPhoto ? { vision_question: msgText } : {}),
           });
           const body = typeof synth === 'string' ? synth : String(synth?.content || '');
-          toolNotes.push(`${repairGroundingMarkers(body)}\n\n${sourcesFooter(report, new Date().toISOString().slice(0, 10))}`);
+          const attachmentNote = !hasPhoto ? ''
+            : visionStatus.vision_used ? '\n\nI also looked at your attached photo for this answer.'
+            : '\n\nNote: I could not read your attached file/photo, so this research answer does not include it.';
+          toolNotes.push(`${validateCitations(repairGroundingMarkers(body), report.sources)}${attachmentNote}\n\n${sourcesFooter(report, new Date().toISOString().slice(0, 10))}`);
         } else {
-          toolNotes.push('The research ran but returned no usable sources, so I have no searched answer to give. I have not substituted my own knowledge for a search.');
+          researchFailed = true;
+          researchDisclosure = 'Deep research returned no usable sources, so this answer is not live-searched — it is based on your photo and our conversation.';
+          if (!researchWillFallthrough()) toolNotes.push('The research ran but returned no usable sources, so I have no searched answer to give. I have not substituted my own knowledge for a search.');
         }
       } catch (e) {
+        researchFailed = true;
         const msg = e?.response?.data?.error;
-        toolNotes.push(msg ? `Deep research did not run: ${String(msg).slice(0, 200)}.` : 'Deep research failed before returning results. Nothing was searched; please try again.');
+        researchDisclosure = 'Deep research did not run, so this answer is not live-searched — it is based on your photo and our conversation.';
+        if (!researchWillFallthrough()) toolNotes.push(msg ? `Deep research did not run: ${String(msg).slice(0, 200)}.` : 'Deep research failed before returning results. Nothing was searched; please try again.');
       }
     }
+    // Research failed but a photo is attached: fall through to the vision
+    // answer below instead of returning the failure without looking.
+    const researchFallthrough = wantsResearch && researchFailed && hasPhoto && !wantsEdit;
 
     if (droppedInline > 0 && (wantsEdit || wantsResearch)) toolNotes.push('One photo could not be read (too large or unsupported format) — please resend it smaller as JPEG.');
-    if (wantsEdit || wantsResearch) {
+    if (wantsEdit || (wantsResearch && !researchFallthrough)) {
       for (const marker of toolImages) {
         await db.entities.Message.create({ conversation_id, role: 'assistant', content: marker, owner_email: user.email });
       }
@@ -567,7 +598,7 @@ Respond directly without prefixing your role name.`;
       if (text) await db.entities.Message.create({ conversation_id, role: 'assistant', content: text, owner_email: user.email });
       (async () => { try { await base44.entities.Conversation.update(conversation_id, { last_message_at: new Date().toISOString() }); } catch (_) {} })();
       const primary = text || toolImages[toolImages.length - 1];
-      return Response.json({ content: primary, images: text ? toolImages : toolImages.slice(0, -1), live_search: { requested: live_search, used: wantsResearch && /\]\(<?https?:\/\//.test(primary), degraded: wantsResearch && !/\]\(<?https?:\/\//.test(primary) } });
+      return Response.json({ content: primary, images: text ? toolImages : toolImages.slice(0, -1), vision: visionStatus, live_search: { requested: live_search, used: wantsResearch && /\]\(<?https?:\/\//.test(primary), degraded: wantsResearch && !/\]\(<?https?:\/\//.test(primary) } });
     }
 
     // --- Memory extraction and the first-turn title need only the user's
@@ -618,6 +649,7 @@ Return ONLY the prompt text, nothing else.`
         add_context_from_internet: liveWeb,
         live_search_query: liveWeb ? String(message || '') : undefined, timezone,
         onLiveSearchStatus: (s) => { liveSearchStatus = s; },
+        onVisionStatus: (s) => { visionStatus = s; },
         model: liveWeb ? 'gemini_3_flash' : MAIN_CHAT_MODEL,
         ...(file_urls && file_urls.length ? { file_urls } : {}),
         ...(inline_images.length ? { inline_images, vision_question: String(message || '') } : {}),
@@ -631,6 +663,7 @@ Return ONLY the prompt text, nothing else.`
       if (droppedInline > 0) assistantContent += '\n\nOne photo could not be read (too large or unsupported format) — please resend it smaller as JPEG.';
       if (live_search && (file_urls?.length || inline_images.length)) assistantContent += '\n\nLive search paused for this answer because attachments were included.';
       if (liveWeb && liveSearchStatus.degraded) assistantContent += '\n\nLive search failed this time (grounding unavailable), so this answer is not live-searched and has no live citations. Try again in a moment.';
+      if (researchFallthrough && researchDisclosure) assistantContent += `\n\n${researchDisclosure}`;
     }
 
     // --- Persist the assistant reply BEFORE responding, so the very next
@@ -656,6 +689,7 @@ Return ONLY the prompt text, nothing else.`
     return Response.json({
       content: assistantContent,
       live_search: liveSearchStatus,
+      vision: visionStatus,
       memory: memoryUpdates,
       continuity: { memory: continuity.memoryStatus, recall: continuity.recallStatus, settings_ok: continuity.settingsOk },
     });

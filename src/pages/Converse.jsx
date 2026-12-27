@@ -29,6 +29,7 @@ import { takeConnectReturn } from '@/lib/connectorHandoff';
 import { shouldLaugh } from '@/lib/avatarMood';
 import BrowserPanel from '@/components/chat/BrowserPanel';
 import { parseBrowserIntent, parseSearchIntent } from '@/lib/webBrowser';
+import { refersToPhoto } from '@/lib/chatComposer';
 import { parseGitHubIntent, formatGitHubSummary, invokeGitHubOverview } from '@/lib/githubIntent';
 
 const OPENERS = [
@@ -72,6 +73,9 @@ export default function Converse() {
   const [exportOpen, setExportOpen] = useState(false);
   const voiceModeRef = useRef(false);
   const composerRef = useRef(null);
+  // Last inline photo sent in this conversation (bytes are never stored
+  // server-side), resent when a follow-up clearly refers to it.
+  const lastInlineRef = useRef(null); // { convoId, images }
   const { stop: stopSpeaking, speaking: localSpeaking, getSpoken } = useSpeechOutput();
   const speaking = !!call?.speaking || localSpeaking;
   const [imageOpen, setImageOpen] = useState(false);
@@ -201,7 +205,7 @@ export default function Converse() {
     activeIdRef.current = null; setActiveId(null);
     setMessages([]); setSisterMessages([]); setCurrentContext('yours');
     setInput(''); try { sessionStorage.removeItem('lbc-draft:new'); } catch {}
-    setBrowserPanel(null); composerRef.current?.clearAttachments?.(); setSelectedContext({ documents: [], conversations: [] });
+    setBrowserPanel(null); lastInlineRef.current = null; composerRef.current?.clearAttachments?.(); setSelectedContext({ documents: [], conversations: [] });
     setIsLoadingMessages(false); call?.rebind(null);
     setSearchParams({}, { replace: true });
     setSidebarOpen(false);
@@ -220,8 +224,10 @@ export default function Converse() {
 
   const handleSubmit = async (rawText, attachments = []) => {
     const text = rawText?.trim() || '';
-    if (!text && !attachments.length) return;
-    if (isSendingRef.current) return;
+    // Return false when the send did not happen so the Composer restores
+    // the attachments instead of losing the photo.
+    if (!text && !attachments.length) return false;
+    if (isSendingRef.current) return false;
 
     if (speaking) stopSpeaking();
 
@@ -246,7 +252,7 @@ export default function Converse() {
         ? ' Tell me the exact fix and repo — I will prepare a branch + pull request for your approval, and nothing merges without you.' : '');
       setMessages(prev => prev.map(m => m.id === 'assistant-' + now ? { ...m, content: reply } : m));
       pin();
-      return;
+      return true;
     }
 
     if (searchIntent) setBrowserPanel({ url: searchIntent.url, key: Date.now() });
@@ -271,14 +277,18 @@ export default function Converse() {
             setMessages(prev => prev.map(m => m.id === 'assistant-' + now ? { ...m, content: reply } : m)); pin();
           });
       }
-      return;
+      return true;
     }
 
     let convoId = activeIdRef.current || activeId;
     const isNew = !convoId;
 
     const fileUrls = attachments.map(a => a.url).filter(u => /^https:\/\//.test(u || ''));
-    const inlineImages = attachments.filter(a => a.inline && a.dataUrl).map(a => a.dataUrl).slice(0, 3);
+    let inlineImages = attachments.filter(a => a.inline && a.dataUrl).map(a => a.dataUrl).slice(0, 3);
+    if (!inlineImages.length && !fileUrls.length && refersToPhoto(text)
+        && lastInlineRef.current?.convoId && lastInlineRef.current.convoId === (activeIdRef.current || activeId)) {
+      inlineImages = lastInlineRef.current.images;
+    }
     const attachmentMeta = attachments.map(a => ({
       url: a.url || '', previewUrl: a.previewUrl || '', inline: !!a.inline,
       name: a.name,
@@ -302,7 +312,7 @@ export default function Converse() {
       // the authenticated session inside createConversation — never set here.
       let createRes;
       try { createRes = await base44.functions.invoke('createConversation', { title: title || 'New conversation' }); }
-      catch { if (text) setInput(prev => prev || text); setMessages(prev => [...prev, { id:'error-create-'+Date.now(), role:'assistant', fresh:true, content:'Could not start a new conversation. Your message is back in the box — try again.' }]); return; }
+      catch { if (text) setInput(prev => prev || text); setMessages(prev => [...prev, { id:'error-create-'+Date.now(), role:'assistant', fresh:true, content:'Could not start a new conversation. Your message is back in the box — try again.' }]); return false; }
       const createdConvo = createRes?.data || createRes || {};
       convoId = createdConvo.id;
       activeIdRef.current = convoId;
@@ -321,6 +331,7 @@ export default function Converse() {
     setSendingConvoId(convoId);
     pin();
 
+    if (inlineImages.length) lastInlineRef.current = { convoId, images: inlineImages };
     try {
       // Single request: the server saves the turn, so an automatic client
       // retry could generate a duplicate reply. The user retries manually.
@@ -350,7 +361,7 @@ export default function Converse() {
 
       // Insert the full reply once, only into the thread it belongs to. If the
       // user switched threads, the server copy appears when they return.
-      if (stopped()) { loadConversations(); return; }
+      if (stopped()) { loadConversations(); return true; }
       if (activeIdRef.current === convoId) {
         const now = Date.now();
         const extra = (result.data.images || []).map((img, i) => ({ id: `assistant-img-${now}-${i}`, role: 'assistant', content: img, conversation_id: convoId, fresh: true }));
@@ -369,13 +380,14 @@ export default function Converse() {
 
       // Reload conversations list only (not messages — backend saves async, don't overwrite optimistic)
       loadConversations();
+      return true;
     } catch (err) {
-      if (stopped()) return;
+      if (stopped()) return true;
       setMessages(prev => prev.filter(m => m.id !== optimistic.id));
       // If session expired, redirect to login
       if (err?.message?.includes('401') || err?.message?.toLowerCase().includes('auth') || err?.message?.toLowerCase().includes('unauthorized')) {
         setIsAuthenticated(false);
-        return;
+        return false;
       }
       // Keep the user's words: put them back in the composer for a manual retry.
       if (text) setInput(prev => prev || text);
@@ -388,6 +400,7 @@ export default function Converse() {
           content: serverError || 'The Reply Did Not Arrive. Your Message Is Back In The Box Below, So You Can Send It Again.'
         }]);
       }
+      return false;
     } finally {
       if (!stopped()) {
         sendTokenRef.current = null;
