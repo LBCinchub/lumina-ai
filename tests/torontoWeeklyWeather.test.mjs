@@ -74,6 +74,35 @@ test('today-only query unchanged: single day, no weekly rows', async () => {
   assert.doesNotMatch(sources[0].snippet, /next 7 days/);
 });
 
+test('Environment Canada fallback parses detailed weekly forecast when Open-Meteo fetch fails (production)', async () => {
+  const ecHtml = `<html><body>Condition: Mostly Cloudy Pressure 101 Temperature: 3.7° C
+  Detailed Forecast Forecast issued: 3:30 PM EST Sunday 27 December 2026
+  Tonight Cloudy. Low plus 1.
+  Mon, 28 Dec Cloudy with 30 percent chance of flurries. High plus 5. UV index 1 or low.
+  Night Cloudy periods. Low minus 1.
+  Tue, 29 Dec A mix of sun and cloud. High plus 3.
+  Night Clear. Low zero.
+  Wed, 30 Dec Sunny. High 2.
+  Night Periods of snow. Low minus 4.
+  Thu, 31 Dec Cloudy. High plus 4.
+  Night Clear. Low minus 2.
+  Fri, 1 Jan Sunny. High 1.
+  Night Clear. Low minus 5.
+  Sat, 2 Jan Snow. High minus 3.
+  Normals Max 0 °C. Min -6 °C.</body></html>`;
+  const ec = async (url) => String(url).includes('open-meteo')
+    ? { ok: false, status: 429 }
+    : { ok: true, text: async () => ecHtml };
+  const sources = await weatherSource(EXACT, ec, 'America/Toronto');
+  assert.equal(sources.length, 1);
+  assert.match(sources[0].snippet, /3\.7°C/);
+  assert.match(sources[0].snippet, /Mon, 28 Dec: cloudy with 30 percent chance of flurries, high 5°C, low -1°C/);
+  assert.match(sources[0].snippet, /Tue, 29 Dec: a mix of sun and cloud, high 3°C, low 0°C/);
+  assert.match(sources[0].snippet, /Wed, 30 Dec: sunny, high 2°C, low -4°C/);
+  assert.doesNotMatch(sources[0].snippet, /multi-day forecast could not be fetched/);
+  assert.match(deterministicWeatherAnswer(sources), /weather\.gc\.ca/);
+});
+
 test('Environment Canada fallback admits weekly forecast is missing', async () => {
   const ec = async (url) => String(url).includes('open-meteo')
     ? { ok: false, status: 503 }
