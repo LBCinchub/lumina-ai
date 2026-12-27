@@ -1,8 +1,22 @@
 import { test, expect, vi } from 'vitest';
 import {
   detectVideoIntent, createVideoJob, runVideoJob, retryVideoJob, videoJobView, getVideoJob, videoReply, VIDEO_DAILY_LIMIT,
-  planVideoSegments, normalizeVideoDuration, VIDEO_MAX_SECONDS,
+  planVideoSegments, normalizeVideoDuration, VIDEO_MAX_SECONDS, lbcVideoClient,
 } from '../base44/shared/videoJobs.ts';
+
+// Moderation/storyboard go through invokeLbcAi (OpenAI agent / LBC API in
+// production). Mock that module so tests never touch a real provider or
+// need secrets — the old fixture mocked Base44 InvokeLLM, which production
+// code no longer calls, so every createVideoJob test failed closed.
+const llmState = vi.hoisted(() => ({ allowed: true, fail: false, prompts: [] as string[] }));
+vi.mock('../base44/shared/lbcAi.ts', () => ({
+  invokeLbcAi: vi.fn(async (_client: any, params: any) => {
+    llmState.prompts.push(params.prompt);
+    if (llmState.fail) throw new Error('down');
+    if (String(params.prompt).includes('storyboard planner')) return { scenes: [] };
+    return { allowed: llmState.allowed };
+  }),
+}));
 
 // Isolated fixtures only: no real video provider, storage or billing is touched.
 const A = { id: 'userA1', email: 'a@example.invalid', role: 'user' };
@@ -21,7 +35,8 @@ function fixture({ plan = 'ultra', allowed = true, videoUrl = 'https://media.inv
     get: async (id: string) => { const r = rows.find((x) => x.id === id); if (!r) throw Object.assign(new Error('nf'), { status: 404 }); return { ...r }; },
     update: async (id: string, d: any) => { const r = rows.find((x) => x.id === id); Object.assign(r, d); return { ...r }; },
   };
-  const llmPrompts: string[] = [];
+  llmState.allowed = allowed; llmState.fail = false; llmState.prompts.length = 0;
+  const llmPrompts = llmState.prompts;
   const GenerateVideo = vi.fn(async () => { if (genFails) throw new Error('provider down'); return { url: videoUrl }; });
   let uploads = 0;
   const UploadPrivateFile = vi.fn(async () => ({ file_uri: `private://videos/v${++uploads}.mp4` }));
@@ -150,7 +165,7 @@ test('quota and moderation gates start nothing; no premium plan gate', async () 
 
 test('moderation outage fails closed', async () => {
   const f = fixture();
-  f.client.integrations.Core.InvokeLLM = vi.fn(async () => { throw new Error('down'); });
+  llmState.fail = true;
   expect((await createVideoJob({ base44: f.client, db: f.db, user: A, conversationId: 'c', prompt: 'a fox', nowMs: NOW })).status).toBe('blocked');
   expect(f.rows).toHaveLength(0);
 });
@@ -221,4 +236,51 @@ test('upstream fal balance error is surfaced, not generic', async () => {
   expect(done.status).toBe('failed');
   expect(done.error).toMatch(/fal\.ai has no balance/);
   expect(done.error).toMatch(/402/);
+});
+
+
+// fal 401 split: a rejected key vs a model the key cannot access.
+const submitRes = (status: number, body: any) => ({ status, ok: status < 300, json: async () => body });
+
+test('plain fal 401 (invalid key) stops at once — no model variants, first detail kept', async () => {
+  const fetchImpl = vi.fn(async () => submitRes(401, { error: 'Invalid API key' }));
+  const client = await lbcVideoClient(fetchImpl, 'test-lbc-key');
+  await expect(client.submit({ prompt: 'a fox', duration_seconds: 8, aspect_ratio: '16:9' }))
+    .rejects.toThrow('video_submit_failed:401:Invalid API key');
+  expect(fetchImpl).toHaveBeenCalledTimes(1); // same key would fail every model
+});
+
+test('model-access 401 falls back to an alternate fal model', async () => {
+  const fetchImpl = vi.fn()
+    .mockResolvedValueOnce(submitRes(401, { error: 'Cannot access application fal-ai/veo3.1' }))
+    .mockResolvedValueOnce(submitRes(200, { request_id: 'req-lite' }));
+  const client = await lbcVideoClient(fetchImpl, 'test-lbc-key');
+  await expect(client.submit({ prompt: 'a fox', duration_seconds: 8, aspect_ratio: '16:9' }))
+    .resolves.toEqual({ request_id: 'req-lite|fal-ai/veo3.1/lite' });
+  expect(fetchImpl).toHaveBeenCalledTimes(2);
+});
+
+test('when every fal model is inaccessible, the first (default model) error surfaces', async () => {
+  const fetchImpl = vi.fn(async () => submitRes(401, { error: 'Cannot access application fal-ai/veo3.1' }));
+  const client = await lbcVideoClient(fetchImpl, 'test-lbc-key');
+  await expect(client.submit({ prompt: 'a fox', duration_seconds: 8, aspect_ratio: '16:9' }))
+    .rejects.toThrow('Cannot access application fal-ai/veo3.1');
+  expect(fetchImpl).toHaveBeenCalledTimes(4);
+});
+
+test('video auth failure gives the exact owner checklist and rules out OpenAI/Sora', async () => {
+  const f = fixture();
+  f.videoClient.submit = vi.fn(async () => { throw new Error('video_submit_failed:401:Invalid API key'); });
+  const c = await createVideoJob({ base44: f.client, db: f.db, user: A, conversationId: 'conv1', prompt: 'a fox', nowMs: NOW });
+  const done = await driveJob(f, c.job.id, videoFetch());
+  expect(done.status).toBe('failed');
+  expect(done.error).toContain('Video auth failed');
+  expect(done.error).toContain('LBC_API_KEY');
+  expect(done.error).toContain('FAL_KEY');
+  expect(done.error).toContain('Production');
+  expect(done.error).toContain('redeploy lbc-ai-api');
+  // OPENAI_API_KEY in Base44 is chat-only: Sora/Videos API shut down 2026-09-24.
+  expect(done.error).toContain('OPENAI_API_KEY in Base44 powers chat only');
+  expect(done.error).toContain('2026-09-24');
+  expect((await videoJobView(f.client, done)).error_code).toBe('video_auth_failed');
 });
