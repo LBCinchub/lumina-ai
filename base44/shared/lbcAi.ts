@@ -178,7 +178,7 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
         // from the fetched Open-Meteo source (weekly rows included),
         // with citations and no model call. Extra topics fall through
         // to the model with the same source as citable context.
-        if (isPureWeatherQuery(query, (params as any).timezone)) return deterministicWeatherAnswer(sources, Date.now(), (params as any).timezone);
+        if (isPureWeatherQuery(query, (params as any).timezone)) { (params as any).onProviderStatus?.({ provider: 'deterministic' }); return deterministicWeatherAnswer(sources, Date.now(), (params as any).timezone); }
         citeSources = sources;
         params = { ...params, add_context_from_internet: false, prompt: String(params.prompt || '') + sourcesPromptBlock(sources, currentDateLine(Date.now(), (params as any).timezone)) };
       }
@@ -236,7 +236,7 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
   // (invented links stripped, incl. zero-source searches), JSON source
   // replacement for research, and the sources footer.
   let denialRetry = false;
-  let providerUsed = 'none'; // 'agent' | 'lbc' — diagnostics only, no secrets
+  let providerUsed = 'none'; // 'agent' | 'lbc' | 'deterministic' | 'search' | 'none' — diagnostics only, no secrets
   const finalize = (rawText: string): any => {
     let text = rawText;
     if (citeSources.length && /weather|forecast/i.test(citeSources[0]?.title || '') && !/°\s*C/.test(text) && !params.response_json_schema) {
@@ -285,7 +285,7 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
   } catch (_) { /* fall back to LBC API */ }
   if (!key) {
     if (agentDeniedVision && !params.response_json_schema) return finalize('I received your photo, but I could not read it clearly this time. Please try sending it again.');
-    if (citeSources.length && !params.response_json_schema) return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources);
+    if (citeSources.length && !params.response_json_schema) { (params as any).onProviderStatus?.({ provider: 'search' }); return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources); }
     throw new Error('No AI provider configured (set OPENAI_API_KEY or LBC_API_KEY secret in Base44)');
   }
   const callApi = async (input: string, tier: string, withImages: boolean) => {
@@ -299,9 +299,9 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
   };
   let res: { ok: boolean; status: number; text: string; error?: string };
   try { res = await callApi(prompt, images.length ? 'best' : tierForModel(params.model), true); }
-  catch (e) { if (citeSources.length && !params.response_json_schema) return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources); throw e; }
+  catch (e) { if (citeSources.length && !params.response_json_schema) { (params as any).onProviderStatus?.({ provider: 'search' }); return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources); } throw e; }
   if (!res.ok) {
-    if (citeSources.length && !params.response_json_schema) return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources);
+    if (citeSources.length && !params.response_json_schema) { (params as any).onProviderStatus?.({ provider: 'search' }); return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources); }
     throw new Error(res.error || `LBC AI API request failed (${res.status})`);
   }
   let text = res.text;

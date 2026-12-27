@@ -59,13 +59,21 @@ test('audit: every AI surface routes agent-primary; no InvokeLLM; no frontend se
   const planner = read('base44/functions/lbcExtensionPlan/entry.ts');
   assert.match(planner, /invokeOpenAiAgent/); assert.match(planner, /provider = 'agent'/);
   assert.match(read('base44/functions/orchestrateBuild/entry.ts'), /agent_timeout_ms: 110000/);
+  // Diagnostics must reach the live chat response, not just exist as a hook.
+  const chat = read('base44/functions/chatWithLumina/entry.ts');
+  assert.match(chat, /onProviderStatus/); assert.match(chat, /provider: providerStatus/);
   const walk = d => fs.readdirSync(new URL('../' + d, import.meta.url), { withFileTypes: true })
     .flatMap(e => e.isDirectory() ? walk(d + '/' + e.name) : [d + '/' + e.name]);
   for (const f of [...walk('base44'), ...walk('src'), ...walk('extensions')]) {
     if (!/\.(ts|js|jsx|json|md)$/.test(f)) continue;
     const src = read(f);
     assert.doesNotMatch(src, /integrations\.Core\.InvokeLLM\(|sk-[A-Za-z0-9]{16,}/, f);
-    if (!f.endsWith('shared/openAiAgent.ts')) assert.doesNotMatch(src, /api\.openai\.com/, f);
-    if (f.startsWith('src/') || f.startsWith('extensions/')) assert.doesNotMatch(src, /OPENAI_API_KEY|AGENT_ID/, f);
+    // Server-side OpenAI callers only: the agent client and the v3
+    // extension chat proxy (both read OPENAI_API_KEY from Base44 secrets).
+    const openAiServerFiles = ['shared/openAiAgent.ts', 'shared/lbcUltraChatProxy.ts', 'functions/lbcUltraChat/entry.ts'];
+    if (!openAiServerFiles.some(x => f.endsWith(x))) assert.doesNotMatch(src, /api\.openai\.com/, f);
+    // Secret NAMES in frontend/extension code are a leak risk; docs (.md)
+    // naming the server secret are not.
+    if ((f.startsWith('src/') || f.startsWith('extensions/')) && !f.endsWith('.md')) assert.doesNotMatch(src, /OPENAI_API_KEY|AGENT_ID/, f);
   }
 });
