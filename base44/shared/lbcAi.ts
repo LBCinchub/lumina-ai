@@ -25,7 +25,7 @@ import { hostedLiveSearch, deriveSearchQuery, sourcesPromptBlock, sourcesFooter,
 import { sanitizeInlineImages } from './attachmentMetadata.ts';
 import { validateCitations } from './citations.ts';
 import { lbcApiKey } from './lbcApiKey.ts';
-import { invokeOpenAiAgent } from './openAiAgent.ts';
+import { invokeOpenAiAgent, openAiVision } from './openAiAgent.ts';
 const LBC_AI_API_URL = 'https://lbc-ai-api.vercel.app/v1/chat';
 
 export interface InvokeLbcAiParams {
@@ -196,10 +196,11 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
       }
     }
     if (params.add_context_from_internet) {
-      const sources = await hostedLiveSearch(query, fetch, { timezone: (params as any).timezone, skipWeather: true }).catch(() => []);
+      let searchProvider = 'hosted_search';
+      const sources = await hostedLiveSearch(query, fetch, { timezone: (params as any).timezone, skipWeather: true, onProvider: (p: string) => { searchProvider = p; } }).catch(() => []);
       if (sources.length) {
         citeSources = sources;
-        onLiveSearchStatus?.({ requested: true, used: true, degraded: false, provider: 'hosted_search', sources: sources.map(x => x.url) });
+        onLiveSearchStatus?.({ requested: true, used: true, degraded: false, provider: searchProvider, sources: sources.map(x => x.url) });
         params = { ...params, add_context_from_internet: false, prompt: String(params.prompt || '') + sourcesPromptBlock(sources, currentDateLine(Date.now(), (params as any).timezone)) };
       } else {
         onLiveSearchStatus?.({ requested: true, used: false, degraded: true, error_code: 'no_citable_sources' });
@@ -254,6 +255,21 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
   // where it died instead of only "Something went wrong".
   let visionProvider: string | null = null;
   let visionError: string | null = null;
+  // Per-stage vision outcomes (stage/provider/outcome/error code/http
+  // status/elapsed only — no image data, no prompt, no secrets), so one
+  // live photo attempt identifies the exact failing stage instead of
+  // the final stage overwriting every earlier error_code. Surfaced in
+  // the chat response `vision` object and logged server-side.
+  const visionStages: Array<Record<string, unknown>> = [];
+  const recordStage = (stage: string, provider: string, outcome: string, started: number, errorCode?: string | null, httpStatus?: number) => {
+    if (!images.length) return;
+    visionStages.push({
+      stage, provider, outcome,
+      ...(errorCode ? { error_code: errorCode } : {}),
+      ...(httpStatus ? { http_status: httpStatus } : {}),
+      elapsed_ms: Math.max(0, Date.now() - started),
+    });
+  };
   const overallMs = Number((params as any).overall_timeout_ms) > 0
     ? Number((params as any).overall_timeout_ms)
     : images.length ? VISION_OVERALL_DEADLINE_MS : 150000;
@@ -264,7 +280,8 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
     if (citeSources.length && /weather|forecast/i.test(citeSources[0]?.title || '') && !/°\s*C/.test(text) && !params.response_json_schema) {
       text = deterministicWeatherAnswer(citeSources, Date.now(), (params as any).timezone) + '\n\n' + text;
     }
-    (params as any).onVisionStatus?.({ vision_used: images.length > 0, images: images.length, denial_retry: denialRetry, ...(images.length ? { provider: visionProvider, error_code: visionError } : {}) });
+    if (images.length) { try { console.info('[vision] stages', JSON.stringify(visionStages)); } catch { /* logging only */ } }
+    (params as any).onVisionStatus?.({ vision_used: images.length > 0, images: images.length, denial_retry: denialRetry, ...(images.length ? { provider: visionProvider, error_code: visionError, stages: visionStages } : {}) });
     (params as any).onProviderStatus?.({ provider: providerUsed });
     if (searchAttempted && !params.response_json_schema) text = validateCitations(text, citeSources);
     if (params.response_json_schema) {
@@ -296,32 +313,78 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
   // first; any failure (incl. a vision denial that survives one short
   // dedicated retry) falls back to the LBC API below.
   let agentDeniedVision = false;
+  const agentStageStarted = Date.now();
   try {
-    // Stages share the overall deadline, reserving time for the LBC
-    // fallback, or the platform kills the turn and the user only sees
+    // Stages share the overall deadline, reserving time for later
+    // stages, or the platform kills the turn and the user only sees
     // "Something went wrong". A caller-set agent_timeout_ms (PR #78)
     // caps the agent stage but never extends past the deadline budget;
     // the vision-denial retry likewise gets an explicit bounded timeout
-    // instead of invokeOpenAiAgent's 60s default.
+    // instead of invokeOpenAiAgent's 60s default. Photo caps were
+    // rebalanced (agent 35s, denial retry 15s) to leave room for the
+    // direct OpenAI vision stage below inside the same 95s deadline.
     const agentCapMs = Number((params as any).agent_timeout_ms) > 0
       ? Number((params as any).agent_timeout_ms)
-      : (images.length ? 40000 : 60000);
-    const agentTimeout = stageTimeout(agentCapMs, remainingMs(), images.length ? 20000 : 0);
-    if (!agentTimeout) throw new Error('overall deadline: agent stage skipped');
+      : (images.length ? 35000 : 60000);
+    const agentTimeout = stageTimeout(agentCapMs, remainingMs(), images.length ? 35000 : 0);
+    if (!agentTimeout) { recordStage('agent', 'openai_agent', 'skipped', Date.now(), 'deadline_exceeded'); throw new Error('overall deadline: agent stage skipped'); }
+    const agentStarted = Date.now();
     const agentText = await invokeOpenAiAgent(prompt, { images, timeoutMs: agentTimeout });
-    if (agentText.trim() && !(images.length && isVisionDenial(agentText))) { visionProvider = 'agent'; providerUsed = 'agent'; return finalize(agentText); }
+    if (agentText.trim() && !(images.length && isVisionDenial(agentText))) { recordStage('agent', 'openai_agent', 'ok', agentStarted); visionProvider = 'agent'; providerUsed = 'agent'; visionError = null; return finalize(agentText); }
+    recordStage('agent', 'openai_agent', agentText.trim() ? 'denied' : 'empty', agentStarted, agentText.trim() ? 'vision_denied' : 'empty_reply');
     if (images.length && agentText.trim()) {
       agentDeniedVision = true;
-      const retryTimeout = stageTimeout(Math.min(30000, agentCapMs), remainingMs(), 20000);
+      visionError = 'vision_denied';
+      const retryTimeout = stageTimeout(Math.min(15000, agentCapMs), remainingMs(), 30000);
       if (retryTimeout) {
         denialRetry = true;
-        const retryText = await invokeOpenAiAgent(visionRetryPrompt(), { images, timeoutMs: retryTimeout }).catch(() => '');
-        if (retryText.trim() && !isVisionDenial(retryText)) { visionProvider = 'agent'; providerUsed = 'agent'; return finalize(retryText); }
+        const retryStarted = Date.now();
+        const retryText = await invokeOpenAiAgent(visionRetryPrompt(), { images, timeoutMs: retryTimeout })
+          .catch((e: any) => { recordStage('agent_denial_retry', 'openai_agent', 'failed', retryStarted, String(e?.code || 'agent_failed'), Number(e?.status) || undefined); return ''; });
+        if (retryText.trim() && !isVisionDenial(retryText)) { recordStage('agent_denial_retry', 'openai_agent', 'ok', retryStarted); visionProvider = 'agent'; providerUsed = 'agent'; visionError = null; return finalize(retryText); }
+        if (retryText.trim()) recordStage('agent_denial_retry', 'openai_agent', 'denied', retryStarted, 'vision_denied');
+      } else {
+        recordStage('agent_denial_retry', 'openai_agent', 'skipped', Date.now(), 'deadline_exceeded');
       }
     }
-  } catch (_) { if (images.length) visionError = 'agent_failed'; /* fall back to LBC API */ }
+  } catch (e: any) {
+    if (images.length) {
+      // Preserve the agent stage's own code; later stages append their
+      // outcomes instead of erasing this one (see visionStages).
+      if (!visionStages.some(st => st.stage === 'agent')) {
+        recordStage('agent', 'openai_agent', 'failed', agentStageStarted, String(e?.code || 'agent_failed'), Number(e?.status) || undefined);
+      }
+      visionError = String(e?.code || 'agent_failed');
+    }
+    /* fall through to direct OpenAI vision, then the LBC API */
+  }
+  // Direct OpenAI vision (Responses input_image, same key/model): the
+  // agent session layer is one of the two upstreams that failed live,
+  // so bypass it before spending time on the LBC API. Bounded, one
+  // attempt, honest fallthrough on denial/failure.
+  if (images.length) {
+    const directTimeout = stageTimeout(25000, remainingMs(), 18000);
+    if (!directTimeout) {
+      recordStage('openai_direct', 'openai', 'skipped', Date.now(), 'deadline_exceeded');
+    } else {
+      const directStarted = Date.now();
+      try {
+        const directText = await openAiVision(prompt, images, { timeoutMs: directTimeout, env: (params as any).openai_env, fetchFn: (params as any).openai_fetch });
+        if (directText.trim() && !isVisionDenial(directText)) {
+          recordStage('openai_direct', 'openai', 'ok', directStarted);
+          visionProvider = 'openai_direct'; providerUsed = 'openai_direct'; visionError = null;
+          return finalize(directText);
+        }
+        recordStage('openai_direct', 'openai', directText.trim() ? 'denied' : 'empty', directStarted, directText.trim() ? 'vision_denied' : 'empty_reply');
+        visionError = directText.trim() ? 'vision_denied' : 'openai_vision_empty';
+      } catch (e: any) {
+        recordStage('openai_direct', 'openai', 'failed', directStarted, String(e?.code || 'openai_vision_failed'), Number(e?.status) || undefined);
+        visionError = String(e?.code || 'openai_vision_failed');
+      }
+    }
+  }
   if (!key) {
-    if (agentDeniedVision && !params.response_json_schema) { visionProvider = 'none'; providerUsed = 'none'; visionError = 'vision_denied_no_fallback'; return finalize(COULD_NOT_READ); }
+    if (images.length && !params.response_json_schema) { visionProvider = 'none'; providerUsed = 'none'; if (!visionError) visionError = 'vision_denied_no_fallback'; return finalize(COULD_NOT_READ); }
     if (citeSources.length && !params.response_json_schema) { (params as any).onProviderStatus?.({ provider: 'search' }); return stripInternalLeaks(citeSources.map((x:any)=>x.snippet).join('\n')) + sourcesFooter(citeSources); }
     throw new Error('No AI provider configured (set OPENAI_API_KEY or LBC_API_KEY secret in Base44)');
   }
@@ -346,25 +409,29 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
   // Returns usable text or '' — never throws.
   const compactVisionRetry = async (): Promise<string> => {
     denialRetry = true;
-    const compactTimeout = stageTimeout(30000, remainingMs());
-    if (!compactTimeout) { visionError = 'deadline_exceeded'; return ''; }
+    const compactTimeout = stageTimeout(20000, remainingMs());
+    if (!compactTimeout) { recordStage('lbc_compact', 'lbc_api', 'skipped', Date.now(), 'deadline_exceeded'); visionError = 'deadline_exceeded'; return ''; }
+    const compactStarted = Date.now();
     try {
       const retry = await callApi(visionRetryPrompt(), 'balanced', 'compact', compactTimeout);
-      if (retry.ok && retry.text.trim() && !isVisionDenial(retry.text)) { visionProvider = 'lbc_compact'; providerUsed = 'lbc'; visionError = null; return retry.text; }
+      if (retry.ok && retry.text.trim() && !isVisionDenial(retry.text)) { recordStage('lbc_compact', 'lbc_api', 'ok', compactStarted); visionProvider = 'lbc_compact'; providerUsed = 'lbc'; visionError = null; return retry.text; }
       visionError = retry.ok ? 'vision_denied' : `lbc_compact_http_${retry.status}`;
-    } catch (_) { visionError = 'lbc_compact_failed'; }
+      recordStage('lbc_compact', 'lbc_api', retry.ok ? 'denied' : 'failed', compactStarted, visionError, retry.ok ? undefined : retry.status);
+    } catch (e: any) { visionError = 'lbc_compact_failed'; recordStage('lbc_compact', 'lbc_api', 'failed', compactStarted, visionError); }
     return '';
   };
   let res: { ok: boolean; status: number; text: string; error?: string } | null = null;
   // Reserve compact-retry time on photo turns; if the budget is nearly
   // gone, skip the full-payload call and go straight to compact/honest.
-  const fullTimeout = stageTimeout(45000, remainingMs(), images.length ? 15000 : 0);
+  const fullTimeout = stageTimeout(images.length ? 30000 : 45000, remainingMs(), images.length ? 12000 : 0);
+  const fullStarted = Date.now();
   try {
     if (fullTimeout) res = await callApi(prompt, images.length ? 'best' : tierForModel(params.model), images.length ? 'full' : 'none', fullTimeout);
-    else if (images.length) visionError = 'deadline_exceeded';
+    else if (images.length) { visionError = 'deadline_exceeded'; recordStage('lbc_full', 'lbc_api', 'skipped', fullStarted, 'deadline_exceeded'); }
     else throw new Error('overall deadline exceeded');
   }
   catch (e) {
+    if (images.length) recordStage('lbc_full', 'lbc_api', 'failed', fullStarted, 'lbc_failed');
     if (citeSources.length && !params.response_json_schema) { (params as any).onProviderStatus?.({ provider: 'search' }); return stripInternalLeaks(citeSources.map((x:any)=>x.snippet).join('\n')) + sourcesFooter(citeSources); }
     if (!images.length || params.response_json_schema) throw e;
     visionError = 'lbc_failed';
@@ -379,13 +446,19 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
     // went wrong") for a photo the user can simply resend.
     if (res && !res.ok) visionError = `lbc_http_${res.status}`;
     else if (res) visionError = 'lbc_empty_reply';
+    if (res) recordStage('lbc_full', 'lbc_api', res.ok ? 'empty' : 'failed', fullStarted, visionError, res.ok ? undefined : res.status);
     const compact = await compactVisionRetry();
     if (compact) return finalize(compact);
     visionProvider = 'none'; providerUsed = 'none';
     return finalize(COULD_NOT_READ);
   }
   let text = res.text;
-  if (images.length) { visionProvider = 'lbc'; visionError = null; }
+  if (images.length) {
+    visionProvider = 'lbc';
+    const denied = isVisionDenial(text);
+    recordStage('lbc_full', 'lbc_api', denied ? 'denied' : 'ok', fullStarted, denied ? 'vision_denied' : null);
+    if (!denied) visionError = null;
+  }
   if (images.length && isVisionDenial(text)) {
     // Hard-test failure: model denied the inline photo — the full chat prompt
     // (history + persona) drowns the image. Retry once compact: short
