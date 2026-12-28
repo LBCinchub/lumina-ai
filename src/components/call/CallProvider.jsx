@@ -125,11 +125,14 @@ export function CallProvider({ children }) {
     unlock(); genRef.current++; queuedTurnRef.current = ''; convoRef.current = convoId || null;
     activeRef.current = true; mutedRef.current = false;
     setMuted(false); setReply(''); setTranscript(''); setExpanded(true); setActive(true);
-    setTimeout(() => micRef.current?.start(), 100);
+    const gen = genRef.current;
+    setTimeout(() => { if (activeRef.current && gen === genRef.current && !mutedRef.current) micRef.current?.start(); }, 100);
   }, [unlock]);
   const endCall = useCallback(() => {
     genRef.current++; queuedTurnRef.current = ''; activeRef.current = false; stopSpeaking(); micRef.current?.stop();
+    sendingRef.current = false;
     setActive(false); setMuted(false); mutedRef.current = false;
+    setTranscript(''); setReply(''); setTyped(''); setSending(false);
   }, [stopSpeaking]);
   const toggleMute = useCallback(() => {
     if (mutedRef.current) { mutedRef.current = false; setMuted(false); micRef.current?.start(); }

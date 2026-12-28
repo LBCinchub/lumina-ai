@@ -30,7 +30,7 @@ test('search intent phrasings',()=>{
 });
 test('live web gated + fallback',()=>{
  const e=read('base44/functions/chatWithLumina/entry.ts');
- assert.ok(e.includes('shouldLiveSearch')); assert.ok(e.includes('Explicit live-search toggle bypasses'));
+ assert.ok(e.includes('shouldLiveSearch')); assert.ok(e.includes('Explicit live-search toggle permits'));
  const s=read('base44/shared/lbcAi.ts');
  assert.ok(s.includes('no relevant citable sources'));
  const b=read('src/components/chat/BrowserPanel.jsx');

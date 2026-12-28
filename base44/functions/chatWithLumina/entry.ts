@@ -1,5 +1,5 @@
 import { invokeLbcAi } from '../../shared/lbcAi.ts';
-import { currentDateLine, isWeatherQuery, shouldLiveSearch } from '../../shared/liveSearch.ts';
+import { currentDateLine, isWeatherQuery, needsLiveSearch, shouldLiveSearch, stripInternalLeaks } from '../../shared/liveSearch.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 import { isFounderEmail, isAdmin, OWNER_AUTHORITY_PROMPT, isAllowedRepo, issueConfirmation, writeAudit } from '../../shared/security.ts';
 import { detectCodeFixIntent, handleCodeFix } from '../../shared/githubCodeFix.ts';
@@ -364,8 +364,8 @@ export default async function(req) {
     // Model Tier, the user's own choice in Settings: 'highest' answers with the
     // main model, which cannot search, so per-message live web search is off.
     // Attachments and live web search are never combined in one call.
-    // Explicit live-search toggle bypasses the keyword gate (which used to
-    // drop "prices" via \bprice\b); without it only weather auto-searches.
+    // Explicit live-search toggle permits search for current/search
+    // prompts (incl. "prices"); it does not force search otherwise.
     const liveWeb = webEnabled && !hasPhoto && shouldLiveSearch(msgStr, live_search === true);
     // Follow-up about an earlier photo with nothing re-attached: be honest
     // (client resends the last inline photo when it still has it).
@@ -596,7 +596,7 @@ Respond directly without prefixing your role name.`;
       for (const marker of toolImages) {
         await db.entities.Message.create({ conversation_id, role: 'assistant', content: marker, owner_email: user.email });
       }
-      const text = toolNotes.join('\n\n');
+      const text = stripInternalLeaks(toolNotes.join('\n\n'));
       if (text) await db.entities.Message.create({ conversation_id, role: 'assistant', content: text, owner_email: user.email });
       (async () => { try { await base44.entities.Conversation.update(conversation_id, { last_message_at: new Date().toISOString() }); } catch (_) {} })();
       const primary = text || toolImages[toolImages.length - 1];
@@ -666,9 +666,12 @@ Return ONLY the prompt text, nothing else.`
       assistantContent = typeof llmResponse === 'string' ? llmResponse : (llmResponse?.content || String(llmResponse));
       // Grounded replies carry numeric markers with no visible source list.
       if (webEnabled) assistantContent = repairGroundingMarkers(assistantContent);
+      assistantContent = stripInternalLeaks(assistantContent);
       if (droppedInline > 0) assistantContent += '\n\nOne photo could not be read (too large or unsupported format) — please resend it smaller as JPEG.';
-      if (live_search && (file_urls?.length || inline_images.length)) assistantContent += '\n\nLive search paused for this answer because attachments were included.';
-      if (liveWeb && liveSearchStatus.degraded) assistantContent += '\n\nLive search failed this time (grounding unavailable), so this answer is not live-searched and has no live citations. Try again in a moment.';
+      if (live_search && needsLiveSearch(msgStr) && (file_urls?.length || inline_images.length)) assistantContent += '\n\nLive search paused for this answer because attachments were included.';
+      // Only warn when the user actually asked for current/search info;
+      // a greeting or non-search prompt must never carry this notice.
+      if (liveWeb && liveSearchStatus.degraded && needsLiveSearch(msgStr)) assistantContent += '\n\nLive search could not fetch live citations this time, so this answer may not be up to date. Try again in a moment.';
       if (researchFallthrough && researchDisclosure) assistantContent += `\n\n${researchDisclosure}`;
     }
 

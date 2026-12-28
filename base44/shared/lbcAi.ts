@@ -21,7 +21,7 @@
 // Vision: attached images are fetched (own media host only) and sent
 // as image input to the agent, or base64 to the LBC API fallback.
 
-import { hostedLiveSearch, deriveSearchQuery, sourcesPromptBlock, sourcesFooter, currentDateLine, isWeatherQuery, weatherSource, deterministicWeatherAnswer, isPureWeatherQuery } from './liveSearch.ts';
+import { hostedLiveSearch, deriveSearchQuery, sourcesPromptBlock, sourcesFooter, currentDateLine, isWeatherQuery, weatherSource, deterministicWeatherAnswer, isPureWeatherQuery, stripInternalLeaks } from './liveSearch.ts';
 import { sanitizeInlineImages } from './attachmentMetadata.ts';
 import { validateCitations } from './citations.ts';
 import { lbcApiKey } from './lbcApiKey.ts';
@@ -282,6 +282,7 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
       }
       return parsed;
     }
+    text = stripInternalLeaks(text);
     return citeSources.length && !citeSources.some((x:any)=>text.includes(x.url)) ? text + sourcesFooter(citeSources) : text;
   };
   const visionRetryPrompt = () => {
@@ -321,7 +322,7 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
   } catch (_) { if (images.length) visionError = 'agent_failed'; /* fall back to LBC API */ }
   if (!key) {
     if (agentDeniedVision && !params.response_json_schema) { visionProvider = 'none'; providerUsed = 'none'; visionError = 'vision_denied_no_fallback'; return finalize(COULD_NOT_READ); }
-    if (citeSources.length && !params.response_json_schema) { (params as any).onProviderStatus?.({ provider: 'search' }); return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources); }
+    if (citeSources.length && !params.response_json_schema) { (params as any).onProviderStatus?.({ provider: 'search' }); return stripInternalLeaks(citeSources.map((x:any)=>x.snippet).join('\n')) + sourcesFooter(citeSources); }
     throw new Error('No AI provider configured (set OPENAI_API_KEY or LBC_API_KEY secret in Base44)');
   }
   // mode 'full': every image in `images` plus the first duplicated as
@@ -364,12 +365,12 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
     else throw new Error('overall deadline exceeded');
   }
   catch (e) {
-    if (citeSources.length && !params.response_json_schema) { (params as any).onProviderStatus?.({ provider: 'search' }); return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources); }
+    if (citeSources.length && !params.response_json_schema) { (params as any).onProviderStatus?.({ provider: 'search' }); return stripInternalLeaks(citeSources.map((x:any)=>x.snippet).join('\n')) + sourcesFooter(citeSources); }
     if (!images.length || params.response_json_schema) throw e;
     visionError = 'lbc_failed';
   }
   if (!res || !res.ok || !res.text.trim()) {
-    if (citeSources.length && !params.response_json_schema) { (params as any).onProviderStatus?.({ provider: 'search' }); return citeSources.map((x:any)=>x.snippet).join('\n') + sourcesFooter(citeSources); }
+    if (citeSources.length && !params.response_json_schema) { (params as any).onProviderStatus?.({ provider: 'search' }); return stripInternalLeaks(citeSources.map((x:any)=>x.snippet).join('\n')) + sourcesFooter(citeSources); }
     if (!images.length || params.response_json_schema) {
       throw new Error(res?.error || `LBC AI API request failed (${res?.status || 'no response'})`);
     }
