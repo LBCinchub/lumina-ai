@@ -79,8 +79,10 @@ test('hardfix layout twin nav table',()=>{
  assert.ok(read('package.json').includes('remark-gfm'));
 });
 test('hardfix hosted live search fallback',()=>{
- const s=read('base44/shared/lbcAi.ts'); assert.ok(s.includes('hostedLiveSearch')); assert.ok(s.includes("provider: 'hosted_search'"));
+ const s=read('base44/shared/lbcAi.ts'); assert.ok(s.includes('hostedLiveSearch')); assert.ok(s.includes('provider: searchProvider'));
  const l=read('base44/shared/liveSearch.ts'); assert.ok(l.includes('parseDuckDuckGo')); assert.ok(l.includes('parseBingRss')); assert.ok(l.includes('Never say live search is disabled'));
+ // OpenAI web search is primary; scrapers are fallback only.
+ assert.ok(l.includes('openAiWebSearch')); assert.ok(l.includes("'openai_search'")); assert.ok(l.includes("'hosted_search'"));
  assert.ok(read('base44/functions/chatWithLumina/entry.ts').includes('live_search_query'));
 });
 test('hardfix browser server read compare + builder chunked save',()=>{

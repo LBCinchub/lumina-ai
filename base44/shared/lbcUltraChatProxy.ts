@@ -14,7 +14,11 @@
 // (tests/lbcUltraChat.test.mjs). The entry file wires real Base44 auth
 // and secrets into handleLbcUltraChat.
 
-export const LBC_ULTRA_MODEL = 'gpt-6.3-astra';
+import { OPENAI_DIRECT_MODEL } from './openAiAgent.ts';
+
+// Single source for the model id (openAiAgent.ts); re-exported under
+// the proxy's established name.
+export const LBC_ULTRA_MODEL = OPENAI_DIRECT_MODEL;
 export const UPSTREAM_CHAT_COMPLETIONS_URL = 'https://api.openai.com/v1/chat/completions';
 export const MAX_TOKENS_CAP = 8192;
 export const MAX_MESSAGES = 500;
