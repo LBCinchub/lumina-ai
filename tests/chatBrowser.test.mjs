@@ -11,8 +11,8 @@ test('open browser with target / open URL',()=>{
 });
 test('search web intent',()=>{
   const r=parseBrowserIntent('search the web for tire prices Ottawa');
-  assert.match(r.url,/google\.com\/search\?q=tire%20prices%20Ottawa/);
-  assert.match(parseBrowserIntent('look up lbc auto reviews online').url,/google\.com\/search/);
+  assert.match(r.url,/duckduckgo\.com\/html\/\?q=tire%20prices%20Ottawa/);
+  assert.match(parseBrowserIntent('look up lbc auto reviews online').url,/duckduckgo\.com\/html/);
 });
 test('non-browser chat untouched + approval flag',()=>{
   assert.equal(parseBrowserIntent('open settings'),null);

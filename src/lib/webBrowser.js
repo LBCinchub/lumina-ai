@@ -56,15 +56,46 @@ export function parseBrowserIntent(text = '') {
 
 // Live-search intent: answer in chat with real web search + citations
 // (server live_search), panel opens small alongside as the visual.
+// Natural phrasings count too — live test: "search tire prices in
+// Toronto" / "what are tire prices in Ottawa? cite sources" matched
+// nothing (only "search the web for …" / "… online" did), so chat
+// answered unsearched. Personal/local scopes ("search my notes") and
+// build requests stay out.
 export function parseSearchIntent(text = '') {
   const t = String(text).trim().replace(/\s+/g, ' ').replace(/^live search test:\s*/i, 'live search for ')
     .replace(/^(please\s+|can you\s+|could you\s+|i want you to\s+|i want u to\s+)/i, '');
+  if (/^(build|make|create|design)\b/i.test(t)) return null;
+  if (/\b(my|our)\s+(notes?|files?|documents?|docs?|emails?|messages?|conversations?|chats?|calendar|contacts?)\b/i.test(t)) return null;
+  // Bare search/find/google only hijacks chat when the topic plainly
+  // needs the live web (prices, near/local, buy/shop, reviews, news,
+  // weather, hours, tickets…) or names a place — "find my keys",
+  // "search for meaning", "google how to…" stay ordinary chat.
+  const SIGNAL = /\b(prices?|costs?|rates?|buy|shop|store|near|nearby|reviews?|news|weather|forecast|hours|for sale|cheap|deals?|market|stocks?|score|tickets?|hotels?|flights?|restaurants?)\b/i;
+  const bare = t.match(/^(?:search|google|look up|find)\s+(?:for\s+|me\s+)?(.+)$/i);
   const m = t.match(/^(search|google|look up|find)\s+(the\s+)?(web|internet|online|google)\s*(for\s+)?(.+)$/i)
          || t.match(/^(?:search|google|look up)\s+(?:for\s+)?(.+?)\s+(?:online|on the web|on google)$/i)
          || t.match(/\blive search\s*(?:for|about|:)?\s+(.+)$/i)
-         || t.match(/\b(?:check|search|look up)\b.*\b(?:market price|price)\b.*\bonline\b/i) && [null, t]
+         || (bare && (SIGNAL.test(bare[1]) || /\b(?:in|near)\s+[A-Z]/.test(bare[1])) ? bare : null)
+         || (/\b(?:prices?|costs?|rates?)\b/i.test(t) && /\b(?:cite|sources?|today|current|latest|online|market|in\s+[A-Z])\b/.test(t) ? [null, t] : null)
+         || (/\b(?:check|search|look up)\b.*\b(?:market price|price)\b.*\bonline\b/i.test(t) ? [null, t] : null)
          || (/\b(estimate|invoice|quote)\b/i.test(t) && /\b(online|market)\b/i.test(t) ? [null, t] : null);
   if (!m) return null;
-  const q = m[m.length - 1].trim();
-  return q ? { kind: 'search', query: q, url: toBrowserUrl(q) } : null;
+  const q = m[m.length - 1].trim().replace(/[.?!]+$/, '');
+  // Bare verb with no topic ("search", "find it") is not a web search.
+  if (!q || /^(it|this|that|them|one)$/i.test(q)) return null;
+  return { kind: 'search', query: q, url: toBrowserUrl(q) };
+}
+
+// Search engines and major social sites send X-Frame-Options /
+// frame-ancestors, so iframing them in the embedded panel renders a
+// blank white box (live test). The panel must server-read these and
+// show the text/results instead of a blank iframe.
+export function isFrameBlockedUrl(value = '') {
+  try {
+    const u = new URL(String(value));
+    const h = u.hostname.replace(/^www\./, '').toLowerCase();
+    if (/(^|\.)(google\.[a-z.]+|duckduckgo\.com|bing\.com|facebook\.com|instagram\.com|twitter\.com|x\.com|linkedin\.com)$/.test(h)) return true;
+    if (h === 'youtube.com' && !u.pathname.startsWith('/embed/')) return true;
+    return false;
+  } catch { return false; }
 }

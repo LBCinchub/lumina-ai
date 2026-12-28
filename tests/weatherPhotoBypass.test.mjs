@@ -67,7 +67,7 @@ test('reviewer send-back cases',()=>{
   const e=read('base44/functions/chatWithLumina/entry.ts');
   assert.match(e,/shouldLiveSearch/); assert.match(e,/isWeatherQuery/); assert.match(e,/droppedInline/); assert.match(e,/generateLbcImage/);
   const c=read('src/pages/Converse.jsx');
-  assert.match(c,/raining\|snowing/);
+  assert.ok(c.includes('live_search: liveSearch,')); // toggle only; server auto-searches weather/search/cite
 });
 
 test('invokeLbcAi weather executes deterministic, InvokeLLM never called',async()=>{

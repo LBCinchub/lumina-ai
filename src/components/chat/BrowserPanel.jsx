@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Globe, Search, ShieldCheck, ExternalLink, X } from 'lucide-react';
-import { toBrowserUrl, needsApproval } from '@/lib/webBrowser';
+import { toBrowserUrl, needsApproval, isFrameBlockedUrl } from '@/lib/webBrowser';
 import { extensionRequest, EXT_INSTALL_STEPS, extensionStatusLabel, summarizeExtensionResult, dispatchBrowserInput } from '@/lib/chromeExtension';
 import { useExtensionStatus } from '@/components/chat/ExtensionStatus';
 import { parseGitHubIntent, formatGitHubSummary, invokeGitHubOverview } from '@/lib/githubIntent';
@@ -82,6 +82,13 @@ export default function BrowserPanel({ initialUrl, onClose }) {
     if (route.kind === 'extension') extDo(route.action, route.payload);
     else setStatus('Extension not detected — install/open LBC Ultra, then refresh. Preview above can only show pages.');
   };
+  const frameBlocked = !!url && isFrameBlockedUrl(url);
+  useEffect(() => {
+    if (!frameBlocked) return;
+    setStatus('This site blocks embedded previews — reading its results here instead…');
+    serverRead(url);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [url]);
   const open = (value = input) => {
     const next = toBrowserUrl(value);
     if (!next) return;
@@ -117,7 +124,13 @@ export default function BrowserPanel({ initialUrl, onClose }) {
             <ShieldCheck className="w-4 h-4" /> I approve this submit / login / purchase step.
           </label>
         )}
-        {url && (
+        {url && frameBlocked && (
+          <div className="rounded-xl border border-border bg-muted/20 px-3 py-3 text-sm">
+            <p className="font-medium">Preview blocked by this site — results are read above.</p>
+            <p className="text-xs text-muted-foreground mt-1">Search engines refuse to load inside other apps, so the embedded frame would be blank. Use Read page for the text, or <a className="underline" href={url} target="_blank" rel="noreferrer">open it in a new tab</a>.</p>
+          </div>
+        )}
+        {url && !frameBlocked && (
           <iframe key={url} title="Web page preview" src={url} sandbox="allow-scripts" referrerPolicy="no-referrer"
             className="w-full h-[18dvh] min-h-[140px] md:h-[30dvh] md:min-h-[200px] max-h-[380px] rounded-xl border border-border bg-white"
             onLoad={() => setStatus('Preview loaded. If it looks blank, that site blocks previews — use New tab.')} />

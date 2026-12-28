@@ -342,7 +342,7 @@ export default function Converse() {
             attachments: serverAttachmentMeta,
             inline_images: inlineImages,
             timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-            live_search: liveSearch || !!searchIntent || /\b(weather|forecast|temperature|raining|snowing|windy|humidity)\b/i.test(text),
+            live_search: liveSearch, // toggle only — search intent must not override an off toggle; server gate auto-searches explicit search/price/weather asks
             explicit_context: {
               document_ids: selectedContext.documents.map(d => d.id),
               conversation_ids: selectedContext.conversations.map(c => c.id)

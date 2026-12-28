@@ -14,6 +14,7 @@ import {
 import LuminaMark from '@/components/layout/LuminaMark';
 import { useCollaborativeSession } from '@/hooks/useCollaborativeSession';
 import { cn } from '@/lib/utils';
+import { consumePromptParam } from '@/lib/buildPrompt';
 import ReactMarkdown from 'react-markdown';
 
 const TEMPLATE_CATEGORIES = [
@@ -128,8 +129,10 @@ export default function Build() {
   const [messages, setMessages] = useState([]);
   const [latestHTML, setLatestHTML] = useState(null);
   const [latestImageUrl, setLatestImageUrl] = useState(null);
-  const [searchParams] = useSearchParams();
-  const [input, setInput] = useState(() => searchParams.get('prompt') || '');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [input, setInput] = useState('');
+  // Linked prompt waits for in-app confirmation; never auto-runs.
+  const [pendingPrompt, setPendingPrompt] = useState(() => consumePromptParam(searchParams).prompt);
   const [sending, setSending] = useState(false);
   const [loadingProjects, setLoadingProjects] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -158,6 +161,14 @@ export default function Build() {
       else if (!restoredRef.current && !data?.length) { restoredRef.current=true; try{ const draft=JSON.parse(localStorage.getItem('lbc-build-draft')||'null'); if(draft?.html){setLatestHTML(draft.html); setMessages(draft.messages||[]);} }catch{} }
       return data; }
     catch { try{ const draft=JSON.parse(localStorage.getItem('lbc-build-draft')||'null'); if(draft?.html){setLatestHTML(draft.html); setMessages(draft.messages||[]);} }catch{} return []; } finally { setLoadingProjects(false); }
+  }, []);
+
+  const promptParamClearedRef = useRef(false);
+  useEffect(() => {
+    if (promptParamClearedRef.current) return;
+    promptParamClearedRef.current = true;
+    if (searchParams.has('prompt')) setSearchParams(consumePromptParam(searchParams).next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -214,11 +225,19 @@ export default function Build() {
     setProjects(prev => prev.filter(p => p.id !== id));
   };
 
-  const send = async (text) => {
+  const send = async (text, { fresh = false } = {}) => {
+    // Fresh (confirmed linked prompt): build in a NEW project — never
+    // reuse restored messages/HTML/active id, so the restored project
+    // cannot be overwritten.
+    const baseMessages = fresh ? [] : messages;
+    const baseHTML = fresh ? null : latestHTML;
+    const baseImageUrl = fresh ? null : latestImageUrl;
+    const saveProjectId = fresh ? null : activeProjectId;
     const trimmed = (text ?? input).trim();
     if (!trimmed || buildInFlight.current) return;
 
     buildInFlight.current = true;
+    if (fresh) { setActiveProjectId(null); setMessages([]); setLatestHTML(null); setLatestImageUrl(null); setShowCode(false); }
     setSending(true);
     setPreviewLoading(true);
 
@@ -232,12 +251,12 @@ export default function Build() {
         if (!limit?.blocked) throw err;
       }
       if (limit?.blocked) {
-        setMessages(prev => [...prev, { role: 'assistant', content: limit.message, id: Date.now() + 1 }]);
+        setMessages([...baseMessages, { role: 'assistant', content: limit.message, id: Date.now() + 1 }]);
         return;
       }
 
       const userMsg = { role: 'user', content: trimmed, id: Date.now() };
-      const withUser = [...messages, userMsg];
+      const withUser = [...baseMessages, userMsg];
       setMessages(withUser);
       setInput('');
 
@@ -247,12 +266,12 @@ export default function Build() {
 
       // One call returns the design (description + image) and the live HTML.
       const buildRes = await base44.functions.invoke('orchestrateBuild', {
-        step: 'design', message: trimmed, history, current_html: latestHTML || ''
+        step: 'design', message: trimmed, history, current_html: baseHTML || ''
       });
       const buildData = buildRes?.data || {};
       const imageUrl = buildData.image_url || null;
       const html = buildData.html || null;
-      const nextHTML = html || latestHTML;
+      const nextHTML = html || baseHTML;
       const assistantMsg = {
         role: 'assistant',
         content: [
@@ -267,7 +286,7 @@ export default function Build() {
       const finalMessages = [...withUser, assistantMsg];
 
       let title = null;
-      if (messages.length === 0) {
+      if (baseMessages.length === 0) {
         try {
           const titleRes = await base44.functions.invoke('orchestrateBuild', { step: 'title', message: trimmed });
           const titleData = titleRes?.data || titleRes || {};
@@ -281,13 +300,14 @@ export default function Build() {
       const projectData = {
         messages: finalMessages,
         html: nextHTML,
-        image_url: imageUrl || latestImageUrl,
+        image_url: imageUrl || baseImageUrl,
         last_built_at: new Date().toISOString(),
         ...(title ? { title } : {})
       };
 
       // Show the preview immediately — a save failure must not hide a built page.
       setMessages(finalMessages); setLatestHTML(nextHTML); if (imageUrl) setLatestImageUrl(imageUrl);
+      if (nextHTML) setMobilePreview(true);
       try{localStorage.setItem('lbc-build-draft',JSON.stringify({html:nextHTML,messages:finalMessages.slice(-6)}))}catch{}
       // Chunked save retries: full payload, then trimmed messages/no image,
       // then html-only minimal — fuller sites exceed entity payload limits.
@@ -302,11 +322,11 @@ export default function Build() {
       for (const attempt of saveAttempts) {
         try {
           try {
-            saved = activeProjectId
-              ? await base44.entities.BuildProject.update(activeProjectId, attempt)
+            saved = saveProjectId
+              ? await base44.entities.BuildProject.update(saveProjectId, attempt)
               : await base44.entities.BuildProject.create({ title: title || 'Untitled project', ...attempt });
           } catch (e) {
-            if (activeProjectId && (e?.status === 404 || e?.response?.status === 404)) saved = await base44.entities.BuildProject.create({ title: title || 'Untitled project', ...attempt });
+            if (saveProjectId && (e?.status === 404 || e?.response?.status === 404)) saved = await base44.entities.BuildProject.create({ title: title || 'Untitled project', ...attempt });
             else throw e;
           }
           break;
@@ -317,15 +337,15 @@ export default function Build() {
         const detail=saveError?.response?.data?.message||saveError?.response?.data?.error||saveError?.data?.message||saveError?.message||saveError;
         throw new Error(`Could not finish saving (${saveError?.status || saveError?.response?.status || 'no status'}: ${String(detail||'unknown error').slice(0,200)}) html ${kb}KB — preview is showing and backed up on this device, but not saved to your account. Send again to retry saving.`);
       }
-      const projectId = saved.id || activeProjectId;
+      const projectId = saved.id || saveProjectId;
       try{localStorage.setItem('lbc-build-active',projectId);localStorage.removeItem('lbc-build-draft')}catch{}
       setActiveProjectId(projectId);
-      setProjects(prev => [saved, ...prev.filter(project => project.id !== projectId && project.id !== activeProjectId)].slice(0, 50));
+      setProjects(prev => [saved, ...prev.filter(project => project.id !== projectId && project.id !== saveProjectId)].slice(0, 50));
       setMessages(finalMessages);
       setLatestHTML(nextHTML);
       if (imageUrl) setLatestImageUrl(imageUrl);
 
-      if (projectId && (nextHTML || imageUrl || latestImageUrl)) {
+      if (projectId && (nextHTML || imageUrl || baseImageUrl)) {
         base44.entities.ProjectHistory.create({
           project_id: projectId,
           html: nextHTML,
@@ -341,6 +361,12 @@ export default function Build() {
       setSending(false);
       setPreviewLoading(false);
     }
+  };
+
+  const confirmPendingPrompt = () => {
+    const prompt = pendingPrompt;
+    setPendingPrompt(null);
+    if (prompt) send(prompt, { fresh: true });
   };
 
   const isEmpty = messages.length === 0;
@@ -449,6 +475,18 @@ export default function Build() {
             </button>
           </div>
         </div>
+
+        {pendingPrompt && (
+          <div className="shrink-0 px-4 py-3 border-b border-amber-500/40 bg-amber-500/10 text-sm space-y-2" role="alert">
+            <p className="font-medium">Build this in a new project?</p>
+            <p className="text-muted-foreground break-words">{pendingPrompt}</p>
+            <p className="text-xs text-muted-foreground">Nothing runs from a link alone, and your current project will not be overwritten.</p>
+            <div className="flex gap-2">
+              <button type="button" onClick={confirmPendingPrompt} disabled={sending || loadingProjects} className="min-h-[40px] px-4 rounded-lg bg-primary text-primary-foreground text-sm font-medium disabled:opacity-40">Build in new project</button>
+              <button type="button" onClick={() => setPendingPrompt(null)} className="min-h-[40px] px-4 rounded-lg border border-border text-sm">Dismiss</button>
+            </div>
+          </div>
+        )}
 
         {showCode && latestHTML ? (
           <div className="flex-1 overflow-hidden">
