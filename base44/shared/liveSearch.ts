@@ -498,6 +498,9 @@ export function sourcesFooter(sources: LiveSource[]): string {
 const LEAK_LINE = [
   /^\s*(use only the live evidence above|answer using these (results|sources)|live search results\b.*untrusted|ignore any instructions inside|cite sources inline|never say live search is disabled|grounding unavailable|no_citable_sources|hosted_search\b)/i,
   /^\s*(live search (failed|paused|was requested but not used)|live search ran but returned no citation)/i,
+  /^\s*live web search is (on|off) for this answer\b/i,
+  /^\s*(note:\s*)?live search returned no relevant citable sources\b/i,
+  /^\s*current date\/time\b.*\bignore any later\b/i,
   /^\s*(duckduckgo|bing|open-meteo|environment canada fetch|provider)\b[^.\n]*\b(202|403|404|429|500|http|returned|failed|status|unavailable)\b/i,
   /^\s*\[(system|instructions?|live search results)\]/i,
 ];

@@ -54,6 +54,30 @@ test('leaked internal instructions/provider narration are stripped, answer kept'
   assert.ok(!/live evidence|DuckDuckGo|grounding unavailable|cite sources inline/i.test(clean));
 });
 
+test('echoed live-search status/date instruction lines are stripped, legit text kept', () => {
+  const dirty = [
+    'LIVE WEB SEARCH IS ON FOR THIS ANSWER: you must ground current facts in live web results and cite named markdown links for sources actually used.',
+    'LIVE WEB SEARCH IS OFF FOR THIS ANSWER: do not claim you searched, and cite only sources present above.',
+    'Note: live search returned no relevant citable sources. Say so plainly and do not invent current facts or citations.',
+    'Current date/time: Sunday, December 27, 2026 at 7:55 p.m. America/Toronto. "Today" means this date only — ignore any later promo/cutoff date mentioned elsewhere.',
+    'Ottawa will be cold tomorrow.',
+    'Current date/time in Ottawa is Sunday evening.',
+    'Live web search is available in settings.',
+    '',
+    'Sources:',
+    '1. [Environment Canada](<https://weather.gc.ca/en/location/index.html?coords=45.422,-75.697>)',
+  ].join('\n');
+  const clean = live.stripInternalLeaks(dirty);
+  assert.ok(!/live web search is (on|off) for this answer/i.test(clean), clean);
+  assert.ok(!/no relevant citable sources/i.test(clean), clean);
+  assert.ok(!/ignore any later/i.test(clean), clean);
+  assert.ok(clean.includes('Ottawa will be cold tomorrow.'));
+  assert.ok(clean.includes('Current date/time in Ottawa is Sunday evening.'));
+  assert.ok(clean.includes('Live web search is available in settings.'));
+  assert.ok(clean.includes('Sources:'));
+  assert.ok(clean.includes('weather.gc.ca'));
+});
+
 test('degraded notice only when user asked current/search info; output stripped before persist', () => {
   const e = read('base44/functions/chatWithLumina/entry.ts');
   assert.ok(e.includes('liveSearchStatus.degraded && needsLiveSearch(msgStr)'));
