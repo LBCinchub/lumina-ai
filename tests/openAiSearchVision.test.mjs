@@ -36,8 +36,10 @@ test('SEARCH: OpenAI payload parsing keeps only returned URLs, price in snippet'
   assert.equal(text, TIRE_TEXT);
   assert.equal(sources.length, 2); // deduped annotation+call sources, javascript: dropped
   assert.match(sources[0].snippet, /\$189\.99 CAD/);
+  assert.doesNotMatch(sources[0].snippet, /174\.99/); // other retailer's price must not leak in
   assert.match(sources[0].title, /Canadian Tire/);
   assert.match(sources[1].snippet, /\$174\.99 CAD/);
+  assert.doesNotMatch(sources[1].snippet, /189\.99/);
   assert.deepEqual(oa.parseOpenAiSearchResponse({ output: [] }).sources, []);
   assert.deepEqual(oa.parseOpenAiSearchResponse(null).sources, []);
 });
@@ -182,24 +184,48 @@ test('VISION: direct OpenAI stage answers when agent stage fails; stages capture
 
 test('VISION: all stages failing preserves per-stage codes, honest could-not-read', async () => {
   let visionStatus;
-  const out = await lbc.invokeLbcAi({}, {
-    prompt: 'What is in this photo?',
-    inline_images: [PNG_1PX],
-    openai_env: { OPENAI_API_KEY: 'test-key' },
-    openai_fetch: async () => jsonRes({ error: { code: 'invalid_api_key' } }, 401),
-    onVisionStatus: (s) => { visionStatus = s; },
-  });
-  assert.match(out, /could not read it clearly/);
+  const realFetch = globalThis.fetch;
+  const realDeno = globalThis.Deno;
+  // LBC key present (mocked Deno env) so lbc_full + lbc_compact really
+  // run; both fail with distinct HTTP statuses.
+  globalThis.Deno = { env: { get: (n) => (n === 'LBC_API_KEY' ? 'test-lbc-key' : '') } };
+  let lbcCalls = 0;
+  globalThis.fetch = async (url) => {
+    assert.match(String(url), /lbc-ai-api/);
+    lbcCalls++;
+    return jsonRes({ error: 'upstream down' }, lbcCalls === 1 ? 500 : 503);
+  };
+  try {
+    const out = await lbc.invokeLbcAi({}, {
+      prompt: 'What is in this photo?',
+      inline_images: [PNG_1PX],
+      openai_env: { OPENAI_API_KEY: 'test-key' },
+      openai_fetch: async () => jsonRes({ error: { code: 'invalid_api_key' } }, 401),
+      onVisionStatus: (s) => { visionStatus = s; },
+    });
+    assert.match(out, /could not read it clearly/);
+  } finally {
+    globalThis.fetch = realFetch;
+    if (realDeno === undefined) delete globalThis.Deno; else globalThis.Deno = realDeno;
+  }
+  assert.equal(lbcCalls, 2);
   assert.equal(visionStatus.provider, 'none');
-  // Final error_code is the direct stage's; the agent stage outcome is
-  // still present — earlier stage info is not erased.
-  assert.match(visionStatus.error_code, /openai_vision_invalid_api_key/);
+  // Every stage recorded, in order, with its own code/status — the
+  // final error_code (compact) does not erase earlier stages.
+  assert.deepEqual(visionStatus.stages.map((s) => [s.stage, s.outcome]), [
+    ['agent', 'failed'],
+    ['openai_direct', 'failed'],
+    ['lbc_full', 'failed'],
+    ['lbc_compact', 'failed'],
+  ]);
   const direct = visionStatus.stages.find((s) => s.stage === 'openai_direct');
-  assert.equal(direct.outcome, 'failed');
+  assert.match(direct.error_code, /openai_vision_invalid_api_key/);
   assert.equal(direct.http_status, 401);
-  assert.ok(visionStatus.stages.some((s) => s.stage === 'agent' && s.outcome === 'failed'));
+  assert.equal(visionStatus.stages.find((s) => s.stage === 'lbc_full').http_status, 500);
+  assert.equal(visionStatus.stages.find((s) => s.stage === 'lbc_compact').http_status, 503);
+  assert.equal(visionStatus.error_code, 'lbc_compact_http_503');
   // No image data / secret in diagnostics.
-  assert.doesNotMatch(JSON.stringify(visionStatus), /base64|test-key/);
+  assert.doesNotMatch(JSON.stringify(visionStatus), /base64|test-key|test-lbc-key/);
 });
 
 test('VISION: openAiVision shape + coded failures; deadline stage bounds', async () => {
@@ -214,4 +240,98 @@ test('VISION: openAiVision shape + coded failures; deadline stage bounds', async
   assert.equal(lbc.stageTimeout(35000, 95000, 35000), 35000);
   assert.equal(lbc.stageTimeout(25000, 20000, 18000), 0); // too little left: skip
   assert.equal(lbc.stageTimeout(20000, 10000, 0), 10000);
+});
+
+test('SEARCH: annotated price source survives cap behind 9 call-only sources', () => {
+  const callSources = Array.from({ length: 9 }, (_, i) => ({ url: `https://call${i}.example/x`, title: `Call ${i}` }));
+  const payload = { output: [
+    { type: 'web_search_call', action: { sources: callSources } },
+    { type: 'message', content: [{ type: 'output_text', text: 'The tire is $189.99 CAD.',
+      annotations: [{ type: 'url_citation', url: 'https://www.canadiantire.ca/tire', title: 'CT tire', start_index: 0, end_index: 22 }] }] },
+  ] };
+  const { sources } = oa.parseOpenAiSearchResponse(payload);
+  assert.equal(sources.length, 8);
+  assert.equal(sources[0].url, 'https://www.canadiantire.ca/tire');
+  assert.match(sources[0].snippet, /\$189\.99/);
+});
+
+test('SEARCH: retailer host boundaries + adjacent name phrase (negatives)', () => {
+  const src = (title, url, snippet = '') => ({ title, url, snippet });
+  const q = '205/55R16 winter tire prices Costco Amazon Toronto';
+  const out = ls.filterRelevantSources(q, [
+    src('Winter tire 205/55R16 Toronto', 'https://notcostco.example/x', 'Toronto winter tire 205/55R16'),
+    src('Winter tire 205/55R16 Toronto', 'https://s3.amazonaws.com/x', 'Toronto winter tire 205/55R16'),
+    src('Winter tire 205/55R16 Toronto', 'https://www.costco.ca/x', 'Toronto $174.99'),
+    src('Winter tire 205/55R16 Toronto', 'https://www.amazon.ca/x', 'Toronto $169.99'),
+  ]);
+  assert.deepEqual(out.map((s) => s.url).sort(), ['https://www.amazon.ca/x', 'https://www.costco.ca/x']);
+  // "ok … tire" scattered is not OK Tire; adjacent phrase is.
+  const okOut = ls.filterRelevantSources('205/55R16 winter tire prices OK Tire Costco Toronto', [
+    src('Winter tire 205/55R16 Toronto', 'https://shop.example/x', 'ok so this winter tire 205/55R16 Toronto'),
+    src('OK Tire winter tire 205/55R16 Toronto', 'https://shop2.example/x', 'Toronto $159.99'),
+  ]);
+  assert.deepEqual(okOut.map((s) => s.url), ['https://shop2.example/x']);
+});
+
+test('SEARCH: P/LT/ZR tire sizes; size mandatory in strict and relaxed', () => {
+  assert.deepEqual(ls.tireSizeTerms('P205/55R16 LT265/70R17 205/55ZR16'),
+    ['tiresize2055516', 'tiresize2657017', 'tiresize2055516'].filter((v, i, a) => a.indexOf(v) === i));
+  const src = (title, url, snippet = '') => ({ title, url, snippet });
+  // Long query: wrong size would pass 75% without the mandatory rule.
+  const q = 'best winter tire prices Toronto Canada 205/55R16 sale deals';
+  const wrong = src('Best winter tire prices Toronto Canada sale deals 225/65R17', 'https://a.example/x', 'winter tire Toronto');
+  const right = src('Winter tire P205/55R16 Toronto', 'https://b.example/x', 'best winter tire prices Toronto Canada sale $189.99');
+  assert.deepEqual(ls.filterRelevantSources(q, [wrong, right]).map((s) => s.url), ['https://b.example/x']);
+  assert.deepEqual(ls.filterRelaxedSources(q, [wrong]).map((s) => s.url), []);
+  assert.equal(ls.filterRelaxedSources('winter tire 205/55ZR16 Toronto', [
+    src('Winter tire LT205/55R16', 'https://c.example/x', 'Toronto'),
+  ]).length, 1);
+  assert.deepEqual(ls.filterRelevantSources('winter tire 205/55ZR16 Toronto', [
+    src('Winter tire P205/55R16 Toronto', 'https://c.example/x', '$189.99'),
+  ]).map((s) => s.url), ['https://c.example/x']);
+});
+
+test('SEARCH: URL/error hardening + incomplete payload on HTTP 200', async () => {
+  const payload = { output: [
+    { type: 'web_search_call', action: { sources: [
+      { url: 'https://user:pass@shop.example/x', title: 'creds' },
+      { url: 'http://169.254.169.254/latest/meta-data', title: 'metadata' },
+      { url: 'http://192.168.1.1/admin', title: 'lan' },
+      { url: 'https://shop.example/has space', title: 'space' },
+      { url: 'https://www.costco.ca/tire#frag', title: 'Costco tire' },
+    ] } },
+  ] };
+  assert.deepEqual(oa.parseOpenAiSearchResponse(payload).sources.map((s) => s.url),
+    ['https://www.costco.ca/tire']);
+  await assert.rejects(
+    oa.openAiWebSearch('tires', { env: { OPENAI_API_KEY: 'k' },
+      fetchFn: async () => jsonRes({ status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, output: [] }) }),
+    (e) => e.code === 'openai_search_max_output_tokens');
+  await assert.rejects(
+    oa.openAiVision('hi', [PNG_1PX], { env: { OPENAI_API_KEY: 'k' },
+      fetchFn: async () => jsonRes({ error: { code: 'bad code!!\nInjected: yes' } }, 400) }),
+    (e) => /^[a-z0-9_-]+$/.test(e.code));
+});
+
+test('SEARCH: total budget bounds OpenAI + scraper fallback together', async () => {
+  const fetchFn = async (url, init) => {
+    if (String(url).includes('api.openai.com')) return jsonRes({ error: { code: 'server_error' } }, 500);
+    return { ok: false, status: 403, body: null, text: async () => '' };
+  };
+  const found = await ls.hostedLiveSearch('winter tire prices Toronto', fetchFn,
+    { openAiEnv: { OPENAI_API_KEY: 'test-key' }, budgetMs: 3000, openAiTimeoutMs: 25000 });
+  assert.deepEqual(found, []); // degraded honestly inside the budget
+  // Budget already spent by a slow OpenAI call -> scrapers skipped.
+  let scraperCalls = 0;
+  const slow = async (url) => {
+    if (String(url).includes('api.openai.com')) {
+      await new Promise((r) => setTimeout(r, 60));
+      return jsonRes({ error: { code: 'server_error' } }, 500);
+    }
+    scraperCalls++;
+    return { ok: false, status: 403, body: null, text: async () => '' };
+  };
+  await ls.hostedLiveSearch('winter tire prices Toronto', slow,
+    { openAiEnv: { OPENAI_API_KEY: 'test-key' }, budgetMs: 50 });
+  assert.equal(scraperCalls, 0);
 });

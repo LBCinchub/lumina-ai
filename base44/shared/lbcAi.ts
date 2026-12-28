@@ -197,7 +197,21 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
     }
     if (params.add_context_from_internet) {
       let searchProvider = 'hosted_search';
-      const sources = await hostedLiveSearch(query, fetch, { timezone: (params as any).timezone, skipWeather: true, onProvider: (p: string) => { searchProvider = p; } }).catch(() => []);
+      // Bound total search latency (OpenAI + scraper fallback) by the
+      // turn deadline, reserving time for synthesis/vision stages.
+      // Photo turns: 95s deadline, reserve 60s. Text/JSON (deepSearch
+      // sub-questions included): 150s, reserve 75s for the model call.
+      // Caller may tighten via search_budget_ms.
+      const hasAttachment = Boolean((Array.isArray(params.file_urls) && params.file_urls.length) ||
+        (Array.isArray(params.inline_images) && params.inline_images.length));
+      const turnMs = Number((params as any).overall_timeout_ms) > 0
+        ? Number((params as any).overall_timeout_ms)
+        : hasAttachment ? VISION_OVERALL_DEADLINE_MS : 150000;
+      const reserveMs = hasAttachment ? 60000 : 75000;
+      const searchBudgetMs = Math.max(5000, Math.min(
+        Number((params as any).search_budget_ms) > 0 ? Number((params as any).search_budget_ms) : 35000,
+        startedAt + turnMs - Date.now() - reserveMs));
+      const sources = await hostedLiveSearch(query, fetch, { timezone: (params as any).timezone, skipWeather: true, budgetMs: searchBudgetMs, onProvider: (p: string) => { searchProvider = p; } }).catch(() => []);
       if (sources.length) {
         citeSources = sources;
         onLiveSearchStatus?.({ requested: true, used: true, degraded: false, provider: searchProvider, sources: sources.map(x => x.url) });
@@ -339,10 +353,12 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
       if (retryTimeout) {
         denialRetry = true;
         const retryStarted = Date.now();
+        let retryFailed = false;
         const retryText = await invokeOpenAiAgent(visionRetryPrompt(), { images, timeoutMs: retryTimeout })
-          .catch((e: any) => { recordStage('agent_denial_retry', 'openai_agent', 'failed', retryStarted, String(e?.code || 'agent_failed'), Number(e?.status) || undefined); return ''; });
+          .catch((e: any) => { retryFailed = true; recordStage('agent_denial_retry', 'openai_agent', 'failed', retryStarted, String(e?.code || 'agent_failed'), Number(e?.status) || undefined); return ''; });
         if (retryText.trim() && !isVisionDenial(retryText)) { recordStage('agent_denial_retry', 'openai_agent', 'ok', retryStarted); visionProvider = 'agent'; providerUsed = 'agent'; visionError = null; return finalize(retryText); }
         if (retryText.trim()) recordStage('agent_denial_retry', 'openai_agent', 'denied', retryStarted, 'vision_denied');
+        else if (!retryFailed) recordStage('agent_denial_retry', 'openai_agent', 'empty', retryStarted, 'empty_reply');
       } else {
         recordStage('agent_denial_retry', 'openai_agent', 'skipped', Date.now(), 'deadline_exceeded');
       }
@@ -354,7 +370,9 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
       if (!visionStages.some(st => st.stage === 'agent')) {
         recordStage('agent', 'openai_agent', 'failed', agentStageStarted, String(e?.code || 'agent_failed'), Number(e?.status) || undefined);
       }
-      visionError = String(e?.code || 'agent_failed');
+      visionError = visionStages.some(st => st.stage === 'agent' && st.outcome === 'skipped')
+        ? 'deadline_exceeded'
+        : String(e?.code || 'agent_failed');
     }
     /* fall through to direct OpenAI vision, then the LBC API */
   }
@@ -385,7 +403,7 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
   }
   if (!key) {
     if (images.length && !params.response_json_schema) { visionProvider = 'none'; providerUsed = 'none'; if (!visionError) visionError = 'vision_denied_no_fallback'; return finalize(COULD_NOT_READ); }
-    if (citeSources.length && !params.response_json_schema) { (params as any).onProviderStatus?.({ provider: 'search' }); return stripInternalLeaks(citeSources.map((x:any)=>x.snippet).join('\n')) + sourcesFooter(citeSources); }
+    if (citeSources.length && !params.response_json_schema) { providerUsed = 'search'; if (images.length && !visionProvider) visionProvider = 'none'; return finalize(citeSources.map((x:any)=>x.snippet).join('\n')); }
     throw new Error('No AI provider configured (set OPENAI_API_KEY or LBC_API_KEY secret in Base44)');
   }
   // mode 'full': every image in `images` plus the first duplicated as
@@ -415,8 +433,11 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
     try {
       const retry = await callApi(visionRetryPrompt(), 'balanced', 'compact', compactTimeout);
       if (retry.ok && retry.text.trim() && !isVisionDenial(retry.text)) { recordStage('lbc_compact', 'lbc_api', 'ok', compactStarted); visionProvider = 'lbc_compact'; providerUsed = 'lbc'; visionError = null; return retry.text; }
-      visionError = retry.ok ? 'vision_denied' : `lbc_compact_http_${retry.status}`;
-      recordStage('lbc_compact', 'lbc_api', retry.ok ? 'denied' : 'failed', compactStarted, visionError, retry.ok ? undefined : retry.status);
+      const compactOutcome = !retry.ok ? 'failed' : retry.text.trim() ? 'denied' : 'empty';
+      visionError = compactOutcome === 'denied' ? 'vision_denied'
+        : compactOutcome === 'empty' ? 'lbc_compact_empty'
+        : `lbc_compact_http_${retry.status}`;
+      recordStage('lbc_compact', 'lbc_api', compactOutcome, compactStarted, visionError, retry.ok ? undefined : retry.status);
     } catch (e: any) { visionError = 'lbc_compact_failed'; recordStage('lbc_compact', 'lbc_api', 'failed', compactStarted, visionError); }
     return '';
   };
@@ -432,12 +453,12 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
   }
   catch (e) {
     if (images.length) recordStage('lbc_full', 'lbc_api', 'failed', fullStarted, 'lbc_failed');
-    if (citeSources.length && !params.response_json_schema) { (params as any).onProviderStatus?.({ provider: 'search' }); return stripInternalLeaks(citeSources.map((x:any)=>x.snippet).join('\n')) + sourcesFooter(citeSources); }
+    if (citeSources.length && !params.response_json_schema) { providerUsed = 'search'; if (images.length && !visionProvider) visionProvider = 'none'; return finalize(citeSources.map((x:any)=>x.snippet).join('\n')); }
     if (!images.length || params.response_json_schema) throw e;
     visionError = 'lbc_failed';
   }
   if (!res || !res.ok || !res.text.trim()) {
-    if (citeSources.length && !params.response_json_schema) { (params as any).onProviderStatus?.({ provider: 'search' }); return stripInternalLeaks(citeSources.map((x:any)=>x.snippet).join('\n')) + sourcesFooter(citeSources); }
+    if (citeSources.length && !params.response_json_schema) { providerUsed = 'search'; if (images.length && !visionProvider) visionProvider = 'none'; return finalize(citeSources.map((x:any)=>x.snippet).join('\n')); }
     if (!images.length || params.response_json_schema) {
       throw new Error(res?.error || `LBC AI API request failed (${res?.status || 'no response'})`);
     }

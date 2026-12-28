@@ -82,7 +82,7 @@ const KNOWN_CITIES = ['toronto','ottawa','kanata','montreal','vancouver','calgar
 export function filterRelaxedSources(query: string, sources: LiveSource[]): LiveSource[] {
   const q = cleanSearchQuery(query);
   if (isWeatherQuery(q)) return [];
-  const { required, retailers } = requiredTerms(q);
+  const { required, retailers, sizes } = requiredTerms(q);
   if (!required.length && retailers.length < 2) return [];
   // Missing city in a snippet is forgivable; a DIFFERENT city is not:
   // "winter tire prices Toronto" must never relax into an Ottawa page.
@@ -97,9 +97,10 @@ export function filterRelaxedSources(query: string, sources: LiveSource[]): Live
       const wrongCity = KNOWN_CITIES.some(c => !queryCities.includes(c) && srcNorm.includes(` ${c} `));
       if (wrongCity && !queryCities.some(c => srcNorm.includes(` ${c} `))) continue;
     }
+    if (sizes.length && !sizes.some(sz => allStems.has(sz))) continue;
     const hits = required.filter(t => termHit(t, allStems)).length;
     if (required.length && (!termHit(required[0], allStems) || hits < Math.ceil(required.length / 2))) continue;
-    if (retailers.length >= 2 && !retailerHit(retailers, host, allStems)) continue;
+    if (retailers.length >= 2 && !retailerHit(retailers, host, src)) continue;
     passing.push({ src, score: scoreSource(q, src), host });
   }
   passing.sort((a, b) => b.score - a.score);
@@ -207,7 +208,7 @@ function termHit(term: string, sourceStems: Set<string>): boolean {
 // write them every way ("205/55 R16", "205-55-16", URL slugs), so a
 // size in the query becomes ONE canonical required term and any size
 // spelling in a source produces the same canonical token.
-const TIRE_SIZE = /\b(\d{3})[\s/-]?(\d{2})[\s/-]?r[\s/-]?(\d{2})\b|\b(\d{3})[\s/-](\d{2})[\s/-](\d{2})\b/gi;
+const TIRE_SIZE = /\b(?:p|lt|st)?(\d{3})[\s/-]?(\d{2})[\s/-]?z?r[\s/-]?(\d{2})(?:xl)?\b|\b(?:p|lt|st)?(\d{3})[\s/-](\d{2})[\s/-](\d{2})\b/gi;
 export function tireSizeTerms(text: string): string[] {
   const out: string[] = [];
   for (const m of String(text || '').toLowerCase().matchAll(TIRE_SIZE)) {
@@ -238,22 +239,34 @@ const RETAILERS: Array<{ terms: string[]; hosts: string[] }> = [
   { terms: ['blackcircles'], hosts: ['blackcircles'] },
   { terms: ['quattrotires'], hosts: ['quattrotires'] },
 ];
-function queryRetailers(terms: string[]): typeof RETAILERS {
-  const set = new Set(terms);
-  return RETAILERS.filter(r => r.terms.every(t => set.has(t)));
+function queryRetailers(query: string): typeof RETAILERS {
+  const toks = tokens(cleanSearchQuery(query));
+  const norm = ` ${toks.join(' ')} `;
+  // Multi-word retailers must be an adjacent phrase: "ok, what tire…"
+  // is not OK Tire, and "canadian … tire" far apart is not the retailer.
+  return RETAILERS.filter(r => r.terms.length === 1
+    ? toks.includes(r.terms[0])
+    : norm.includes(` ${r.terms.join(' ')} `));
+}
+// Host-label boundary match: canadiantire.ca / shop.costco.ca match;
+// notcostco.example and s3.amazonaws.com (amazonaws) never do.
+function retailerHostHit(r: typeof RETAILERS[number], host: string): boolean {
+  const labels = String(host || '').toLowerCase().replace(/^www\./, '').split('.')
+    .flatMap(l => l.split('-')).filter(Boolean);
+  return r.hosts.some(h => labels.includes(h));
 }
 // Required topical terms for relevance: generic intent words out, tire
 // size collapsed to its canonical term, and (when 2+ retailers are
 // named) retailer name terms out — the retailer check is separate.
-function requiredTerms(query: string): { required: string[]; retailers: typeof RETAILERS } {
+function requiredTerms(query: string): { required: string[]; retailers: typeof RETAILERS; sizes: string[] } {
   const terms = queryTerms(query);
-  const retailers = queryRetailers(terms);
+  const retailers = queryRetailers(query);
   const sizes = tireSizeTerms(cleanSearchQuery(query));
   let required = terms.filter(t => !GENERIC.has(t));
   if (sizes.length) {
     const parts = new Set(sizes.flatMap(sz => {
       const m = sz.match(/^tiresize(\d{3})(\d{2})(\d{2})$/);
-      return m ? [m[1], m[2], m[3], `${m[2]}r${m[3]}`, `r${m[3]}`] : [];
+      return m ? [m[1], m[2], m[3], `${m[2]}r${m[3]}`, `${m[2]}zr${m[3]}`, `r${m[3]}`, `zr${m[3]}`, `p${m[1]}`, `lt${m[1]}`, `st${m[1]}`] : [];
     }));
     required = [...required.filter(t => !parts.has(t)), ...sizes];
   }
@@ -261,12 +274,15 @@ function requiredTerms(query: string): { required: string[]; retailers: typeof R
     const names = new Set(retailers.flatMap(r => r.terms));
     required = required.filter(t => !names.has(t));
   }
-  return { required: [...new Set(required)], retailers };
+  return { required: [...new Set(required)], retailers, sizes };
 }
-function retailerHit(retailers: typeof RETAILERS, host: string, stems: Set<string>): boolean {
+function retailerHit(retailers: typeof RETAILERS, host: string, src: LiveSource): boolean {
+  const norm = ` ${tokens(`${src.title} ${src.snippet}`).join(' ')} `;
   return retailers.some(r =>
-    r.hosts.some(h => host.replace(/[^a-z0-9]/g, '').includes(h)) ||
-    r.terms.every(t => termHit(t, stems)));
+    retailerHostHit(r, host) ||
+    // Name must be an adjacent phrase in title/snippet ("ok … tire"
+    // scattered through a page is not OK Tire).
+    norm.includes(` ${r.terms.join(' ')} `));
 }
 // Stem set for a source: title+snippet+URL tokens, alpha/digit split
 // parts ("55r16" also yields 55/r16), canonical tire sizes, and
@@ -281,8 +297,8 @@ function sourceStems(src: LiveSource): Set<string> {
   }
   for (const sz of tireSizeTerms(text)) stems.add(sz);
   try {
-    const host = new URL(src.url).hostname.replace(/^www\./, '').replace(/[^a-z0-9]/g, '');
-    for (const r of RETAILERS) if (r.hosts.some(h => host.includes(h))) for (const t of r.terms) stems.add(stem(t));
+    const host = new URL(src.url).hostname;
+    for (const r of RETAILERS) if (retailerHostHit(r, host)) for (const t of r.terms) stems.add(stem(t));
   } catch { /* unparseable URL is filtered by callers */ }
   return stems;
 }
@@ -303,7 +319,7 @@ export function scoreSource(query: string, src: LiveSource): number {
 export function filterRelevantSources(query: string, sources: LiveSource[]): LiveSource[] {
   const q = cleanSearchQuery(query);
   const terms = queryTerms(q);
-  const { required, retailers } = requiredTerms(q);
+  const { required, retailers, sizes } = requiredTerms(q);
   const weatherTopic = terms.filter(t => WEATHER.test(t));
   const passing: Array<{ src: LiveSource; score: number; host: string }> = [];
   // Weather needs an explicit place phrase; no place means no source for
@@ -327,12 +343,15 @@ export function filterRelevantSources(query: string, sources: LiveSource[]): Liv
     } else {
       // Non-weather: every topical term is required (long queries: 3/4),
       // so one shared word can no longer drag in an off-topic page.
+      // A named tire size is mandatory: a wrong-size page must not
+      // pass on the 75% rule for long queries.
+      if (sizes.length && !sizes.some(sz => allStems.has(sz))) continue;
       const need = required.length <= 4 ? required.length : Math.ceil(required.length * 0.75);
       const hits = required.filter(t => termHit(t, allStems)).length;
       if (required.length ? hits < need : !terms.some(t => termHit(t, allStems))) continue;
       // Named retailers are alternatives: at least one must be the
       // source's retailer (host or name), never all of them at once.
-      if (retailers.length >= 2 && !retailerHit(retailers, host, allStems)) continue;
+      if (retailers.length >= 2 && !retailerHit(retailers, host, src)) continue;
       if (weatherTopic.length && !weatherTopic.some(t => termHit(t, allStems))) continue;
     }
     passing.push({ src, score: scoreSource(q, src), host });
@@ -615,7 +634,30 @@ export function deriveSearchQuery(prompt: string, explicit?: string): string {
   return cleanSearchQuery(substantive[substantive.length - 1] || '');
 }
 
-export async function hostedLiveSearch(query: string, fetchFn: typeof fetch = fetch, opts:{now?:number,timezone?:string,skipWeather?:boolean,openAiEnv?:Record<string,string>,openAiKey?:string,openAiTimeoutMs?:number,disableOpenAi?:boolean,onProvider?:(provider:string)=>void}={}): Promise<LiveSource[]> {
+// Strict picks first; relaxed extras are unioned ONLY when they hit a
+// mandatory tire size or a named retailer — sentence-bound citation
+// snippets may omit the city ("Costco … $174.99 CAD.") and strict
+// non-empty must not suppress the second retailer's price, while a
+// merely topical relaxed page (winter festival) stays out.
+function pickSources(query: string, sources: LiveSource[]): LiveSource[] {
+  const strict = filterRelevantSources(query, sources);
+  if (!strict.length) return filterRelaxedSources(query, sources);
+  const { retailers, sizes } = requiredTerms(cleanSearchQuery(query));
+  if (!sizes.length && retailers.length < 2) return strict;
+  const seen = new Set(strict.map(x => x.url.replace(/\/$/, '')));
+  const hosts = new Set(strict.map(x => { try { return new URL(x.url).hostname.replace(/^www\./, ''); } catch { return ''; } }));
+  const extras = filterRelaxedSources(query, sources).filter(src => {
+    const key = src.url.replace(/\/$/, '');
+    let host = ''; try { host = new URL(src.url).hostname.replace(/^www\./, ''); } catch { return false; }
+    if (seen.has(key) || hosts.has(host)) return false;
+    const stems = sourceStems(src);
+    return (sizes.length > 0 && sizes.some(sz => stems.has(sz))) ||
+      (retailers.length >= 2 && retailerHit(retailers, host, src));
+  });
+  return [...strict, ...extras].slice(0, 4);
+}
+
+export async function hostedLiveSearch(query: string, fetchFn: typeof fetch = fetch, opts:{now?:number,timezone?:string,skipWeather?:boolean,openAiEnv?:Record<string,string>,openAiKey?:string,openAiTimeoutMs?:number,disableOpenAi?:boolean,budgetMs?:number,onProvider?:(provider:string)=>void}={}): Promise<LiveSource[]> {
   if (!String(query||'').trim()) return [];
   if(!opts.skipWeather){const w=await weatherSource(query,fetchFn,opts.timezone); if(w.length){opts.onProvider?.('open-meteo');return w;}}
   // Weather with no place: degrade (no sources) rather than returning
@@ -628,15 +670,22 @@ export async function hostedLiveSearch(query: string, fetchFn: typeof fetch = fe
   // Only sources passing the same relevance filter are returned; any
   // OpenAI failure (no key, auth, timeout, no citable URLs) falls
   // through to the scrapers, then to the honest no-sources degrade.
+  // Total search budget (OpenAI + scraper fallback together), so a
+  // slow OpenAI search cannot stack 25s + 8s on top of synthesis.
+  // Default 35s; invokeLbcAi passes a budget derived from the turn's
+  // remaining deadline. Scrapers only get what is left.
+  const budgetMs = opts.budgetMs && opts.budgetMs > 0 ? opts.budgetMs : 35000;
+  const searchDeadline = Date.now() + budgetMs;
+  const budgetLeft = () => searchDeadline - Date.now();
   let openAiSources: LiveSource[] = [];
   if (!opts.disableOpenAi && !isWeatherQuery(query)) {
     try {
       openAiSources = await openAiWebSearch(rewritten, {
         fetchFn, env: opts.openAiEnv, key: opts.openAiKey,
-        timeoutMs: opts.openAiTimeoutMs ?? 25000, timezone: opts.timezone,
+        timeoutMs: Math.max(1000, Math.min(opts.openAiTimeoutMs ?? 25000, budgetLeft() - 2000)),
+        timezone: opts.timezone,
       });
-      const strict = filterRelevantSources(query, openAiSources);
-      const picked = strict.length ? strict : filterRelaxedSources(query, openAiSources);
+      const picked = pickSources(query, openAiSources);
       if (picked.length) { opts.onProvider?.('openai_search'); return picked; }
     } catch (e: any) {
       // Code/status only — never the key or the query.
@@ -653,7 +702,8 @@ export async function hostedLiveSearch(query: string, fetchFn: typeof fetch = fe
   // Merge both providers and rank by relevance; first-provider-wins let a
   // weak DuckDuckGo page crowd out a precise Bing result (and vice versa).
   const fetchProvider = async ([url, parse]: [string, (t: string) => LiveSource[]]): Promise<LiveSource[]> => {
-    const ctrl=new AbortController(); const timer=setTimeout(()=>ctrl.abort(),8000);
+    if (budgetLeft() < 1000) return []; // budget spent: degrade, don't stack latency
+    const ctrl=new AbortController(); const timer=setTimeout(()=>ctrl.abort(),Math.min(8000, budgetLeft()));
     try {
       const res = await fetchFn(url, { signal: ctrl.signal, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; LBCUltra/1.0)', Accept: 'text/html,application/rss+xml', 'Accept-Language':'en-CA,en;q=0.9' } });
       if (!res.ok) return [];
@@ -667,8 +717,7 @@ export async function hostedLiveSearch(query: string, fetchFn: typeof fetch = fe
   // results before filtering; scraper-only success keeps its provider
   // name so diagnostics say which route actually answered.
   for (const src of [...openAiSources, ...merged]) { const key = src.url.replace(/\/$/, ''); if (!byUrl.has(key)) byUrl.set(key, src); }
-  const strict = filterRelevantSources(query, [...byUrl.values()]);
-  const picked = strict.length ? strict : filterRelaxedSources(query, [...byUrl.values()]);
+  const picked = pickSources(query, [...byUrl.values()]);
   if (picked.length) opts.onProvider?.(picked.some(src => openAiSources.some(o => o.url === src.url)) ? 'openai_search' : 'hosted_search');
   return picked;
 }
