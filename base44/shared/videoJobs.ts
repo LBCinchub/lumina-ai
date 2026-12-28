@@ -17,6 +17,7 @@ import { invokeLbcAi } from './lbcAi.ts';
 // everyone: no plan/premium gate.
 import { sha256Hex, randomToken } from './hash.ts';
 import { lbcApiKey } from './lbcApiKey.ts';
+import { classifyFalBlocker } from './mediaProviders.ts';
 
 export const VIDEO_DAILY_LIMIT = 20;
 export const VIDEO_MAX_ATTEMPTS = 3; // consecutive failures per scene
@@ -282,7 +283,7 @@ export async function videoJobView(base44: any, job: any) {
   }
   return {
     id: job.id, status: job.status, prompt: job.prompt, aspect_ratio: job.aspect_ratio || '16:9',
-    error: job.error || '', error_code: /LBC_API_KEY is missing/.test(job.error||'') ? 'lbc_api_key_missing' : /not set up/.test(job.error||'') ? 'fal_not_configured' : /Video auth failed|fal\.ai rejected/.test(job.error||'') ? 'video_auth_failed' : '', attempts: job.attempts || 0,
+    error: job.error || '', error_code: /LBC_API_KEY is missing/.test(job.error||'') ? 'lbc_api_key_missing' : /not set up/.test(job.error||'') ? 'fal_not_configured' : /no balance/.test(job.error||'') ? 'fal_balance' : /model is not enabled|Cannot access application/.test(job.error||'') ? 'fal_model_access' : /Video auth failed|fal\.ai rejected/.test(job.error||'') ? 'video_auth_failed' : '', attempts: job.attempts || 0,
     duration_seconds: job.duration_seconds || durations.reduce((a: number, b: number) => a + b, 0),
     segments_total: total,
     segments_done: Math.min(done, total),
@@ -411,18 +412,23 @@ export async function runVideoJob({ base44, db, user, jobId, fetchImpl = fetch, 
     const sceneLabel = total > 1 ? `Scene ${sceneIndex + 1} of ${total}` : 'The video';
     const detail = code.split(':').slice(2).join(':').trim();
     const status = Number(code.split(':')[1]) || 0;
-    const lower = `${code} ${detail}`.toLowerCase();
+    // Labels/wording coordinate with PR #76: plain 401/403 = a key was
+    // rejected (video_auth_failed); "Cannot access application" = key
+    // accepted, model not enabled (fal_model_access).
+    const fal = classifyFalBlocker(status, detail || code);
     const error = code === 'lbc_api_key_missing'
       ? 'Video is not set up yet — LBC_API_KEY is missing in Base44 secrets for this app. Owner: add it in Base44 (same value as Vercel lbc-ai-api), then tap Try Again. Finished scenes are saved.'
-      : code === 'fal_not_configured'
+      : code === 'fal_not_configured' || fal.code === 'fal_not_configured'
       ? 'Video API not set up yet — the owner needs to add the fal.ai key (FAL_KEY) to the LBC AI API in Vercel (Production) and redeploy. Finished scenes are saved; tap Try Again after setup.'
-      : status === 402 || /insufficient|balance|credit|payment required|exhausted/.test(lower)
-        ? `fal.ai has no balance for API video generation (upstream ${status || 402}${detail ? `: ${detail}` : ''}). Free dashboard generations do not cover API calls — add credits at fal.ai, then tap Try Again. Finished scenes are saved.`
-        : status === 401 || status === 403 || /unauthorized|invalid.*key|authentication/.test(lower)
-          ? `Video auth failed (upstream ${status || 401}${detail ? `: ${detail}` : ''}) — a key was rejected; other fal models cannot fix that with the same key. Owner checks in order: 1) Base44 LBC_API_KEY exactly matches the Vercel lbc-ai-api auth value; 2) FAL_KEY in Vercel lbc-ai-api is set for Production (not only Preview), is a current fal.ai API key from the account that has balance, pasted with no quotes or spaces — if unsure, create a new fal key and replace it; 3) redeploy lbc-ai-api after any env change (existing deployments keep the old values), then tap Try Again. Note: OPENAI_API_KEY in Base44 powers chat only — OpenAI shut down Sora/the Videos API on 2026-09-24 with no replacement, so it cannot generate video. Finished scenes are saved.`
-          : code === 'not_video'
-            ? `${sceneLabel} did not come back as a playable video, so it is not shown. Finished scenes are saved — tap Try Again to continue.`
-            : `${sceneLabel} could not be created this time${status ? ` (upstream ${status})` : ''}${detail ? `: ${detail}` : ''}. Finished scenes are saved — tap Try Again to continue.`;
+      : fal.code === 'fal_balance'
+        ? `fal.ai has no balance for API video generation (upstream ${status || 402}${detail ? `: ${detail}` : ''}). ${fal.action} Finished scenes are saved.`
+        : fal.code === 'fal_model_access'
+          ? `Video model access failed (upstream ${status || 401}${detail ? `: ${detail}` : ''}) — the fal key was accepted but that model is not enabled for it. ${fal.action} Finished scenes are saved.`
+          : fal.code === 'video_auth_failed'
+            ? `Video auth failed (upstream ${status || 401}${detail ? `: ${detail}` : ''}) — ${fal.action} Finished scenes are saved.`
+            : code === 'not_video'
+              ? `${sceneLabel} did not come back as a playable video, so it is not shown. Finished scenes are saved — tap Try Again to continue.`
+              : `${sceneLabel} could not be created this time${status ? ` (upstream ${status})` : ''}${detail ? `: ${detail}` : ''}. Finished scenes are saved — tap Try Again to continue.`;
     await release({
       status: 'failed', error,
       segment_attempts: (job.segment_attempts || 0) + 1,
@@ -441,3 +447,4 @@ export async function retryVideoJob({ base44, db, user, jobId, fetchImpl, videoC
   await db.entities.VideoJob.update(job.id, { status: 'queued', error: '', segment_attempts: 0 }); // keep segment_request_id: resume polling, never resubmit
   return runVideoJob({ base44, db, user, jobId, fetchImpl, videoClient, nowMs });
 }
+
