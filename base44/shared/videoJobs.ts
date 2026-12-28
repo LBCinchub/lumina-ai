@@ -5,7 +5,10 @@ import { invokeLbcAi } from './lbcAi.ts';
 // the returned file is verified to be a real video and stored privately.
 //
 // Provider: fal.ai Veo 3.1 Lite via the LBC AI API (POST /v1/video), so
-// rendering does not spend Base44 integration credits. Clips are 4, 6 or 8
+// rendering does not spend Base44 integration credits. NOT OpenAI Sora:
+// OpenAI shut down the Sora 2 models and Videos API on 2026-09-24 with no
+// replacement, so the Base44 OPENAI_API_KEY (chat agent) cannot generate
+// video — do not wire it up here. See docs/video-provider.md. Clips are 4, 6 or 8
 // seconds (aspect 16:9 or 9:16). Longer videos are therefore
 // built as a storyboard of consecutive scenes (up to 2 minutes total), one
 // scene per runVideoJob call so no single function invocation has to render
@@ -14,6 +17,7 @@ import { invokeLbcAi } from './lbcAi.ts';
 // everyone: no plan/premium gate.
 import { sha256Hex, randomToken } from './hash.ts';
 import { lbcApiKey } from './lbcApiKey.ts';
+import { classifyFalBlocker } from './mediaProviders.ts';
 
 export const VIDEO_DAILY_LIMIT = 20;
 export const VIDEO_MAX_ATTEMPTS = 3; // consecutive failures per scene
@@ -41,24 +45,28 @@ export function upstreamDetail(data: any): string {
 // back to Base44 GenerateVideo (pre-setup behaviour). A 503 from the API
 // means FAL_KEY is missing in Vercel: surfaced as fal_not_configured so
 // the user sees a clear setup message instead of a generic failure.
-export async function lbcVideoClient(fetchImpl: any = fetch) {
-  const key = await lbcApiKey();
+export async function lbcVideoClient(fetchImpl: any = fetch, keyOverride?: string) {
+  const key = keyOverride !== undefined ? String(keyOverride).trim() : await lbcApiKey();
   if (!key) return null;
   const headers = { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
   return {
     async submit({ prompt, duration_seconds, aspect_ratio }: any) {
-      // Fal 401 hard-test: "Cannot access application fal-ai/veo3.1" — the
-      // default app may not be enabled for the key. Fall back through
-      // cheaper/alternate fal models via the LBC API before giving up;
-      // transient 429/5xx also retry. Auth/balance errors that persist on
-      // every model surface once with the last detail (exact blocker).
+      // Two different 401s must not be conflated:
+      //  - "Cannot access application fal-ai/veo3.1": the key is accepted
+      //    but that model/app is not enabled for it -> alternate fal
+      //    models may work, so fall back through them.
+      //  - Plain invalid/unauthorized key (or LBC_API_KEY mismatch with
+      //    the Vercel API): every model will fail with the same key.
+      //    Trying variants only masks the root cause (and the last
+      //    variant's error replaced the real one), so stop at once and
+      //    surface the first, default-model detail.
       const variants: any[] = [
         {},
         { model: 'fal-ai/veo3.1/lite', audio: false },
         { model: 'fal-ai/veo3.1/fast', audio: false },
         { model: 'fal-ai/kling-video/v2.1/standard/text-to-video', audio: false },
       ];
-      let lastErr: Error | null = null;
+      let firstErr: Error | null = null;
       for (let i = 0; i < variants.length; i++) {
         try {
           const res = await fetchImpl(LBC_VIDEO_API, {
@@ -68,15 +76,20 @@ export async function lbcVideoClient(fetchImpl: any = fetch) {
           const data = await res.json().catch(() => ({}));
           if (res.status === 503 || data?.error === 'video_not_configured') throw new Error('fal_not_configured');
           if (res.ok && data?.request_id) return { request_id: variants[i].model ? `${data.request_id}|${variants[i].model}` : String(data.request_id) };
-          lastErr = new Error(`video_submit_failed:${res.status}:${upstreamDetail(data)}`);
-          if (![401, 403, 404, 422].includes(res.status)) break; // only definitive model-access errors fall back; timeout/429/5xx may have landed upstream
+          const detail = upstreamDetail(data);
+          if (!firstErr) firstErr = new Error(`video_submit_failed:${res.status}:${detail}`);
+          const modelAccess = /cannot access application|no access to|not enabled|model[^.]*?(not found|unavailable|not available)/i.test(detail);
+          // Fall back only when another model could plausibly succeed:
+          // model-access errors, unknown model (404), or model-specific
+          // validation (422). Plain 401/403 = a key was rejected; stop.
+          if (!modelAccess && ![404, 422].includes(res.status)) break;
         } catch (e: any) {
           if (e?.message === 'fal_not_configured') throw e;
           throw e; // network/timeout: submit may have landed — never resubmit variants
         }
         if (i < variants.length - 1) await new Promise((r) => setTimeout(r, 400 * (i + 1)));
       }
-      throw lastErr || new Error('video_submit_failed:0:');
+      throw firstErr || new Error('video_submit_failed:0:');
     },
     async status(request_id: string) {
       const [rid, model] = String(request_id).split('|');
@@ -270,7 +283,7 @@ export async function videoJobView(base44: any, job: any) {
   }
   return {
     id: job.id, status: job.status, prompt: job.prompt, aspect_ratio: job.aspect_ratio || '16:9',
-    error: job.error || '', error_code: /LBC_API_KEY is missing/.test(job.error||'') ? 'lbc_api_key_missing' : /not set up/.test(job.error||'') ? 'fal_not_configured' : /Video auth failed|fal\.ai rejected/.test(job.error||'') ? 'video_auth_failed' : '', attempts: job.attempts || 0,
+    error: job.error || '', error_code: /LBC_API_KEY is missing/.test(job.error||'') ? 'lbc_api_key_missing' : /not set up/.test(job.error||'') ? 'fal_not_configured' : /no balance/.test(job.error||'') ? 'fal_balance' : /model is not enabled|Cannot access application/.test(job.error||'') ? 'fal_model_access' : /Video auth failed|fal\.ai rejected/.test(job.error||'') ? 'video_auth_failed' : '', attempts: job.attempts || 0,
     duration_seconds: job.duration_seconds || durations.reduce((a: number, b: number) => a + b, 0),
     segments_total: total,
     segments_done: Math.min(done, total),
@@ -399,18 +412,23 @@ export async function runVideoJob({ base44, db, user, jobId, fetchImpl = fetch, 
     const sceneLabel = total > 1 ? `Scene ${sceneIndex + 1} of ${total}` : 'The video';
     const detail = code.split(':').slice(2).join(':').trim();
     const status = Number(code.split(':')[1]) || 0;
-    const lower = `${code} ${detail}`.toLowerCase();
+    // Labels/wording coordinate with PR #76: plain 401/403 = a key was
+    // rejected (video_auth_failed); "Cannot access application" = key
+    // accepted, model not enabled (fal_model_access).
+    const fal = classifyFalBlocker(status, detail || code);
     const error = code === 'lbc_api_key_missing'
       ? 'Video is not set up yet — LBC_API_KEY is missing in Base44 secrets for this app. Owner: add it in Base44 (same value as Vercel lbc-ai-api), then tap Try Again. Finished scenes are saved.'
-      : code === 'fal_not_configured'
+      : code === 'fal_not_configured' || fal.code === 'fal_not_configured'
       ? 'Video API not set up yet — the owner needs to add the fal.ai key (FAL_KEY) to the LBC AI API in Vercel (Production) and redeploy. Finished scenes are saved; tap Try Again after setup.'
-      : status === 402 || /insufficient|balance|credit|payment required|exhausted/.test(lower)
-        ? `fal.ai has no balance for API video generation (upstream ${status || 402}${detail ? `: ${detail}` : ''}). Free dashboard generations do not cover API calls — add credits at fal.ai, then tap Try Again. Finished scenes are saved.`
-        : status === 401 || status === 403 || /unauthorized|invalid.*key|authentication/.test(lower)
-          ? `Video auth failed (upstream ${status || 401}${detail ? `: ${detail}` : ''}) — one of the two keys was rejected. Owner checks in order: 1) Base44 LBC_API_KEY matches the Vercel lbc-ai-api password, 2) FAL_KEY in Vercel (lbc-ai-api, Production) is a valid fal key with no extra spaces, then redeploy and tap Try Again. Finished scenes are saved.`
-          : code === 'not_video'
-            ? `${sceneLabel} did not come back as a playable video, so it is not shown. Finished scenes are saved — tap Try Again to continue.`
-            : `${sceneLabel} could not be created this time${status ? ` (upstream ${status})` : ''}${detail ? `: ${detail}` : ''}. Finished scenes are saved — tap Try Again to continue.`;
+      : fal.code === 'fal_balance'
+        ? `fal.ai has no balance for API video generation (upstream ${status || 402}${detail ? `: ${detail}` : ''}). ${fal.action} Finished scenes are saved.`
+        : fal.code === 'fal_model_access'
+          ? `Video model access failed (upstream ${status || 401}${detail ? `: ${detail}` : ''}) — the fal key was accepted but that model is not enabled for it. ${fal.action} Finished scenes are saved.`
+          : fal.code === 'video_auth_failed'
+            ? `Video auth failed (upstream ${status || 401}${detail ? `: ${detail}` : ''}) — ${fal.action} Finished scenes are saved.`
+            : code === 'not_video'
+              ? `${sceneLabel} did not come back as a playable video, so it is not shown. Finished scenes are saved — tap Try Again to continue.`
+              : `${sceneLabel} could not be created this time${status ? ` (upstream ${status})` : ''}${detail ? `: ${detail}` : ''}. Finished scenes are saved — tap Try Again to continue.`;
     await release({
       status: 'failed', error,
       segment_attempts: (job.segment_attempts || 0) + 1,
@@ -429,3 +447,4 @@ export async function retryVideoJob({ base44, db, user, jobId, fetchImpl, videoC
   await db.entities.VideoJob.update(job.id, { status: 'queued', error: '', segment_attempts: 0 }); // keep segment_request_id: resume polling, never resubmit
   return runVideoJob({ base44, db, user, jobId, fetchImpl, videoClient, nowMs });
 }
+

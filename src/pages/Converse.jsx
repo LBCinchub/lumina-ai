@@ -512,7 +512,7 @@ export default function Converse() {
       onContextChange={handleContextChange}
       onRecommendation={(r) => logInteraction(r.vertical, r.action_type, { recommendation: r.id })}
     />
-    <div className="flex flex-1 min-h-0 overflow-hidden">
+    <div className="flex w-full flex-1 min-w-0 min-h-0 overflow-hidden">
       <ChatSidebar
         conversations={conversations}
         activeId={activeId}
@@ -521,7 +521,7 @@ export default function Converse() {
         isLoading={isLoadingConvos}
       />
       {/* Main chat */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-0 relative">
+      <div className="flex-1 w-full flex flex-col min-w-0 min-h-0 relative">
         <ChatHeader
           title={activeTitle}
           hasThread={!!activeId && messages.length > 0}
@@ -557,7 +557,7 @@ export default function Converse() {
               onHandsFree={toggleVoiceMode}
             />
           ) : (
-            <div ref={contentRef} className="w-full max-w-4xl mx-auto px-4 sm:px-6 md:px-8 py-6 md:py-9 space-y-6 md:space-y-8">
+            <div ref={contentRef} className="w-full max-w-[1180px] 2xl:max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6 md:py-9 space-y-6 md:space-y-8">
               {isLoadingMessages ? (
                 <div className="text-center text-sm text-muted-foreground">Loading…</div>
               ) : (
@@ -584,7 +584,7 @@ export default function Converse() {
 
         {/* Composer */}
         <div className="relative z-20 shrink-0 border-t border-border/60 bg-background pb-[env(safe-area-inset-bottom)] [overflow-anchor:none]">
-          <div className="w-full max-w-4xl mx-auto px-3 sm:px-6 md:px-8 py-2 md:py-3">
+          <div className="w-full max-w-[1180px] 2xl:max-w-[1280px] mx-auto px-3 sm:px-6 lg:px-10 py-2 md:py-3">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5 md:mb-2">
               <div className="flex items-center gap-2 min-w-0">
                 <AssistantModePicker />

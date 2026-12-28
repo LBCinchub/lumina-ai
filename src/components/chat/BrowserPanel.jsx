@@ -98,7 +98,7 @@ export default function BrowserPanel({ initialUrl, onClose }) {
   };
   return (
     <section aria-label="Agent web browser" className="relative z-10 shrink min-h-0 max-h-[36dvh] md:max-h-[52dvh] overflow-y-auto overscroll-contain border-t border-border/60 bg-background">
-      <div className="w-full max-w-4xl mx-auto px-3 sm:px-6 md:px-8 py-3 space-y-2">
+      <div className="w-full max-w-[1180px] 2xl:max-w-[1280px] mx-auto px-3 sm:px-6 lg:px-10 py-3 space-y-2">
         <div className="flex items-center gap-2">
           <Globe className="w-4 h-4 shrink-0" />
           <span className="text-sm font-medium">Browser</span>
