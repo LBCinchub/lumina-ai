@@ -107,7 +107,9 @@ test('secret quote-strip: quoted OPENAI_API_KEY / model values are cleaned', asy
 test('fal labels coordinate PR76: plain 401 = video_auth_failed, model-access distinct', () => {
   const plain = classifyFalBlocker(401, 'Invalid API key');
   assert.equal(plain.code, 'video_auth_failed');
-  assert.match(plain.action, /LBC_API_KEY matches/);
+  assert.match(plain.action, /LBC_API_KEY exactly matches/);
+  assert.match(plain.action, /Production \(not only Preview\)/);
+  assert.match(plain.action, /OPENAI_API_KEY in Base44 powers chat only/);
   assert.match(plain.action, /no quotes or spaces/);
   assert.doesNotMatch(plain.action, /Bearer/);
   assert.equal(classifyFalBlocker(401, 'Cannot access application fal-ai/veo3.1').code, 'fal_model_access');
