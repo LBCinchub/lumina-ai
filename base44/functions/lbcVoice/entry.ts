@@ -6,7 +6,7 @@ import { synthesizeSpeechOpenAi, TTS_VOICES, ttsTimeouts } from '../../shared/me
 // OpenAI POST /v1/audio/speech with OPENAI_API_KEY (already set for the
 // GPT-6.3 agent) when the LBC key is missing or the LBC API fails, so
 // voice keeps working if either provider is down. Last resort remains
-// browser speechSynthesis in src/lib/lbcVoice.js.
+// browser speech synthesis in src/lib/lbcVoice.js.
 // NOTE: gpt-4o-mini-tts / the whole Speech API shuts down 2027-01-06;
 // replacement gpt-realtime-2.1-mini is Realtime-only (separate project,
 // see docs/voice-video-providers.md). Server-side only, auth required,

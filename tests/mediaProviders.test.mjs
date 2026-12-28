@@ -50,7 +50,7 @@ test('fal blocker classification: exact owner action per failure', () => {
   assert.equal(classifyFalBlocker(503, 'video_not_configured').code, 'fal_not_configured');
   assert.match(classifyFalBlocker(503).action, /Vercel/);
   const access = classifyFalBlocker(401, 'Cannot access application fal-ai/veo3.1');
-  assert.equal(access.code, 'fal_model_access'); assert.match(access.action, /not enabled/);
+  assert.equal(access.code, 'fal_model_access'); assert.match(access.action, /enable the model/);
   assert.equal(classifyFalBlocker(402, 'insufficient balance').code, 'fal_balance');
   assert.equal(classifyFalBlocker(403).code, 'video_auth_failed');
   assert.equal(classifyFalBlocker(422).code, 'fal_input_invalid');

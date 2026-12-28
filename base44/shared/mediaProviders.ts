@@ -157,9 +157,9 @@ export function classifyFalBlocker(status: number, detail: unknown = ''): { code
   if (status === 503 || d.includes('video_not_configured') || d.includes('fal_not_configured'))
     return { code: 'fal_not_configured', retryable: false, action: 'Add FAL_KEY to the lbc-ai-api project in Vercel (Production) and redeploy. It does not belong in Base44 or this repo.' };
   if (status === 402 || /insufficient|balance|credit|payment required|exhausted/.test(d))
-    return { code: 'fal_balance', retryable: false, action: 'fal.ai has no balance for API video generation. Free dashboard generations do not cover API calls — add credits at fal.ai, then tap Try Again.' };
+    return { code: 'fal_balance', retryable: false, action: 'Free dashboard generations do not cover API calls — add credits at fal.ai, then tap Try Again.' };
   if (/cannot access application|no access to|not enabled|model[^.]*?(not found|unavailable|not available)/.test(d))
-    return { code: 'fal_model_access', retryable: false, action: 'The fal key was accepted but that model is not enabled for it. Alternate fal models are tried automatically; if all fail, enable the model for the key/account at fal.ai.' };
+    return { code: 'fal_model_access', retryable: false, action: 'Alternate fal models are tried automatically; if all fail, enable the model for the key/account at fal.ai.' };
   if (status === 401 || status === 403 || /unauthorized|invalid.*key|authentication/.test(d))
     return { code: 'video_auth_failed', retryable: false, action: 'A key was rejected; other fal models cannot fix that with the same key. Owner checks in order: 1) Base44 LBC_API_KEY exactly matches the Vercel lbc-ai-api auth value; 2) FAL_KEY in Vercel lbc-ai-api is set for Production (not only Preview), is a current fal.ai API key from the account that has balance, pasted with no quotes or spaces — if unsure, create a new fal key and replace it; 3) redeploy lbc-ai-api after any env change (existing deployments keep the old values), then tap Try Again. Note: OPENAI_API_KEY in Base44 powers chat only — OpenAI shut down Sora/the Videos API on 2026-09-24 with no replacement, so it cannot generate video.' };
   if (status === 404)

@@ -63,18 +63,20 @@ and the exact blockers. No secret values anywhere below — names only.
   shut down 2026-09-24 with no one-to-one replacement. Do not add
   `sora-2` calls.
 - fal blocker, exactly: `classifyFalBlocker()` in `mediaProviders.ts`
-  maps each failure to the owner action —
-  503 `video_not_configured` = `FAL_KEY` missing in Vercel Production
-  (add + redeploy lbc-ai-api); 401 "Cannot access application
-  fal-ai/veo3.1" = key rejected for that model (lbc-ai-api must send
-  `Authorization: Key <FAL_KEY>`, not Bearer; check key scope/model
-  allowlist and prepaid balance); 402 = top up fal credits; 403 = key
-  scope; 422 = input schema; 429/5xx = retryable. The classifier is wired into `videoJobs.ts` (`runVideoJob` error
-  text + `videoJobView` error_code) with labels coordinated with
-  PR #76: `fal_not_configured`, `fal_balance`, `fal_model_access`
-  (key accepted, model not enabled), `video_auth_failed` (plain
-  401/403, a key was rejected). If PR #76 merges first, expect a
-  small conflict in that error block — keep both behaviours.
+  maps each failure to a label + owner action, coordinated with
+  PR #76 (merged first; this PR rebased onto it). Two different 401s:
+  "Cannot access application fal-ai/veo3.1" = the fal key was
+  **accepted** but that model is not enabled for it
+  (`fal_model_access`; alternate fal models are tried automatically,
+  then enable the model for the key/account at fal.ai); plain
+  401/403 = a key was **rejected** (`video_auth_failed`; exact owner
+  checklist in the job error). Also: 503 = `FAL_KEY` missing in
+  Vercel Production (`fal_not_configured`, add + redeploy lbc-ai-api);
+  402 = no balance (`fal_balance`, top up fal credits). The
+  classifier is wired into `videoJobs.ts` (`runVideoJob` error text +
+  `videoJobView` error_code) for those four cases; 404/422/429/5xx
+  are classified in `mediaProviders.ts` but still surface through the
+  generic job-error branch, same as before this PR.
 
 ## Secrets checklist (names only)
 Base44 secrets for this app: `OPENAI_API_KEY` (brain + now TTS/STT
