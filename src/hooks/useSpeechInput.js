@@ -13,7 +13,10 @@ const MIC_ERRORS = {
 const START_FAILED = 'Voice Input Stopped Unexpectedly. Try Again.';
 const UNSUPPORTED = { message: 'Voice Input Is Not Supported In This Browser. Try Chrome, Edge Or Safari, Or Type Below.', canRetry: false };
 
-export function useSpeechInput({ onTranscript, onAutoSubmit, onBargeIn, getSpoken }) {
+// continuous=true is the voice call: after every sentence, error, or reply
+// the mic must come back on its own until the caller hangs up or mutes.
+// One-shot dictation (composer) stops after the sentence it sent.
+export function useSpeechInput({ onTranscript, onAutoSubmit, onBargeIn, getSpoken, continuous = false }) {
   const [listening, setListening] = useState(false);
   const [error, setError] = useState(null); // { message, canRetry } when listening cannot continue
   const [supported] = useState(() => 'SpeechRecognition' in window || 'webkitSpeechRecognition' in window);
@@ -34,6 +37,17 @@ export function useSpeechInput({ onTranscript, onAutoSubmit, onBargeIn, getSpoke
   const keepFromRef = useRef(0); // words before this index were her own voice
   const sessionStartRef = useRef(0);
   const eagerRef = useRef(false); // the mic level already showed the caller talking over her
+  const timerRef = useRef(null); // the one pending restart; onerror+onend must not double-book
+  const failuresRef = useRef(0); // consecutive transient failures, for backoff
+
+  const scheduleRestart = useCallback((delay = 200) => {
+    if (!shouldRestartRef.current || timerRef.current) return;
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null;
+      if (shouldRestartRef.current) createAndStartRef.current();
+    }, delay);
+  }, []);
+  const createAndStartRef = useRef(() => {});
 
   const createAndStart = useCallback(() => {
     if (!supported) return;
@@ -55,6 +69,7 @@ export function useSpeechInput({ onTranscript, onAutoSubmit, onBargeIn, getSpoke
     rec.onstart = () => setListening(true);
 
     rec.onresult = (e) => {
+      failuresRef.current = 0; // speech service is alive
       let final = '';
       let interim = '';
       for (let i = 0; i < e.results.length; i++) {
@@ -89,35 +104,46 @@ export function useSpeechInput({ onTranscript, onAutoSubmit, onBargeIn, getSpoke
 
     rec.onend = () => {
       setListening(false);
-      recognitionRef.current = null;
+      if (recognitionRef.current === rec) recognitionRef.current = null;
       const text = accumulatedRef.current.trim();
       accumulatedRef.current = '';
 
       if (text) {
         // User said something — submit it (this will also interrupt Lumina if speaking)
         onAutoSubmitRef.current(text);
+      }
+      if (continuous) {
+        // THE CALL LOOP: listen again after every sentence, not only after
+        // silence. Previously a submitted sentence relied on the reply's
+        // TTS-finished callback to revive the mic, so one dropped/queued
+        // turn or missed callback left her answering exactly once.
+        scheduleRestart(250);
+      } else if (text) {
+        shouldRestartRef.current = false; // one-shot dictation is done; toggle state stays honest
       } else if (shouldRestartRef.current) {
-        // No speech detected, but we're still in live mode — restart immediately
-        setTimeout(() => {
-          if (shouldRestartRef.current) createAndStart();
-        }, 150);
+        scheduleRestart(150);
       }
     };
 
     rec.onerror = (e) => {
       setListening(false);
-      recognitionRef.current = null;
+      if (recognitionRef.current === rec) recognitionRef.current = null;
+      // Transient in a call: Chrome's speech service drops sessions with
+      // 'network'/'aborted'/'no-speech' between turns. Killing listening
+      // for those ended the conversation after the first answer; retry
+      // with backoff instead (onend also fires — scheduleRestart dedupes).
+      const transient = e.error === 'no-speech' || e.error === 'aborted' || (continuous && e.error === 'network');
+      if (transient && shouldRestartRef.current) {
+        if (e.error === 'network') failuresRef.current += 1; // silence is routine, never counts
+        if (failuresRef.current <= 10) {
+          scheduleRestart(e.error === 'network' ? Math.min(4000, 200 * 2 ** Math.min(failuresRef.current, 4)) : 200);
+          return;
+        }
+      }
       if (e.error !== 'no-speech' && e.error !== 'aborted') {
         // Restarting on our own would hit the same error in a loop.
         shouldRestartRef.current = false;
         setError({ message: MIC_ERRORS[e.error] || START_FAILED, canRetry: true });
-        return;
-      }
-      // Auto-restart on no-speech so we keep listening
-      if (shouldRestartRef.current && e.error === 'no-speech') {
-        setTimeout(() => {
-          if (shouldRestartRef.current) createAndStart();
-        }, 150);
       }
     };
 
@@ -125,21 +151,32 @@ export function useSpeechInput({ onTranscript, onAutoSubmit, onBargeIn, getSpoke
     try {
       rec.start();
     } catch (_) {
+      // Previous session not fully released yet (InvalidStateError on a
+      // fast restart): retry shortly in a call instead of dying silently.
       recognitionRef.current = null;
-      shouldRestartRef.current = false;
-      setError({ message: START_FAILED, canRetry: true });
+      if (continuous && shouldRestartRef.current && failuresRef.current < 10) {
+        failuresRef.current += 1;
+        scheduleRestart(400);
+      } else {
+        shouldRestartRef.current = false;
+        setError({ message: START_FAILED, canRetry: true });
+      }
     }
-  }, [supported]);
+  }, [supported, continuous, scheduleRestart]);
+  createAndStartRef.current = createAndStart;
 
   const start = useCallback(() => {
     if (!supported) { setError(UNSUPPORTED); return; }
     setError(null);
+    failuresRef.current = 0;
     shouldRestartRef.current = true;
     createAndStart();
   }, [supported, createAndStart]);
 
   const stop = useCallback(() => {
     shouldRestartRef.current = false;
+    failuresRef.current = 0;
+    if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
     if (recognitionRef.current) {
       recognitionRef.current.onend = null;
       recognitionRef.current.onerror = null;
@@ -155,14 +192,14 @@ export function useSpeechInput({ onTranscript, onAutoSubmit, onBargeIn, getSpoke
     else start();
   }, [start, stop]);
 
-  // Called after Lumina finishes speaking to restart listening
+  // Called after Lumina finishes speaking, and by the call watchdog, to
+  // restart listening. Safe to call repeatedly: no-op while a session is
+  // running or a restart is already booked.
   const restart = useCallback(() => {
     if (!shouldRestartRef.current) return;
     if (recognitionRef.current) return; // already running
-    setTimeout(() => {
-      if (shouldRestartRef.current) createAndStart();
-    }, 200);
-  }, [createAndStart]);
+    scheduleRestart(200);
+  }, [scheduleRestart]);
 
   // The mic level heard the caller start talking over her: their first word
   // she is not saying begins what they say.

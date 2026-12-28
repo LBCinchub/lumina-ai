@@ -88,7 +88,7 @@ test('AGENT: vision denial retries agent, then reports vision status', async () 
   });
   assert.equal(out, 'The photo shows a red car.');
   assert.equal(calls.lbc.length, 0);
-  assert.deepEqual(status, { vision_used: true, images: 1, denial_retry: true });
+  assert.deepEqual(status, { vision_used: true, images: 1, denial_retry: true, provider: 'agent', error_code: null });
   // Image went to the agent as input_image, not as prompt text.
   const body = JSON.parse(calls.agent[0][1].body);
   assert.equal(body.input[0].content[0].type, 'input_image');
