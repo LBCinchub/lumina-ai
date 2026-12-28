@@ -80,14 +80,14 @@ test('SEARCH: DDG+Bing merged and ranked, not first-provider-wins', async () => 
   assert.ok(found.some(s => s.url === 'https://weak.example/tires'));
 });
 
-test('SEARCH: date appended only for weather/news; toggle bypasses gate', () => {
+test('SEARCH: date appended only for weather/news; toggle permits search prompts', () => {
   const now = Date.parse('2026-12-26T17:00:00Z');
   assert.equal(ls.rewriteSearchQuery('tire prices Toronto today', now), 'tire prices Toronto today');
   assert.match(ls.rewriteSearchQuery('Toronto news today', now), /December 26, 2026$/);
   assert.match(ls.rewriteSearchQuery('Toronto weather', now), /December 26, 2026$/);
   assert.equal(ls.needsLiveSearch('tire prices in Toronto'), true); // prices, not just price
   assert.equal(ls.shouldLiveSearch('tire prices in Toronto', true), true);
-  assert.equal(ls.shouldLiveSearch('anything at all', true), true); // explicit toggle bypass
+  assert.equal(ls.shouldLiveSearch('anything at all', true), false); // toggle permits, does not force, non-search prompts
   assert.equal(ls.shouldLiveSearch('tire prices in Toronto', false), false); // bare price respects off toggle; explicit search/cite auto-searches
   assert.equal(ls.shouldLiveSearch('Toronto weather', false), true);
   assert.equal(ls.shouldLiveSearch('hi', true), false);

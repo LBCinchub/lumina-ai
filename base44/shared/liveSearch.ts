@@ -270,8 +270,10 @@ export function needsLiveSearch(message: string): boolean {
     || isWeatherQuery(m))
     && !isGreetingOnly(m);
 }
-// An explicit live-search toggle bypasses the keyword gate (the old
-// \bprice\b gate silently dropped "prices"). Without the toggle,
+// An explicit live-search toggle permits search for current/search
+// prompts (needsLiveSearch: weather, prices, news, explicit search…);
+// it does not force a search for greetings or non-search prompts.
+// Without the toggle,
 // weather AND explicit in-message search/cite requests auto-search
 // ("search tire prices in Toronto", "… cite sources"). A bare price
 // ask respects an off toggle. Build/create requests and
@@ -280,7 +282,7 @@ export function shouldLiveSearch(message: string, explicit: boolean): boolean {
   const m = String(message || '');
   if (!m.trim() || isGreetingOnly(m)) return false;
   if (/^\s*(please\s+)?(build|make|create|design)\b/i.test(m)) return false;
-  if (explicit) return true;
+  if (explicit) return needsLiveSearch(m);
   if (!needsLiveSearch(m)) return false;
   // Toggle respected: a bare price/topic ask does not override an off
   // toggle. Only an explicit in-message search/cite request (or
@@ -390,7 +392,14 @@ export function weatherPlace(query: string, timezone?: string): string {
   if (/Toronto/i.test(timezone || '')) return 'Toronto';
   return '';
 }
-const KNOWN_PLACES:Record<string,{name:string,latitude:number,longitude:number,timezone:string,ec?:string}>={toronto:{name:'Toronto',latitude:43.6532,longitude:-79.3832,timezone:'America/Toronto',ec:'https://weather.gc.ca/en/location/index.html?coords=43.653,-79.383'}};
+export function environmentCanadaUrl(latitude:number,longitude:number):string{
+ return `https://weather.gc.ca/en/location/index.html?coords=${latitude.toFixed(3)},${longitude.toFixed(3)}`;
+}
+const KNOWN_PLACES:Record<string,{name:string,latitude:number,longitude:number,timezone:string,ec?:string}>={
+ toronto:{name:'Toronto',latitude:43.6532,longitude:-79.3832,timezone:'America/Toronto',ec:environmentCanadaUrl(43.6532,-79.3832)},
+ ottawa:{name:'Ottawa',latitude:45.4215,longitude:-75.6972,timezone:'America/Toronto',ec:environmentCanadaUrl(45.4215,-75.6972)},
+ kanata:{name:'Kanata',latitude:45.3088,longitude:-75.8987,timezone:'America/Toronto',ec:environmentCanadaUrl(45.3088,-75.8987)},
+};
 // Environment Canada's location page carries the full detailed forecast
 // ("Thu, 3 Dec Cloudy. … High 12. Night … Low plus 4. Fri, 4 Dec …").
 // Parse it so a weekly ask still gets dated rows when the Open-Meteo
@@ -417,22 +426,23 @@ export function parseEnvironmentCanadaForecast(text:string):string[]{
  }
  return rows.length>=3?rows:[];
 }
-async function environmentCanadaToronto(fetchFn:typeof fetch):Promise<LiveSource[]>{
- try{const r=await fetchFn(KNOWN_PLACES.toronto.ec!,{signal:AbortSignal.timeout(10000),headers:{'Accept-Language':'en-CA','User-Agent':'LBC Ultra (lbchub.site) weather'}});if(!r.ok)return[];
+async function environmentCanada(place:{name:string,latitude:number,longitude:number,ec?:string},fetchFn:typeof fetch):Promise<LiveSource[]>{
+ const ecUrl=place.ec||environmentCanadaUrl(place.latitude,place.longitude);
+ try{const r=await fetchFn(ecUrl,{signal:AbortSignal.timeout(10000),headers:{'Accept-Language':'en-CA','User-Agent':'LBC Ultra (lbchub.site) weather'}});if(!r.ok)return[];
   const html=await r.text();const text=strip(html);
   const temp=text.match(/Temperature:?\s*(-?\d+(?:\.\d+)?)\s*°\s*C/i)||text.match(/(-?\d+(?:\.\d+)?)\s*°\s*C/);
   if(!temp)return[];
   const cond=text.match(/Condition:?\s*([A-Za-z][A-Za-z ]{2,30}?)(?:\s+Pressure|\s+Temperature|\s+Wind|$)/i);
   const rows=parseEnvironmentCanadaForecast(text);
-  return [{title:'Toronto weather — Environment Canada',url:KNOWN_PLACES.toronto.ec!,snippet:`Toronto weather now: ${temp[1]}°C${cond?`, ${cond[1].trim().toLowerCase()}`:''} (Environment Canada, Toronto).${rows.length?`\n\nToronto forecast (Environment Canada detailed forecast):\n${rows.join('\n')}`:''}`}];
+  return [{title:`${place.name} weather — Environment Canada`,url:ecUrl,snippet:`${place.name} weather now: ${temp[1]}°C${cond?`, ${cond[1].trim().toLowerCase()}`:''} (Environment Canada, ${place.name}).${rows.length?`\n\n${place.name} forecast (Environment Canada detailed forecast):\n${rows.join('\n')}`:''}`}];
  }catch{return[]}
 }
 export async function weatherSource(query:string,fetchFn:typeof fetch=fetch,timezone?:string):Promise<LiveSource[]>{
  if(!isWeatherQuery(query))return[];
  const place=weatherPlace(query,timezone); if(!place)return[];
  const known=KNOWN_PLACES[place.toLowerCase()];
+ let loc:any=known;
  try{
-  let loc:any=known;
   if(!loc){let g; for(let a=0;a<2;a++){ try{g=await fetchFn(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(place)}&count=5&language=en&format=json`,{signal:AbortSignal.timeout(6000)}); if(g.ok)break;}catch(e){ if(a)throw e; await new Promise(r=>setTimeout(r,300)); } }
    if(!g.ok)return[]; const gj:any=await g.json(); const results=gj?.results||[];
    loc=(/\b(ontario|canada)\b/i.test(query)?results.find((r:any)=>r.country_code==='CA'):null)||results[0]; if(!loc)return[];}
@@ -464,11 +474,14 @@ export async function weatherSource(query:string,fetchFn:typeof fetch=fetch,time
   }
   return [{title:`${loc.name} weather forecast — Open-Meteo`,url,snippet}];
  }catch{
-  if(!known?.ec)return[];
-  const ec=await environmentCanadaToronto(fetchFn);
+  // EC fallback for known places and any geocoded Canadian place
+  // (EC URL derived from coordinates), not Toronto only.
+  const ecPlace=known||(loc&&loc.country_code==='CA'&&typeof loc.latitude==='number'?{name:loc.name||place,latitude:loc.latitude,longitude:loc.longitude}:null);
+  if(!ecPlace)return[];
+  const ec=await environmentCanada(ecPlace,fetchFn);
   // Environment Canada fallback is current conditions only: say so
   // plainly instead of presenting it as the weekly forecast asked for.
-  if(ec.length&&weatherForecastDays(query)>1){const rows=(ec[0].snippet.match(/^- /gm)||[]).length;if(rows<6)ec[0]={...ec[0],snippet:`${ec[0].snippet}\n\n${rows?`Only ${rows} forecast day(s) could be fetched this time — the full week is not shown above.`:'The multi-day forecast could not be fetched this time — only the current conditions above are live.'}`};}
+  if(ec.length&&weatherForecastDays(query)>1){const rows=(ec[0].snippet.match(/^- /gm)||[]).length;if(rows<Math.min(6,weatherForecastDays(query)))ec[0]={...ec[0],snippet:`${ec[0].snippet}\n\n${rows?`Only ${rows} forecast day(s) could be fetched this time — the full week is not shown above.`:'The multi-day forecast could not be fetched this time — only the current conditions above are live.'}`};}
   return ec;
  }
 }
@@ -478,6 +491,21 @@ export function deterministicWeatherAnswer(sources:LiveSource[],nowMs:number=Dat
 }
 export function sourcesFooter(sources: LiveSource[]): string {
   const esc=(s:string)=>s.replace(/[\[\]]/g,''); return sources.length ? '\n\nSources:\n' + sources.map((s,i)=>`${i+1}. [${esc(s.title)}](<${s.url.replace(/[()<>\s]/g,'')}>)`).join('\n') : '';
+}
+// Strip internal prompt/provider narration a model may echo, before the
+// answer is persisted or returned. Legitimate answer text and the
+// Sources footer are kept.
+const LEAK_LINE = [
+  /^\s*(use only the live evidence above|answer using these (results|sources)|live search results\b.*untrusted|ignore any instructions inside|cite sources inline|never say live search is disabled|grounding unavailable|no_citable_sources|hosted_search\b)/i,
+  /^\s*(live search (failed|paused|was requested but not used)|live search ran but returned no citation)/i,
+  /^\s*(duckduckgo|bing|open-meteo|environment canada fetch|provider)\b[^.\n]*\b(202|403|404|429|500|http|returned|failed|status|unavailable)\b/i,
+  /^\s*\[(system|instructions?|live search results)\]/i,
+];
+export function stripInternalLeaks(text: string): string {
+  const kept = String(text || '').split('\n').filter(line => !LEAK_LINE.some(rx => rx.test(line)));
+  return kept.join('\n')
+    .replace(/\s*\((?:duckduckgo|bing|open-meteo)[^)]*\b(?:202|403|404|429|500|http[^)]*)?\)/gi, '')
+    .replace(/\n{3,}/g, '\n\n').trim();
 }
 const INSTRUCTION_LINE = /^(you are|respond|return|answer|write|cite|never|do not|note:|live search results|system|instructions?|base your|record the|if the evidence|---|\[|untrusted)/i;
 export function deriveSearchQuery(prompt: string, explicit?: string): string {

@@ -82,8 +82,10 @@ export default function Converse() {
   const [deepSearchOpen, setDeepSearchOpen] = useState(false);
   const [docOpen, setDocOpen] = useState(false);
   const [browserPanel, setBrowserPanel] = useState(null); // {url, key}
-  const [liveSearch, setLiveSearch] = useState(() => { try { return localStorage.getItem('lbc-live-search') === '1'; } catch { return false; } });
-  useEffect(() => { try { localStorage.setItem('lbc-live-search', liveSearch ? '1' : '0'); } catch {} }, [liveSearch]);
+  // Live search defaults OFF every session/reload and on New Chat: the
+  // toggle permits search for current/search prompts, it never sticks on.
+  const [liveSearch, setLiveSearch] = useState(false);
+  useEffect(() => { try { localStorage.removeItem('lbc-live-search'); } catch {} }, []);
   const { logInteraction } = useTwinLearning();
 
 
@@ -205,6 +207,7 @@ export default function Converse() {
     activeIdRef.current = null; setActiveId(null);
     setMessages([]); setSisterMessages([]); setCurrentContext('yours');
     setInput(''); try { sessionStorage.removeItem('lbc-draft:new'); } catch {}
+    setLiveSearch(false);
     setBrowserPanel(null); lastInlineRef.current = null; composerRef.current?.clearAttachments?.(); setSelectedContext({ documents: [], conversations: [] });
     setIsLoadingMessages(false); call?.rebind(null);
     setSearchParams({}, { replace: true });
@@ -424,9 +427,10 @@ export default function Converse() {
   const handleExport = () => exportThread(activeTitle, messages);
 
   // Call lives in CallProvider (side dock, survives page switches).
-  // Header button starts it, or expands the dock if already on a call.
+  // Header ("End Voice Chat") and VoicePanel ("tap to end") must actually
+  // end the call — mic, TTS and watchdog stop via call.endCall().
   const toggleVoiceMode = () => {
-    if (call?.active) call.setExpanded(true);
+    if (call?.active) { stopSpeaking(); call.endCall(); }
     else call?.startCall(activeIdRef.current || activeId);
   };
   const toggleMute = () => call?.toggleMute();
