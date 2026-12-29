@@ -37,9 +37,46 @@
 //   indefinitely in the background — see the PR body for what the
 //   platform actually permits.
 
+/**
+ * @typedef {Object} LiveVoiceMintResult
+ * @property {string} sessionId
+ * @property {string} sdpAnswer
+ * @property {string} [expiresAt]
+ * @property {string} [model]
+ * @property {string} [voice]
+ */
+
+/**
+ * @typedef {Object} LiveVoiceOptions
+ * @property {(args: { sdp: string, voice: string, instructions: string }) => Promise<LiveVoiceMintResult>} [mintSession] - Mints the live session server-side; the browser never sees a key. Optional in the type because the function throws at runtime when it is missing or not a function.
+ * @property {string} [voice]
+ * @property {string} [instructions]
+ * @property {(status: string) => void} [onStatus] - 'requesting-mic' | 'connecting' | 'live' | 'ended' | 'error'
+ * @property {(text: string) => void} [onUserTranscript] - final user turn text
+ * @property {(text: string) => void} [onAssistantTranscript] - final assistant turn text
+ * @property {(args: { delegationId: string, userText: string }) => void} [onDelegation] - caller must answer via appendDelegationResult()
+ * @property {(args: { code: string, message: string }) => void} [onError] - caller falls back to text chat
+ * @property {(speaking: boolean) => void} [onAssistantSpeakingChange]
+ * @property {(connectionState: string) => void} [onConnectionStateChange]
+ */
+
+/**
+ * @typedef {Object} LiveVoiceSession
+ * @property {() => void} end
+ * @property {(on: boolean) => void} mute
+ * @property {(delegationId: string, text: string, opts?: { speak?: boolean }) => boolean} appendDelegationResult
+ * @property {() => Promise<void>} resumeAudio
+ * @property {() => string} getConnectionState
+ * @property {{ status: string } | 'error'} state
+ */
+
 const START_TIMEOUT_MS = 20_000;
 const MAX_DELEGATION_CHARS = 2_000; // ~500 tokens; the model paraphrases
 
+/**
+ * @param {LiveVoiceOptions} [options]
+ * @returns {LiveVoiceSession}
+ */
 export function createLiveVoiceSession({
   mintSession, // async ({ sdp, voice, instructions }) => { sessionId, sdpAnswer, expiresAt, model, voice }
   voice = "marin",
@@ -59,12 +96,15 @@ export function createLiveVoiceSession({
     queueMicrotask(() =>
       onError({ code: "webrtc-unsupported", message: "This browser does not support live voice." }),
     );
-    return { end: () => {}, mute: () => {}, appendDelegationResult: () => false, resumeAudio: () => {}, getConnectionState: () => "closed", state: "error" };
+    return { end: () => {}, mute: () => {}, appendDelegationResult: () => false, resumeAudio: () => Promise.resolve(), getConnectionState: () => "closed", state: "error" };
   }
 
   let pc = null;
   let dc = null;
   let stream = null;
+  // playsInline is a real browser property on the media element; TS's DOM
+  // lib only declares it on HTMLVideoElement, hence the annotation.
+  /** @type {(HTMLAudioElement & { playsInline?: boolean }) | null} */
   let audioEl = null;
   let ended = false;
   let muted = false;
