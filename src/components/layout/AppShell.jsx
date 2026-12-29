@@ -13,8 +13,6 @@ import NavSections from './NavSections';
 import AccountFooter from './AccountFooter';
 import { MOBILE_BAR } from './navConfig';
 
-// Owner Operations is listed only for role === 'admin'; the route stays
-// behind AdminGate and founder checks stay server-side.
 function Brand({ size = 52 }) {
   // User's chosen avatar (Studio -> Avatar -> Use as My Avatar) shows
   // top-middle on every layout, like LBC AI; BrandLogo until one is set.
@@ -59,16 +57,14 @@ export default function AppShell({ children }) {
     base44.auth.me().then(setUser).catch(() => {});
   }, []);
 
-  const isAdmin = user?.role === 'admin';
-
-  return (
+    return (
     <div className="lbc-space-shell h-[100dvh] w-full min-w-0 overflow-hidden bg-background text-foreground flex">
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-[#39FF14] focus:px-4 focus:py-2 focus:text-zinc-950">Skip to content</a>
       <DeviceVerification />
 
       <aside className="hidden md:flex w-52 lg:w-56 xl:w-60 shrink-0 border-r border-sidebar-border bg-sidebar flex-col h-[100dvh] sticky top-0">
         <div className="px-5 h-16 flex items-center"><Brand /></div>
-        <NavSections isAdmin={isAdmin} />
+        <NavSections />
         <AccountFooter user={user} />
       </aside>
 
@@ -92,7 +88,7 @@ export default function AppShell({ children }) {
           <SheetTitle className="sr-only">Navigation</SheetTitle>
           <SheetDescription className="sr-only">LBC Ultra AI Workspaces And Tools</SheetDescription>
           <div className="px-5 h-16 shrink-0 flex items-center"><Brand /></div>
-          <NavSections isAdmin={isAdmin} onNavigate={() => setDrawerOpen(false)} />
+          <NavSections onNavigate={() => setDrawerOpen(false)} />
           <AccountFooter user={user} showNotifications={false} />
         </SheetContent>
       </Sheet>

@@ -1,11 +1,10 @@
-import { Bot, MessageSquare, Database, FolderKanban, Terminal as TerminalIcon, Settings, SlidersHorizontal, Zap, LayoutTemplate, Sparkles, PhoneCall, Link2, Clapperboard, Globe, Hammer, Github } from 'lucide-react';
+import { Bot, MessageSquare, Database, FolderKanban, Terminal as TerminalIcon, SlidersHorizontal, Zap, LayoutTemplate, Sparkles, PhoneCall, Link2, Clapperboard, Globe, Hammer, Github } from 'lucide-react';
 
 // Clean navigation (Mister T, Dec 22): 5 tabs only — Chat, Studio, Agents,
 // Tasks, More. One name each, no duplicates. Nothing is deleted: every old
 // route still works by direct link. Build (/build) is reached from Agents,
-// Autopilot Dashboard (/autopilot/dashboard) from Tasks. Operations is
-// appended by the shell only for role === 'admin'; the route itself stays
-// wrapped in AdminGate and server-side checks.
+// Autopilot Dashboard (/autopilot/dashboard) from Tasks.
+
 export const PRIMARY_NAV = [
   { to: '/', label: 'Chat', icon: MessageSquare, end: true },
   { to: '/studio', label: 'Studio', icon: Clapperboard },
@@ -32,7 +31,6 @@ export const NAV_GROUPS = [
 ];
 
 export const UTILITY_NAV = [{ to: '/settings', label: 'Settings', icon: SlidersHorizontal }];
-export const ADMIN_NAV = { to: '/operations', label: 'Owner Operations', icon: Settings };
 
 // Mobile bottom bar: the 4 primary tabs; More (drawer) is added by the shell.
 export const MOBILE_BAR = PRIMARY_NAV;

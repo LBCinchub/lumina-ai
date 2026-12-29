@@ -1,7 +1,7 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { cn } from '@/lib/utils';
-import { PRIMARY_NAV, NAV_GROUPS, UTILITY_NAV, ADMIN_NAV } from './navConfig';
+import { PRIMARY_NAV, NAV_GROUPS, UTILITY_NAV } from './navConfig';
 
 function Item({ item, onNavigate }) {
   return (
@@ -36,14 +36,13 @@ function Group({ label, items, onNavigate }) {
   );
 }
 
-export default function NavSections({ isAdmin, onNavigate }) {
-  const utility = isAdmin ? [...UTILITY_NAV, ADMIN_NAV] : UTILITY_NAV;
+export default function NavSections({ onNavigate }) {
   return (
     <nav aria-label="Main" className="flex-1 min-h-0 flex flex-col gap-3 px-3 pb-3 overflow-y-auto scrollbar-none">
       <Group label="LBC Ultra" items={PRIMARY_NAV} onNavigate={onNavigate} />
       {NAV_GROUPS.map(g => <Group key={g.label} label={g.label} items={g.items} onNavigate={onNavigate} />)}
       <div className="pt-2 pb-2">
-        <Group label="Account" items={utility} onNavigate={onNavigate} />
+        <Group label="Account" items={UTILITY_NAV} onNavigate={onNavigate} />
       </div>
     </nav>
   );
