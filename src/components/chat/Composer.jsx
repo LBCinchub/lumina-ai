@@ -1,10 +1,14 @@
 import React, { useRef, useEffect, useImperativeHandle, forwardRef, useState } from 'react';
-import { ArrowUp, Mic, MicOff, Paperclip, X, Image, Video, FileText, Eye, EyeOff } from 'lucide-react';
+import { ArrowUp, Paperclip, X, Image, Video, FileText, Eye, EyeOff } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useSpeechInput } from '@/hooks/useSpeechInput';
 import { base44 } from '@/api/base44Client';
-import { voiceSubmitDecision, mergeRestoredAttachments } from '@/lib/chatComposer';
+import { mergeRestoredAttachments } from '@/lib/chatComposer';
 import ReactMarkdown from 'react-markdown';
+
+// NOTE: the composer mic (one-shot dictation) was removed with the old
+// voice stack (Dec 29 2026 live-voice rebuild) — it ran on the deleted
+// useSpeechInput hook. This is a known removal for Tarek to decide on;
+// it was not silently rebuilt. Type, or use the live voice call.
 
 function AttachmentPreview({ attachments, onRemove }) {
   if (!attachments.length) return null;
@@ -29,7 +33,7 @@ function AttachmentPreview({ attachments, onRemove }) {
 }
 
 const Composer = forwardRef(function Composer(
-  { value, onChange, onSubmit, disabled, placeholder = "Speak plainly.", luminaSpeaking = false, voiceMode = false, onListeningChange, onMicErrorChange, onBargeIn, getSpoken },
+  { value, onChange, onSubmit, disabled, placeholder = "Speak plainly.", luminaSpeaking = false },
   ref
 ) {
   const textareaRef = useRef(null);
@@ -43,16 +47,8 @@ const Composer = forwardRef(function Composer(
 
   const onSubmitRef = useRef(onSubmit);
   const onChangeRef = useRef(onChange);
-  const onBargeInRef = useRef(onBargeIn);
   useEffect(() => { onSubmitRef.current = onSubmit; }, [onSubmit]);
   useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
-  useEffect(() => { onBargeInRef.current = onBargeIn; }, [onBargeIn]);
-  // Always-current for the voice auto-submit callback, which can fire
-  // after a reply started (disabled) or a photo began preparing.
-  const disabledRef = useRef(disabled);
-  disabledRef.current = disabled;
-  const uploadingRef = useRef(uploading);
-  uploadingRef.current = uploading;
 
   // A failed send (onSubmit resolves false / rejects) restores its
   // attachments instead of silently losing the photo.
@@ -73,35 +69,7 @@ const Composer = forwardRef(function Composer(
     }
   };
 
-  const { listening, supported, error: micError, toggle: toggleVoice, start: startVoice, stop: stopVoice, restart: restartVoice, callerStarted } = useSpeechInput({
-    onTranscript: (text) => onChangeRef.current(text),
-    onAutoSubmit: (text) => {
-      // Never race a reply in flight or a photo still preparing: hold the
-      // transcript in the box (attachments kept) for a manual send.
-      const decision = voiceSubmitDecision({ disabled: disabledRef.current, uploading: uploadingRef.current });
-      if (decision.action === 'hold') {
-        onChangeRef.current(text);
-        setUploadError(decision.reason === 'uploading'
-          ? 'Voice message held — your photo is still preparing. Press send when it is ready so the photo goes with it.'
-          : 'Voice message held — a reply is still in progress. Press send when it finishes.');
-        return;
-      }
-      // Voice auto-submit carries any attached photo with it — dropping
-      // attachments here made the model answer blind ("no photo attached").
-      const pending = attachmentsRef.current;
-      attachmentsRef.current = [];
-      setAttachments([]);
-      dispatchSubmit(text, pending);
-    },
-    onBargeIn: () => onBargeInRef.current?.(),
-    getSpoken,
-  });
-
-  useImperativeHandle(ref, () => ({ start: startVoice, stop: stopVoice, restart: restartVoice, callerStarted, restoreAttachments, clearAttachments: () => { attachmentsRef.current = []; setAttachments([]); setUploadError(''); } }), [startVoice, stopVoice, restartVoice, callerStarted]);
-
-  useEffect(() => { onListeningChange?.(listening); }, [listening, onListeningChange]);
-  useEffect(() => { onMicErrorChange?.(micError); }, [micError, onMicErrorChange]);
-  useEffect(() => { if (voiceMode) stopVoice?.(); /* eslint-disable-next-line */ }, [voiceMode]);
+  useImperativeHandle(ref, () => ({ restoreAttachments, clearAttachments: () => { attachmentsRef.current = []; setAttachments([]); setUploadError(''); } }), []);
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -248,7 +216,7 @@ const Composer = forwardRef(function Composer(
                 onPaste={(e) => { const f = e.clipboardData?.files; if (f?.length) { e.preventDefault(); handleFiles(f); } }}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => { e.preventDefault(); handleFiles(e.dataTransfer?.files); }}
-                placeholder={uploading ? "Preparing photo…" : listening ? "Listening…" : luminaSpeaking ? "Assistant is speaking…" : placeholder}
+                placeholder={uploading ? "Preparing photo…" : luminaSpeaking ? "Assistant is speaking…" : placeholder}
                 rows={1}
                 aria-label="Message LBC AI"
                 className={cn(
@@ -260,26 +228,6 @@ const Composer = forwardRef(function Composer(
               />
 
               <div className="flex gap-2">
-                {supported && (
-                  <button
-                    type="button"
-                    onClick={toggleVoice}
-                    disabled={disabled || luminaSpeaking || voiceMode}
-                    className={cn(
-                      "shrink-0 w-8 h-8 rounded-full flex items-center justify-center transition-all",
-                      listening
-                        ? "bg-red-500/90 text-white animate-pulse"
-                        : luminaSpeaking
-                          ? "text-foreground/30"
-                          : "text-muted-foreground hover:text-foreground hover:bg-accent",
-                      "disabled:cursor-not-allowed"
-                    )}
-                    aria-label={listening ? "Stop listening" : "Voice input"}
-                  >
-                    {listening ? <MicOff className="w-4 h-4" strokeWidth={2} /> : <Mic className="w-4 h-4" strokeWidth={1.75} />}
-                  </button>
-                )}
-
                 <button
                   onClick={submit}
                   disabled={!canSend}
