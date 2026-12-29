@@ -147,7 +147,7 @@ export function CallProvider({ children }) {
 
   const openSession = useCallback((gen) => {
     const session = createLiveVoiceSession({
-      mintSession,
+      mintSession: mintLiveSession,
       voice: loadVoice(), // 'lbc_voice' key; nova -> marin via the server map
       instructions: twinInstructions(), // the same twin prompt the text chat uses
       onStatus: (s) => { if (gen === genRef.current) setStatus(s); },
