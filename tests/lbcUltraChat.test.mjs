@@ -1,7 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert';
 import {
   handleLbcUltraChat, buildUpstreamBody, modelsList,
-  LBC_ULTRA_MODEL, MAX_TOKENS_CAP, UPSTREAM_CHAT_COMPLETIONS_URL,
+  LBC_ULTRA_MODEL, MAX_TOKENS_CAP, UPSTREAM_CHAT_COMPLETIONS_URL, UPSTREAM_RESPONSES_URL,
 } from '../base44/shared/lbcUltraChatProxy.ts';
 
 const EXT = 'chrome-extension://abcdefghijklmnopqrstuvwxyzabcdef';
@@ -15,29 +15,48 @@ const signedOut = async () => null;
 const okUpstream = (payload = { id: 'chatcmpl-1', choices: [{ message: { role: 'assistant', content: 'hi' } }] }) =>
   async () => Response.json(payload);
 
-test('model forced, tools/tool_choice pass through, max_tokens capped, junk dropped, server key used upstream', async () => {
+test('model forced, tool requests route to /v1/responses with translated tools, max tokens capped, junk dropped, server key used upstream', async () => {
   let seen;
-  const fetchFn = async (url, opts) => { seen = { url, opts }; return Response.json({ id: 'chatcmpl-1', choices: [] }); };
+  const fetchFn = async (url, opts) => {
+    seen = { url, opts };
+    return Response.json({
+      id: 'resp-1', object: 'response', created_at: 1700000000, status: 'completed',
+      model: LBC_ULTRA_MODEL,
+      output: [{ type: 'message', id: 'msg-1', role: 'assistant', content: [{ type: 'output_text', text: 'hi' }] }],
+      usage: { input_tokens: 5, output_tokens: 3, total_tokens: 8 },
+    });
+  };
   const tools = [{ type: 'function', function: { name: 'click', parameters: { type: 'object', properties: {} } } }];
   const res = await handleLbcUltraChat(req('POST', {
     model: 'some-other-model', messages: [{ role: 'user', content: 'go' }],
-    tools, tool_choice: 'auto', max_tokens: 999999, temperature: 0.2,
-    api_key: 'client-supplied', user: 'someone', logprobs: true,
+    tools, tool_choice: 'auto', max_tokens: 999999,
+    temperature: 0.2, api_key: 'client-supplied', user: 'someone', logprobs: true,
   }), { authenticate: signedIn, apiKey: 'server-secret', fetchFn });
   assert.equal(res.status, 200);
-  assert.equal(seen.url, UPSTREAM_CHAT_COMPLETIONS_URL);
+  assert.equal(seen.url, UPSTREAM_RESPONSES_URL);
   assert.equal(seen.opts.headers.Authorization, 'Bearer server-secret');
   const sent = JSON.parse(seen.opts.body);
   assert.equal(sent.model, LBC_ULTRA_MODEL);
-  assert.deepEqual(sent.tools, tools);
+  // Responses tools are flattened: { type: 'function', name, parameters }.
+  assert.deepEqual(sent.tools, [{ type: 'function', name: 'click', parameters: { type: 'object', properties: {} } }]);
   assert.equal(sent.tool_choice, 'auto');
-  assert.equal(sent.max_tokens, MAX_TOKENS_CAP);
-  assert.equal(sent.temperature, 0.2);
+  assert.equal(sent.max_output_tokens, MAX_TOKENS_CAP);
+  // Reasoning effort defaults to 'medium' on the Responses route, and
+  // sampling knobs have no Responses equivalent for this model: dropped.
+  assert.deepEqual(sent.reasoning, { effort: 'medium' });
+  assert.equal('temperature' in sent, false);
   assert.equal(sent.stream, false);
   assert.equal('api_key' in sent, false);
   assert.equal('user' in sent, false);
   assert.equal('logprobs' in sent, false);
   assert.equal(res.headers.get('access-control-allow-origin'), EXT);
+  // The Responses payload is translated back into Chat Completions shape.
+  const out = await res.json();
+  assert.equal(out.object, 'chat.completion');
+  assert.equal(out.choices[0].message.content, 'hi');
+  assert.equal(out.choices[0].finish_reason, 'stop');
+  assert.equal(out.usage.prompt_tokens, 5);
+  assert.equal(out.usage.total_tokens, 8);
 });
 
 test('max_completion_tokens capped and wins over max_tokens', () => {

@@ -11,7 +11,7 @@
 // this file logs request bodies, tokens, or keys.
 //
 // Pure helpers + an injectable handler so tests can mock auth/fetch
-// (tests/lbcUltraChat.test.mjs). The entry file wires real Base44 auth
+// (tests/lbcUltraChat.test.mjs, tests/lbcUltraChatReasoningEffort.test.mjs, tests/lbcUltraChatResponses.test.mjs). The entry file wires real Base44 auth
 // and secrets into handleLbcUltraChat.
 
 import { OPENAI_DIRECT_MODEL } from './openAiAgent.ts';
@@ -20,6 +20,9 @@ import { OPENAI_DIRECT_MODEL } from './openAiAgent.ts';
 // the proxy's established name.
 export const LBC_ULTRA_MODEL = OPENAI_DIRECT_MODEL;
 export const UPSTREAM_CHAT_COMPLETIONS_URL = 'https://api.openai.com/v1/chat/completions';
+export const UPSTREAM_RESPONSES_URL = 'https://api.openai.com/v1/responses';
+export const VALID_REASONING_EFFORTS = ['low', 'medium', 'high', 'xhigh'];
+export const DEFAULT_REASONING_EFFORT = 'medium';
 export const MAX_TOKENS_CAP = 8192;
 export const MAX_MESSAGES = 500;
 export const MAX_TOOLS = 128;
@@ -159,15 +162,7 @@ export async function readBodyCapped(req: Request, maxBytes: number = MAX_BODY_B
 // Text length of one message's content: a plain string, or the text parts
 // of a parts array. Non-text parts (images) do not count here.
 function messageTextChars(content: any): number {
-  if (typeof content === 'string') return content.length;
-  if (Array.isArray(content)) {
-    let n = 0;
-    for (const part of content) {
-      if (part && typeof part === 'object' && typeof part.text === 'string') n += part.text.length;
-    }
-    return n;
-  }
-  return 0;
+  return extractMessageText(content).length;
 }
 
 export function modelsList(): any {
@@ -197,6 +192,19 @@ function clamped(value: any, min: number, max: number): number | undefined {
 // - max_tokens / max_completion_tokens capped at MAX_TOKENS_CAP. If
 //   both arrive, max_completion_tokens wins and max_tokens is dropped
 //   (newer OpenAI models reject the pair / the legacy name).
+// Clamp a client-supplied reasoning effort to a value gpt-6.3-astra
+// accepts ('low' | 'medium' | 'high' | 'xhigh'). A valid value passes
+// through; anything else supplied - including the 'none' PR #87 used
+// to force, and any unknown string - falls back to the default
+// 'medium'. Nothing supplied stays nothing (the caller decides
+// whether a default applies).
+export function clampReasoningEffort(value: any): string | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  const effort = String(value).trim().toLowerCase();
+  if (VALID_REASONING_EFFORTS.includes(effort)) return effort;
+  return DEFAULT_REASONING_EFFORT;
+}
+
 export function buildUpstreamBody(input: any): any {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw new ProxyError(400, 'invalid_request', 'Request body must be a JSON object.');
@@ -254,17 +262,16 @@ export function buildUpstreamBody(input: any): any {
   if (input.response_format && typeof input.response_format === 'object') {
     body.response_format = input.response_format;
   }
-    // gpt-6.3-astra rejects function tools combined with any non-'none'
-  // reasoning_effort in Chat Completions ("function tools conflict with
-  // the default 'reasoning_effort'"). Dropping the field is NOT enough —
-  // the conflict is with the default value — so whenever tools are
-  // present we force 'none' upstream. Without tools the client's value
-  // passes through unchanged. (No /v1/responses routing needed.)
-  if (body.tools) {
-    body.reasoning_effort = 'none';
-  } else if (typeof input.reasoning_effort === 'string' && input.reasoning_effort) {
-    body.reasoning_effort = input.reasoning_effort.slice(0, 32);
-  }
+    // gpt-6.3-astra rejects reasoning_effort 'none' in Chat Completions
+// ("Unsupported value: 'reasoning_effort' does not support 'none' with
+// this model. Supported values are: 'low', 'medium', 'high', and
+// 'xhigh'."). The 'none' forcing from PR #87 was wrong, so it is
+// gone: a valid client value passes through, anything else supplied
+// is clamped to the default 'medium', and a missing value stays
+// missing. Tool requests never reach Chat Completions any more - the
+// handler routes them to /v1/responses instead.
+const effort = clampReasoningEffort(input.reasoning_effort);
+if (effort !== undefined) body.reasoning_effort = effort;
   const maxCompletion = cappedTokens(input.max_completion_tokens);
   const maxTokens = cappedTokens(input.max_tokens);
   if (maxCompletion !== undefined) body.max_completion_tokens = maxCompletion;
@@ -305,6 +312,451 @@ export function shapeUpstreamError(status: number, payload: any): { status: numb
 //   rateLimiter?: { check(key) } | false   (default: shared in-memory limiter)
 //   maxBodyBytes?: number                  (default MAX_BODY_BYTES)
 // }
+// ---------------------------------------------------------------------------
+// Chat Completions <-> /v1/responses translation (tool requests only).
+//
+// gpt-6.3-astra does not support function calling in Chat Completions at
+// all: any request that carries tools (or tool history) is sent to
+// POST /v1/responses instead, and the Responses payload is translated back
+// into Chat Completions shape so the extension keeps working unchanged.
+// No-tools requests keep going to /v1/chat/completions untouched.
+//
+// Reasoning items: the Responses API returns `reasoning` items in a
+// response's output, and its own guide recommends replaying a previous
+// response's full output (reasoning items included) on the next turn for
+// continuity. This proxy deliberately does NOT do that. It is stateless
+// and the extension keeps Chat Completions-shaped history, so there is no
+// channel by which reasoning items could come back to us — the next turn
+// arrives as plain messages again. The cost is that the model re-reasons
+// from scratch each turn instead of continuing a reasoning chain; the
+// benefit is that no reasoning state is ever persisted or replayed. If
+// the extension ever sends `previous_response_id`, that is the hook to
+// revisit this choice.
+// ---------------------------------------------------------------------------
+
+// Plain-text view of a Chat Completions message's content (string, or the
+// concatenation of its text parts). Shared by the content caps above and
+// by the Responses translation below.
+export function extractMessageText(content: any): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  let text = '';
+  for (const part of content) {
+    if (part && typeof part === 'object' && typeof part.text === 'string') text += part.text;
+  }
+  return text;
+}
+
+// Chat Completions content parts -> Responses input content parts. Text
+// parts become `input_text`; image parts become `input_image` (the
+// Responses API takes the bare URL, not the { url } wrapper). Anything
+// else is passed through unchanged (best effort).
+function translateContentParts(content: any): any {
+  if (typeof content === 'string' || !Array.isArray(content)) return content ?? '';
+  return content.map((part: any) => {
+    if (!part || typeof part !== 'object') return part;
+    if (part.type === 'text') return { type: 'input_text', text: part.text ?? '' };
+    if (part.type === 'image_url') {
+      const url = typeof part.image_url === 'string' ? part.image_url : part.image_url?.url;
+      return { type: 'input_image', image_url: url };
+    }
+    return part;
+  });
+}
+
+// Chat Completions function tool ({ type, function: { name, ... } }) ->
+// Responses function tool (flattened: { type, name, ... }).
+function translateFunctionTool(tool: any): any {
+  if (!tool || typeof tool !== 'object') return tool;
+  if (tool.type !== 'function' || !tool.function || typeof tool.function !== 'object') return tool;
+  const out: any = { type: 'function', name: tool.function.name };
+  if (tool.function.description !== undefined) out.description = tool.function.description;
+  if (tool.function.parameters !== undefined) out.parameters = tool.function.parameters;
+  if (tool.function.strict !== undefined) out.strict = tool.function.strict;
+  return out;
+}
+
+// Chat Completions tool_choice -> Responses tool_choice. 'auto' / 'none' /
+// 'required' pass through; { type: 'function', function: { name } } is
+// flattened to { type: 'function', name }. Anything else is dropped.
+function translateToolChoice(choice: any): any {
+  if (typeof choice === 'string') return choice;
+  if (choice && typeof choice === 'object' && choice.type === 'function') {
+    const name = choice.function?.name ?? choice.name;
+    if (typeof name === 'string') return { type: 'function', name };
+  }
+  return undefined;
+}
+
+// Chat Completions response_format -> Responses text.format. json_object
+// and json_schema (with name/schema/strict) translate; 'text' maps to
+// itself; anything else is dropped.
+function translateResponseFormat(format: any): any {
+  if (!format || typeof format !== 'object') return undefined;
+  if (format.type === 'json_object') return { type: 'json_object' };
+  if (format.type === 'text') return { type: 'text' };
+  if (format.type === 'json_schema' && format.json_schema && typeof format.json_schema === 'object') {
+    if (typeof format.json_schema.name !== 'string' || format.json_schema.schema === undefined) return undefined;
+    const out: any = { type: 'json_schema', name: format.json_schema.name, schema: format.json_schema.schema };
+    if (format.json_schema.strict !== undefined) out.strict = format.json_schema.strict;
+    return out;
+  }
+  return undefined;
+}
+
+// One Chat Completions message -> zero or more /v1/responses input items,
+// preserving history order:
+// - system / developer / user: a message item with converted content.
+// - assistant with text: a message item whose content is `output_text`
+//   parts; each tool call becomes its own `function_call` item.
+// - tool: a `function_call_output` item keyed by tool_call_id.
+// - function (legacy): a `function_call_output` item keyed by a
+//   deterministic call id derived from the function name (best effort —
+//   legacy function-role history carries no call id).
+export function translateChatMessageToResponsesItems(message: any): any[] {
+  if (!message || typeof message !== 'object') return [];
+  const role = message.role;
+  if (role === 'system' || role === 'developer' || role === 'user') {
+    return [{ role, content: translateContentParts(message.content) }];
+  }
+  if (role === 'assistant') {
+    const items: any[] = [];
+    const text = extractMessageText(message.content);
+    if (text) items.push({ role: 'assistant', content: [{ type: 'output_text', text }] });
+    for (const call of Array.isArray(message.tool_calls) ? message.tool_calls : []) {
+      const fn = call?.function || {};
+      items.push({
+        type: 'function_call',
+        call_id: call?.id,
+        name: fn.name,
+        arguments: typeof fn.arguments === 'string' ? fn.arguments : JSON.stringify(fn.arguments ?? {}),
+      });
+    }
+    return items;
+  }
+  if (role === 'tool') {
+    return [{
+      type: 'function_call_output',
+      call_id: message.tool_call_id || 'call_unknown',
+      output: extractMessageText(message.content),
+    }];
+  }
+  if (role === 'function') {
+    return [{
+      type: 'function_call_output',
+      call_id: `call_${message.name || 'function'}`,
+      output: extractMessageText(message.content),
+    }];
+  }
+  return [];
+}
+
+// Chat Completions-shaped upstream body (as built by buildUpstreamBody)
+// -> /v1/responses request body. reasoning_effort is always sent here
+// as reasoning.effort, clamped to a value the model accepts (the chat
+// body already clamped it; an absent value defaults to 'medium').
+// Sampling knobs (temperature, top_p, penalties), seed, parallel_tool_calls
+// and stream_options have no Responses equivalent for this model and are
+// dropped rather than sent upstream to fail.
+export function translateChatBodyToResponsesBody(chatBody: any): any {
+  const items: any[] = [];
+  for (const m of Array.isArray(chatBody.messages) ? chatBody.messages : []) {
+    items.push(...translateChatMessageToResponsesItems(m));
+  }
+  const body: any = {
+    model: LBC_ULTRA_MODEL,
+    input: items,
+    reasoning: { effort: chatBody.reasoning_effort || DEFAULT_REASONING_EFFORT },
+  };
+  if (Array.isArray(chatBody.tools) && chatBody.tools.length) {
+    body.tools = chatBody.tools.map(translateFunctionTool);
+  }
+  const toolChoice = chatBody.tool_choice !== undefined ? translateToolChoice(chatBody.tool_choice) : undefined;
+  if (toolChoice !== undefined) body.tool_choice = toolChoice;
+  const maxOut = chatBody.max_completion_tokens ?? chatBody.max_tokens;
+  if (maxOut !== undefined) body.max_output_tokens = maxOut;
+  const format = translateResponseFormat(chatBody.response_format);
+  if (format) body.text = { format };
+  body.stream = chatBody.stream === true;
+  return body;
+}
+
+// True when a request must go to /v1/responses: it carries function tools,
+// or its history already contains tool calls / tool results (a follow-up
+// turn after a tool call, even if this turn sends no new tools).
+export function requestNeedsResponses(chatBody: any): boolean {
+  if (Array.isArray(chatBody.tools) && chatBody.tools.length > 0) return true;
+  for (const m of Array.isArray(chatBody.messages) ? chatBody.messages : []) {
+    if (Array.isArray(m?.tool_calls) && m.tool_calls.length > 0) return true;
+    if (m?.role === 'tool' || m?.role === 'function') return true;
+  }
+  return false;
+}
+
+// /v1/responses JSON payload -> Chat Completions JSON payload. Text comes
+// from the message items' output_text parts; function_call items become
+// tool_calls; reasoning items are intentionally ignored (see the note at
+// the top of this section). Usage is remapped to prompt/completion/total
+// tokens, keeping reasoning tokens in completion_tokens_details.
+export function translateResponsesToChatCompletion(payload: any): any {
+  if (!payload || typeof payload !== 'object') {
+    throw new ProxyError(502, 'upstream_error', 'LBC Ultra provider returned an unreadable response.');
+  }
+  const output = Array.isArray(payload.output) ? payload.output : [];
+  let content = '';
+  let refusal = '';
+  const toolCalls: any[] = [];
+  for (const item of output) {
+    if (!item || typeof item !== 'object') continue;
+    if (item.type === 'message') {
+      for (const part of Array.isArray(item.content) ? item.content : []) {
+        if (part?.type === 'output_text') content += part.text || '';
+        else if (part?.type === 'refusal') refusal += part.refusal || '';
+      }
+    } else if (item.type === 'function_call') {
+      toolCalls.push({
+        id: item.call_id || item.id,
+        type: 'function',
+        function: {
+          name: item.name,
+          arguments: typeof item.arguments === 'string' ? item.arguments : JSON.stringify(item.arguments ?? {}),
+        },
+      });
+    }
+  }
+  const message: any = { role: 'assistant', content };
+  if (refusal) message.refusal = refusal;
+  if (toolCalls.length) message.tool_calls = toolCalls;
+  const finishReason = toolCalls.length ? 'tool_calls' : payload.status === 'incomplete' ? 'length' : 'stop';
+  const usageIn = payload.usage || {};
+  const usage: any = {
+    prompt_tokens: usageIn.input_tokens ?? 0,
+    completion_tokens: usageIn.output_tokens ?? 0,
+    total_tokens: usageIn.total_tokens ?? (usageIn.input_tokens ?? 0) + (usageIn.output_tokens ?? 0),
+  };
+  const reasoningTokens = usageIn.output_tokens_details?.reasoning_tokens;
+  if (typeof reasoningTokens === 'number') usage.completion_tokens_details = { reasoning_tokens: reasoningTokens };
+  return {
+    id: payload.id || 'chatcmpl-responses',
+    object: 'chat.completion',
+    created: payload.created_at ?? Math.floor(Date.now() / 1000),
+    model: payload.model || LBC_ULTRA_MODEL,
+    choices: [{ index: 0, message, finish_reason: finishReason }],
+    usage,
+  };
+}
+
+// Stateful translator for one /v1/responses SSE event stream -> Chat
+// Completions SSE chunks. Feed it parsed event objects in order; it
+// returns the Chat SSE lines (`data: {...}\n\n`, plus a final
+// `data: [DONE]`) for each event. finish() flushes the closing chunk and
+// [DONE] if the stream ended without a response.completed event.
+//
+// Event mapping (Responses -> Chat):
+// - response.created -> an opening chunk with delta.role = 'assistant'.
+// - response.output_text.delta -> a chunk with delta.content.
+// - response.output_item.added for a function_call -> a chunk carrying
+//   the call's id and name (Chat streaming convention: id/name arrive
+//   on the first chunk for a call, argument text follows).
+// - response.function_call_arguments.delta -> a chunk carrying the
+//   argument text for that call index.
+// - response.completed -> a closing chunk with finish_reason 'stop' (or
+//   'tool_calls' when a function call was emitted) and usage, then [DONE].
+// - response.incomplete -> closing chunk with 'length' when the model
+//   ran out of output tokens, else 'stop', then [DONE].
+// - response.failed -> closing chunk with 'stop', then [DONE] (best
+//   effort: a failed stream has no Chat-shaped error chunk to send).
+// - response.output_text.done / response.function_call_arguments.done /
+//   response.output_item.done / reasoning deltas -> no chunk of their own.
+export function createResponsesSseTranslator(): {
+  pushEvent: (event: any) => string[];
+  finish: () => string[];
+} {
+  let responseId = '';
+  let model = LBC_ULTRA_MODEL;
+  let created = Math.floor(Date.now() / 1000);
+  let roleSent = false;
+  let finished = false;
+  let sawFunctionCall = false;
+  const calls = new Map<number, { id?: string; name?: string }>();
+
+  function chunk(delta: any, finishReason?: string | null, usage?: any): string {
+    const out: any = {
+      id: responseId || 'chatcmpl-responses',
+      object: 'chat.completion.chunk',
+      created,
+      model,
+      choices: [{ index: 0, delta, finish_reason: finishReason ?? null }],
+    };
+    if (usage !== undefined) out.usage = usage;
+    return `data: ${JSON.stringify(out)}\n\n`;
+  }
+  function ensureRole(): string[] {
+    if (roleSent) return [];
+    roleSent = true;
+    return [chunk({ role: 'assistant' })];
+  }
+  function finishChunk(finishReason: string, usage?: any): string[] {
+    if (finished) return [];
+    finished = true;
+    const lines = ensureRole();
+    lines.push(chunk({}, finishReason, usage));
+    lines.push('data: [DONE]\n\n');
+    return lines;
+  }
+  function mapUsage(usage: any): any {
+    if (!usage || typeof usage !== 'object') return undefined;
+    return {
+      prompt_tokens: usage.input_tokens ?? 0,
+      completion_tokens: usage.output_tokens ?? 0,
+      total_tokens: usage.total_tokens ?? (usage.input_tokens ?? 0) + (usage.output_tokens ?? 0),
+    };
+  }
+
+  return {
+    pushEvent(event: any): string[] {
+      if (!event || typeof event !== 'object' || finished) return [];
+      const type = event.type;
+      if (type === 'response.created' && event.response) {
+        responseId = event.response.id || responseId;
+        model = event.response.model || model;
+        if (typeof event.response.created_at === 'number') created = event.response.created_at;
+        return ensureRole();
+      }
+      if (type === 'response.output_item.added' && event.item) {
+        const lines = ensureRole();
+        if (event.item.type === 'function_call') {
+          sawFunctionCall = true;
+          calls.set(event.output_index, { id: event.item.call_id, name: event.item.name });
+          lines.push(chunk({
+            tool_calls: [{
+              index: event.output_index,
+              id: event.item.call_id,
+              type: 'function',
+              function: { name: event.item.name, arguments: '' },
+            }],
+          }));
+        }
+        return lines;
+      }
+      if (type === 'response.output_text.delta') {
+        const lines = ensureRole();
+        if (event.delta) lines.push(chunk({ content: event.delta }));
+        return lines;
+      }
+      if (type === 'response.function_call_arguments.delta') {
+        const lines = ensureRole();
+        if (event.delta) {
+          lines.push(chunk({
+            tool_calls: [{ index: event.output_index, type: 'function', function: { arguments: event.delta } }],
+          }));
+        }
+        return lines;
+      }
+      if (type === 'response.completed' && event.response) {
+        return finishChunk(sawFunctionCall ? 'tool_calls' : 'stop', mapUsage(event.response.usage));
+      }
+      if (type === 'response.incomplete' && event.response) {
+        const reason = event.response.incomplete_details?.reason === 'max_output_tokens' ? 'length' : 'stop';
+        return finishChunk(reason, mapUsage(event.response.usage));
+      }
+      if (type === 'response.failed') {
+        return finishChunk('stop', event.response ? mapUsage(event.response.usage) : undefined);
+      }
+      return [];
+    },
+    finish(): string[] {
+      return finishChunk(sawFunctionCall ? 'tool_calls' : 'stop');
+    },
+  };
+}
+
+// Whole-text version of the translator above, for tests and for any
+// caller holding a complete Responses SSE payload.
+export function translateResponsesSseText(sseText: string): string {
+  const translator = createResponsesSseTranslator();
+  const lines: string[] = [];
+  for (const rawEvent of String(sseText ?? '').split(/\n\s*\n/)) {
+    for (const line of rawEvent.split('\n')) {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith('data:')) continue;
+      const data = trimmed.slice(5).trim();
+      if (!data || data === '[DONE]') continue;
+      try {
+        lines.push(...translator.pushEvent(JSON.parse(data)));
+      } catch { /* skip malformed SSE data */ }
+    }
+  }
+  lines.push(...translator.finish());
+  return lines.join('');
+}
+
+// Streaming version: reads a Responses SSE ReadableStream and returns a
+// ReadableStream of Chat Completions SSE chunks, translating event by
+// event without buffering the whole response.
+export function translateResponsesStreamToChatStream(upstreamBody: any): ReadableStream {
+  const translator = createResponsesSseTranslator();
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  function feed(text: string): string[] {
+    const out: string[] = [];
+    buffer += text;
+    let idx = buffer.indexOf('\n\n');
+    while (idx >= 0) {
+      const rawEvent = buffer.slice(0, idx);
+      buffer = buffer.slice(idx + 2);
+      for (const line of rawEvent.split('\n')) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        const data = trimmed.slice(5).trim();
+        if (!data || data === '[DONE]') continue;
+        try {
+          out.push(...translator.pushEvent(JSON.parse(data)));
+        } catch { /* skip malformed SSE data */ }
+      }
+      idx = buffer.indexOf('\n\n');
+    }
+    return out;
+  }
+  return new ReadableStream({
+    async start(controller: any) {
+      const reader = upstreamBody.getReader();
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          for (const line of feed(decoder.decode(value, { stream: true }))) {
+            controller.enqueue(encoder.encode(line));
+          }
+        }
+        for (const line of feed(decoder.decode())) {
+          controller.enqueue(encoder.encode(line));
+        }
+        if (buffer.trim()) {
+          const rest = buffer;
+          buffer = '';
+          for (const line of rest.split('\n')) {
+            const trimmed = line.trim();
+            if (!trimmed.startsWith('data:')) continue;
+            const data = trimmed.slice(5).trim();
+            if (!data || data === '[DONE]') continue;
+            try {
+              for (const out of translator.pushEvent(JSON.parse(data))) controller.enqueue(encoder.encode(out));
+            } catch { /* skip malformed SSE data */ }
+          }
+        }
+        for (const line of translator.finish()) {
+          controller.enqueue(encoder.encode(line));
+        }
+      } finally {
+        try { reader.releaseLock(); } catch { /* already released */ }
+      }
+      controller.close();
+    },
+  });
+}
+
 export async function handleLbcUltraChat(req: Request, deps: any): Promise<Response> {
   if (req.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: corsHeaders(req) });
@@ -369,13 +821,20 @@ export async function handleLbcUltraChat(req: Request, deps: any): Promise<Respo
     return errorResponse(req, 503, 'provider_not_configured', 'LBC Ultra provider is not set up on the server (OPENAI_API_KEY secret missing).');
   }
 
+  // Tool requests go to /v1/responses: Chat Completions does not support
+  // function calling with gpt-6.3-astra at all. The request is translated
+  // there and the response is translated back into Chat Completions shape
+  // below, so the extension keeps working unchanged.
+  const useResponses = requestNeedsResponses(body);
+  const upstreamUrl = useResponses ? UPSTREAM_RESPONSES_URL : UPSTREAM_CHAT_COMPLETIONS_URL;
+  const upstreamBody = useResponses ? translateChatBodyToResponsesBody(body) : body;
   const fetchFn = deps.fetchFn || fetch;
   let upstream: Response;
   try {
-    upstream = await fetchFn(UPSTREAM_CHAT_COMPLETIONS_URL, {
+    upstream = await fetchFn(upstreamUrl, {
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify(upstreamBody),
       signal: AbortSignal.timeout(deps.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     });
   } catch (e: any) {
@@ -392,6 +851,18 @@ export async function handleLbcUltraChat(req: Request, deps: any): Promise<Respo
   }
 
   if (body.stream) {
+    if (useResponses) {
+      // Translate the Responses SSE event stream into Chat Completions
+      // chunks as it flows; do not buffer it.
+      return new Response(translateResponsesStreamToChatStream(upstream.body), {
+        status: upstream.status,
+        headers: {
+          ...corsHeaders(req),
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache',
+        },
+      });
+    }
     // Pass the SSE stream straight through; do not buffer it.
     return new Response(upstream.body, {
       status: upstream.status,
@@ -406,6 +877,9 @@ export async function handleLbcUltraChat(req: Request, deps: any): Promise<Respo
   const payload: any = await upstream.json().catch(() => null);
   if (!payload) {
     return errorResponse(req, 502, 'upstream_error', 'LBC Ultra provider returned an unreadable response.');
+  }
+  if (useResponses) {
+    return Response.json(translateResponsesToChatCompletion(payload), { status: upstream.status, headers: corsHeaders(req) });
   }
   return Response.json(payload, { status: upstream.status, headers: corsHeaders(req) });
 }

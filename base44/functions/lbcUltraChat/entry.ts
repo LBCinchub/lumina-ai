@@ -12,7 +12,7 @@ import { handleLbcUltraChat } from '../../shared/lbcUltraChatProxy.ts';
 // fallback) and is only sent to api.openai.com — never in the repo,
 // the extension package, a response, or a log. Model is forced to
 // gpt-6.3-astra in the shared proxy core, which also caps max_tokens,
-// passes tools/tool_choice/stream through (SSE unbuffered), times out,
+// routes tool requests through /v1/responses (translating both ways, SSE unbuffered) and passes tool_choice/stream through, times out,
 // and shapes errors OpenAI-style. See docs/lbc-ultra-open-source-agent.md §5.
 
 async function openAiApiKey(): Promise<string> {
