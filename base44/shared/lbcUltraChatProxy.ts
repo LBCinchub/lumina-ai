@@ -254,7 +254,15 @@ export function buildUpstreamBody(input: any): any {
   if (input.response_format && typeof input.response_format === 'object') {
     body.response_format = input.response_format;
   }
-  if (typeof input.reasoning_effort === 'string' && input.reasoning_effort) {
+    // gpt-6.3-astra rejects function tools combined with any non-'none'
+  // reasoning_effort in Chat Completions ("function tools conflict with
+  // the default 'reasoning_effort'"). Dropping the field is NOT enough —
+  // the conflict is with the default value — so whenever tools are
+  // present we force 'none' upstream. Without tools the client's value
+  // passes through unchanged. (No /v1/responses routing needed.)
+  if (body.tools) {
+    body.reasoning_effort = 'none';
+  } else if (typeof input.reasoning_effort === 'string' && input.reasoning_effort) {
     body.reasoning_effort = input.reasoning_effort.slice(0, 32);
   }
   const maxCompletion = cappedTokens(input.max_completion_tokens);
