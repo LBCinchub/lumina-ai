@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { base44 } from '@/api/base44Client';
-import { speakLbcVoice } from '@/lib/lbcVoice';
-import { Volume2, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 
 // Login welcome moment: once a day, the twin greets the user with a fresh
-// generated photo and a spoken line in their chosen voice style. Generation
-// is best-effort; the greeting always shows even if the image fails.
+// generated photo and a line. Generation is best-effort; the greeting
+// always shows even if the image fails.
+// NOTE: the "Hear me" spoken greeting was removed with the old voice
+// stack (Dec 29 2026 live-voice rebuild) — it called speakLbcVoice
+// directly and never listened. Talk to the twin with the live voice call.
 const KEY = 'lbc.welcome.day.v1';
 
 function greeting() {
@@ -44,10 +46,6 @@ export default function WelcomeMoment() {
     }).catch(() => {}).finally(() => setBusy(false));
   }, [line]);
 
-  const speak = () => {
-    speakLbcVoice(`${line} I'm your digital twin. Talk to me like you talk to yourself, and we will get it done together.`);
-  };
-
   return (
     <div className="w-full max-w-xl mt-6 rounded-2xl border border-border bg-card overflow-hidden">
       {image
@@ -55,12 +53,8 @@ export default function WelcomeMoment() {
         : <div className="h-24 flex items-center justify-center text-muted-foreground text-sm">
             {busy ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Creating your welcome photo…</> : 'Your twin is here.'}
           </div>}
-      <div className="flex items-center justify-between gap-3 px-4 py-3">
+      <div className="flex items-center gap-3 px-4 py-3">
         <p className="text-sm">{line}</p>
-        <button type="button" onClick={speak} aria-label="Hear your twin greet you"
-          className="shrink-0 inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-full border border-border text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <Volume2 className="w-4 h-4" /> Hear me
-        </button>
       </div>
     </div>
   );
