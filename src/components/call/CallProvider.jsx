@@ -2,114 +2,232 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Mic, MicOff, PhoneOff, ChevronDown, ChevronUp } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
-import { useSpeechInput } from '@/hooks/useSpeechInput';
-import { useSpeechOutput, speechText } from '@/hooks/useSpeechOutput';
-import { useVoiceOnset } from '@/hooks/useVoiceOnset';
+import { createLiveVoiceSession } from '@/lib/liveVoiceClient';
+import { loadVoice } from '@/lib/lbcVoice';
+import { twinInstructions } from '@/lib/lbcSystemPrompt';
 import { useWakeLock } from '@/hooks/useWakeLock';
-import { isFiller } from '@/hooks/useCallTurns';
 import LbcAvatar from '@/components/brand/LbcAvatar';
-import CallCaption from '@/components/chat/CallCaption';
-import CallTypeBox from '@/components/chat/CallTypeBox';
 
 const CallCtx = createContext(null);
 export const useCall = () => useContext(CallCtx);
 
+// Live voice call dock (GPT-Live rebuild, Dec 29 2026).
+//
+// The old voice stack is gone from the roots: browser SpeechRecognition,
+// the mic-restart watchdog, the one-shot TTS replies and the queued-turn
+// loop were removed (see the PR body for the full list). The only voice
+// path is the live session below: one open mic stream and one open speaker
+// stream, server-side turn-taking and barge-in. When the model needs LBC
+// data it delegates to the existing chat backend (chatWithLumina), so the
+// twin's words in a call are the same words it would type. Text chat is
+// the fallback when live voice fails — a plain status line says so, never
+// a dead "Listening…".
+//
+// The dock lives above Routes/Suspense/AppShell, so switching pages never
+// unmounts the call: it auto-collapses to the mini pill instead (the
+// persistent mini call bar, with status, mute and end). End always ends
+// the live session.
+//
+// Hide and background: the call keeps running while the app is visible
+// (WakeLock keeps the screen on). When the app is hidden, locked or
+// switched away from, iOS Safari suspends the page and its mic — the call
+// cannot be relied on to continue indefinitely in the background, and
+// this code does not claim otherwise. What it does: the remote audio
+// plays through a real media element (see liveVoiceClient.js), the wake
+// lock is re-taken on return, and if the connection died while away the
+// call reconnects once automatically when the page is visible again.
+//
+// Cost controls: signed-in only (the Base44 liveVoiceSession function is
+// the only mint path), audio-only, a 30-minute session cap and a
+// 5-minute idle timeout (no speech either way ends the call).
+
+const LIVE_SESSION_MAX_MS = 30 * 60 * 1000;
+const LIVE_IDLE_MS = 5 * 60 * 1000;
+const LIVE_RECONNECT_DELAY_MS = 1500;
+const LIVE_SEARCH_HINT = /\b(weather|news|today|current|latest|price|market|search|score|stock)\b/i;
+
+async function mintLiveSession({ sdp, voice, instructions }) {
+  const res = await base44.functions.invoke('liveVoiceSession', {
+    sdp, voice, instructions, surface: 'lumina',
+  });
+  if (!res?.data?.sdpAnswer) throw new Error(res?.data?.error || 'Live voice session failed');
+  return res.data; // { sessionId, expiresAt, sdpAnswer, model, voice }
+}
+
 // Persistent call dock: lives above Routes/Suspense/AppShell so switching
-// pages never unmounts the mic, TTS, or turn logic. Expanded = non-modal
-// right side panel; collapsed = mini pill above mobile bottom nav.
+// pages never unmounts the call. Expanded = non-modal right side panel;
+// collapsed = mini pill above mobile bottom nav.
 export function CallProvider({ children }) {
   const [active, setActive] = useState(false);
   const [expanded, setExpanded] = useState(true);
   const [muted, setMuted] = useState(false);
-  const [transcript, setTranscript] = useState('');
-  const [reply, setReply] = useState('');
-  const [typed, setTyped] = useState('');
-  const [sending, setSending] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [status, setStatus] = useState('idle'); // 'requesting-mic' | 'connecting' | 'live' | 'reconnecting' | 'ended' | 'error'
+  const [callError, setCallError] = useState('');
+  const [lastReply, setLastReply] = useState('');
   const activeRef = useRef(false); const mutedRef = useRef(false);
-  const convoRef = useRef(null); const sendingRef = useRef(false);
-  const bridgeRef = useRef(null); const pendingRef = useRef([]);
-  const spokenIdsRef = useRef(new Set()); const genRef = useRef(0);
-  const queuedTurnRef = useRef(''); // words said while she was thinking: answered next, never dropped
-  const { speak, stop: stopSpeaking, speaking, unlock, getSpoken } = useSpeechOutput();
+  const convoRef = useRef(null); const bridgeRef = useRef(null); const pendingRef = useRef([]);
+  const liveRef = useRef(null); const genRef = useRef(0);
+  const lastActivityRef = useRef(0);
+  const capTimerRef = useRef(null); const idleTimerRef = useRef(null); const reconnectTimerRef = useRef(null);
+  const reconnectsRef = useRef(0);
+  const handleConnectionDropRef = useRef(null);
   const location = useLocation(); const navigate = useNavigate();
+
+  // Keeps the screen on while a call is active (re-taken when the page
+  // returns). It is not background audio — see the visibility handling below.
+  useWakeLock(active);
 
   const appendTurn = useCallback((msg) => {
     if (bridgeRef.current) bridgeRef.current(msg);
     else pendingRef.current.push(msg);
   }, []);
+  const bridgeTurn = useCallback((role, text) => {
+    const clean = String(text || '').trim();
+    if (!clean) return;
+    appendTurn({ id: 'live-' + Date.now() + '-' + Math.random().toString(36).slice(2), role, content: clean, conversation_id: convoRef.current });
+  }, [appendTurn]);
 
-  const submitTurn = useCallback(async (raw) => {
-    const text = String(raw || '').trim();
-    if (!text || !activeRef.current) return;
-    if (sendingRef.current) {
-      // Continuous conversation: queue what the caller added while she
-      // thinks instead of dropping it (and leaving the mic dead).
-      if (!isFiller(text)) queuedTurnRef.current = `${queuedTurnRef.current} ${text}`.trim();
-      return;
+  const clearTimers = useCallback(() => {
+    for (const r of [capTimerRef, idleTimerRef, reconnectTimerRef]) {
+      if (r.current) { clearTimeout(r.current); r.current = null; }
     }
-    sendingRef.current = true; setSending(true); setTranscript('');
-    const gen = genRef.current;
-    // Keep listening while she thinks/speaks so caller can barge in.
-    setTimeout(() => { if (activeRef.current && !mutedRef.current) micRef.current?.restart(); }, 300);
+  }, []);
+
+  const endCall = useCallback((message) => {
+    genRef.current += 1;
+    clearTimers();
+    try { liveRef.current?.end(); } catch { /* already ended */ }
+    liveRef.current = null;
+    activeRef.current = false; mutedRef.current = false;
+    setActive(false); setMuted(false); setSpeaking(false);
+    setStatus('ended'); setCallError(message || ''); setLastReply('');
+  }, [clearTimers]);
+  const endCallRef = useRef(endCall); endCallRef.current = endCall;
+
+  const noteActivity = useCallback(() => {
+    lastActivityRef.current = Date.now();
+    if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+    idleTimerRef.current = setTimeout(() => {
+      if (activeRef.current && Date.now() - lastActivityRef.current >= LIVE_IDLE_MS) {
+        endCallRef.current('Call ended after 5 minutes with no speech. Start a new call any time.');
+      }
+    }, LIVE_IDLE_MS);
+  }, []);
+
+  const armCap = useCallback(() => {
+    if (capTimerRef.current) clearTimeout(capTimerRef.current);
+    capTimerRef.current = setTimeout(() => {
+      endCallRef.current('Call ended after 30 minutes — the live session cap. Start a new call any time.');
+    }, LIVE_SESSION_MAX_MS);
+  }, []);
+
+  // The delegation answer: the surface's existing chat backend, exactly as
+  // Converse calls it. The model speaks the reply via commentary.append;
+  // if the channel is gone, the text lands in the chat thread instead.
+  // A delegation never throws: a failed chat turns into a short spoken
+  // retry line, not a dead call.
+  const delegateTurn = useCallback(async (userText) => {
     try {
       if (!convoRef.current) {
-        const res = await base44.functions.invoke('createConversation', { title: text.slice(0, 40) });
+        const res = await base44.functions.invoke('createConversation', { title: String(userText || '').slice(0, 40) });
         convoRef.current = (res?.data || res || {}).id || null;
       }
-      if (!activeRef.current || gen !== genRef.current) return;
-      const now = Date.now();
-      appendTurn({ id: 'call-user-' + now, role: 'user', content: text, conversation_id: convoRef.current, fresh: true });
       const result = await base44.functions.invoke('chatWithLumina', {
-        conversation_id: convoRef.current, message: text, file_urls: [], attachments: [],
+        conversation_id: convoRef.current, message: userText, file_urls: [], attachments: [],
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        live_search: /\b(weather|news|today|current|latest|price|market|search|score|stock)\b/i.test(text),
+        live_search: LIVE_SEARCH_HINT.test(userText),
         explicit_context: { document_ids: [], conversation_ids: [] },
       });
-      if (!activeRef.current || gen !== genRef.current) return; // ended mid-turn: no ghost speech
-      const content = result?.data?.content || 'I could not get a reply. Try again.';
-      const msg = { id: 'call-assistant-' + now, role: 'assistant', content, conversation_id: convoRef.current, fresh: true };
-      spokenIdsRef.current.add(msg.id);
-      appendTurn(msg);
-      setReply(speechText(content));
-      speak(content, () => { if (activeRef.current && !mutedRef.current) micRef.current?.restart(); });
+      return result?.data?.content || '';
     } catch {
-      if (activeRef.current && gen === genRef.current) { setReply('That turn did not go through. Say it again or type below.'); if (!mutedRef.current) micRef.current?.restart(); }
-    } finally {
-      sendingRef.current = false; setSending(false);
-      // Answer what was queued while thinking; the new reply's speech
-      // replaces the one being talked over. Mic loop stays alive either way.
-      const queued = queuedTurnRef.current; queuedTurnRef.current = '';
-      if (queued && activeRef.current && gen === genRef.current) {
-        stopSpeakingRef.current?.();
-        setTimeout(() => submitTurnRef.current?.(queued), 50);
-      } else if (activeRef.current && !mutedRef.current) {
-        micRef.current?.restart();
-      }
+      return '';
     }
-  }, [appendTurn, speak]);
-  const submitTurnRef = useRef(submitTurn); submitTurnRef.current = submitTurn;
-  const stopSpeakingRef = useRef(stopSpeaking); stopSpeakingRef.current = stopSpeaking;
+  }, []);
 
-  const mic = useSpeechInput({
-    continuous: true, // a call keeps listening turn after turn until hang-up/mute
-    onTranscript: (t) => setTranscript(t),
-    onAutoSubmit: (t) => submitTurn(t),
-    onBargeIn: () => { stopSpeaking(); },
-    getSpoken,
-  });
-  const micRef = useRef(mic); micRef.current = mic;
-  useVoiceOnset({ active: active && !muted, speaking, onOnset: () => { micRef.current?.callerStarted(); stopSpeaking(); micRef.current?.restart(); } });
-  useWakeLock(active);
+  const openSession = useCallback((gen) => {
+    const session = createLiveVoiceSession({
+      mintSession,
+      voice: loadVoice(), // 'lbc_voice' key; nova -> marin via the server map
+      instructions: twinInstructions(), // the same twin prompt the text chat uses
+      onStatus: (s) => { if (gen === genRef.current) setStatus(s); },
+      onAssistantSpeakingChange: (on) => { if (gen === genRef.current) setSpeaking(on); },
+      onConnectionStateChange: (cs) => {
+        if (gen !== genRef.current) return;
+        if (cs === 'failed' || cs === 'disconnected') handleConnectionDropRef.current?.();
+      },
+      onUserTranscript: (text) => { if (gen !== genRef.current) return; noteActivity(); bridgeTurn('user', text); },
+      onAssistantTranscript: (text) => { if (gen !== genRef.current) return; noteActivity(); setLastReply(text); bridgeTurn('assistant', text); },
+      onDelegation: async ({ delegationId, userText }) => {
+        if (gen !== genRef.current) return;
+        noteActivity();
+        const reply = (await delegateTurn(userText)) || "Sorry — I didn't catch that. Could you say it again?";
+        if (gen !== genRef.current) return;
+        const ok = liveRef.current?.appendDelegationResult(delegationId, reply, { speak: true });
+        if (!ok) bridgeTurn('assistant', reply);
+      },
+      onError: ({ message }) => {
+        if (gen !== genRef.current) return;
+        liveRef.current = null;
+        clearTimers();
+        setCallError(message || 'Live voice unavailable — type below instead.');
+        setStatus('error');
+        // The call panel stays open on the plain status line; the text
+        // chat is the fallback. End (below) closes the panel.
+      },
+    });
+    liveRef.current = session;
+  }, [bridgeTurn, delegateTurn, noteActivity, clearTimers]);
 
-  // Watchdog: whatever path a turn took (dropped callback, speech-service
-  // hiccup, TTS that never reported done), an unmuted live call must end
-  // up listening again. restart() is a no-op while a session is running
-  // or after a terminal mic error (that one shows the retry/type box).
+  // One automatic reconnect when the connection drops (for example after
+  // the app was hidden or the phone locked). A second drop ends in the
+  // plain error line above, not an endless retry loop.
+  const handleConnectionDrop = useCallback(() => {
+    if (!activeRef.current || reconnectsRef.current >= 1) return;
+    reconnectsRef.current += 1;
+    setStatus('reconnecting');
+    if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+    reconnectTimerRef.current = setTimeout(() => {
+      if (!activeRef.current) return;
+      const gen = genRef.current;
+      try { liveRef.current?.end(); } catch { /* already ended */ }
+      liveRef.current = null;
+      openSession(gen);
+      noteActivity();
+    }, LIVE_RECONNECT_DELAY_MS);
+  }, [openSession, noteActivity]);
+  handleConnectionDropRef.current = handleConnectionDrop;
+
+  const startLiveCall = useCallback((convoId) => {
+    if (activeRef.current) return;
+    const gen = genRef.current + 1; genRef.current = gen;
+    convoRef.current = convoId || null;
+    activeRef.current = true; mutedRef.current = false;
+    reconnectsRef.current = 0;
+    setMuted(false); setCallError(''); setLastReply(''); setSpeaking(false);
+    setExpanded(true); setActive(true); setStatus('connecting');
+    lastActivityRef.current = Date.now();
+    openSession(gen);
+    armCap();
+    noteActivity();
+  }, [openSession, armCap, noteActivity]);
+
+  // Background / return handling. iOS Safari suspends the page (and its
+  // mic) when the app is backgrounded or the phone locks, so a call cannot
+  // be relied on to continue while away — but while the call is visible
+  // the audio keeps playing, and on return we resume playback and
+  // reconnect once if the connection died.
   useEffect(() => {
-    if (!active || muted) return;
-    const id = setInterval(() => { if (activeRef.current && !mutedRef.current) micRef.current?.restart(); }, 2000);
-    return () => clearInterval(id);
-  }, [active, muted]);
+    const onReturn = () => {
+      if (!activeRef.current || document.visibilityState !== 'visible') return;
+      liveRef.current?.resumeAudio?.();
+      const cs = liveRef.current?.getConnectionState?.();
+      if (cs === 'disconnected' || cs === 'failed' || cs === 'closed') handleConnectionDropRef.current?.();
+    };
+    document.addEventListener('visibilitychange', onReturn);
+    window.addEventListener('pageshow', onReturn);
+    return () => { document.removeEventListener('visibilitychange', onReturn); window.removeEventListener('pageshow', onReturn); };
+  }, []);
 
   // Auto-collapse (never end) on page switch.
   const firstPath = useRef(location.pathname);
@@ -121,22 +239,10 @@ export function CallProvider({ children }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [active]);
 
-  const startCall = useCallback((convoId) => {
-    unlock(); genRef.current++; queuedTurnRef.current = ''; convoRef.current = convoId || null;
-    activeRef.current = true; mutedRef.current = false;
-    setMuted(false); setReply(''); setTranscript(''); setExpanded(true); setActive(true);
-    const gen = genRef.current;
-    setTimeout(() => { if (activeRef.current && gen === genRef.current && !mutedRef.current) micRef.current?.start(); }, 100);
-  }, [unlock]);
-  const endCall = useCallback(() => {
-    genRef.current++; queuedTurnRef.current = ''; activeRef.current = false; stopSpeaking(); micRef.current?.stop();
-    sendingRef.current = false;
-    setActive(false); setMuted(false); mutedRef.current = false;
-    setTranscript(''); setReply(''); setTyped(''); setSending(false);
-  }, [stopSpeaking]);
   const toggleMute = useCallback(() => {
-    if (mutedRef.current) { mutedRef.current = false; setMuted(false); micRef.current?.start(); }
-    else { mutedRef.current = true; setMuted(true); micRef.current?.stop(); }
+    if (!activeRef.current) return;
+    const next = !mutedRef.current; mutedRef.current = next; setMuted(next);
+    liveRef.current?.mute(next);
   }, []);
   const registerBridge = useCallback((fn) => {
     bridgeRef.current = fn;
@@ -144,18 +250,12 @@ export function CallProvider({ children }) {
     return () => { if (bridgeRef.current === fn) bridgeRef.current = null; };
   }, []);
   const rebind = useCallback((id) => { convoRef.current = id || null; }, []);
-  const speakExternal = useCallback((msg) => {
-    if (!activeRef.current || !msg?.id || spokenIdsRef.current.has(msg.id)) return;
-    if (/^(Checking|Opening|Searching|Working on)\b.*…$/.test(String(msg.content || '').trim())) return; // placeholder, final replaces same id
-    spokenIdsRef.current.add(msg.id);
-    setReply(speechText(msg.content || ''));
-    speak(msg.content || '', () => { if (activeRef.current && !mutedRef.current) micRef.current?.restart(); });
-  }, [speak]);
 
-  const status = muted ? 'Microphone muted' : speaking ? 'Speaking…' : sending ? 'Thinking…' : mic.listening ? 'Listening…' : mic.error ? 'Microphone unavailable' : 'On call';
+  const statusText = callError || (muted ? 'Microphone muted' : status === 'requesting-mic' ? 'Allow the microphone…' : status === 'connecting' ? 'Connecting live voice…' : status === 'reconnecting' ? 'Connection dropped — reconnecting…' : status === 'live' ? (speaking ? 'Speaking…' : 'Live — speak freely') : status === 'ended' ? 'Call ended' : 'On call');
+  const avatarState = speaking ? 'speaking' : status === 'connecting' || status === 'reconnecting' ? 'thinking' : status === 'live' && !muted ? 'listening' : 'idle';
   const btn = 'min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center border border-border bg-card text-foreground active:scale-95';
   return (
-    <CallCtx.Provider value={{ active, expanded, setExpanded, muted, speaking, listening: mic.listening, startCall, endCall, toggleMute, registerBridge, rebind, speakExternal, convoId: () => convoRef.current }}>
+    <CallCtx.Provider value={{ active, expanded, setExpanded, muted, speaking, listening: active && !muted && status === 'live', startLiveCall, endCall, toggleMute, registerBridge, rebind, convoId: () => convoRef.current }}>
       {children}
       {active && (expanded ? (
         <aside role="complementary" aria-label="LBC AI call" className="fixed right-0 top-0 z-[45] h-full w-[min(92vw,380px)] bg-background/95 backdrop-blur border-l border-border shadow-2xl flex flex-col items-center px-5 py-6 overflow-y-auto">
@@ -163,23 +263,30 @@ export function CallProvider({ children }) {
             {location.pathname !== '/' && <button type="button" className="min-h-[44px] px-3 rounded-full border border-border text-xs" onClick={() => navigate(convoRef.current ? `/?c=${convoRef.current}` : '/')}>Back to chat</button>}
             <button type="button" aria-expanded="true" aria-label="Collapse call" className={btn} onClick={() => setExpanded(false)}><ChevronDown className="w-5 h-5" /></button>
           </div>
-          <LbcAvatar state={speaking ? 'speaking' : sending ? 'thinking' : mic.listening && !muted ? 'listening' : 'idle'} size={88} label="LBC AI" />
+          <LbcAvatar state={avatarState} size={88} label="LBC AI" />
           <p className="font-serif text-2xl mt-3">LBC AI</p>
-          <p className="text-sm text-muted-foreground mb-4" aria-live="polite">{status}</p>
-          <CallCaption micError={mic.error} onRetryMic={() => mic.start()} transcript={mic.listening ? transcript : ''} reply={sending ? '' : reply} />
-          {mic.error && <CallTypeBox value={typed} onChange={setTyped} disabled={sending} onSend={() => { const t = typed; setTyped(''); submitTurn(t); }} />}
+          <p className="text-sm text-muted-foreground mb-4" aria-live="polite">{statusText}</p>
+          {callError && (
+            <div role="alert" className="max-w-xs px-6 text-center">
+              <p className="text-sm text-destructive">{callError}</p>
+              <p className="text-xs text-muted-foreground mt-2">Type below instead — the chat is still here.</p>
+            </div>
+          )}
+          {!callError && lastReply && (
+            <p className="max-w-md max-h-40 overflow-y-auto scrollbar-minimal px-6 text-center text-sm leading-relaxed text-muted-foreground">{lastReply}</p>
+          )}
           <div className="flex gap-6 mt-auto pt-6">
-            <button type="button" aria-pressed={muted} aria-label={muted ? 'Unmute microphone' : 'Mute microphone'} className={btn + ' w-14 h-14'} onClick={toggleMute}>{muted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}</button>
-            <button type="button" aria-label="End call" className="w-14 h-14 rounded-full flex items-center justify-center bg-destructive text-destructive-foreground active:scale-95" onClick={endCall}><PhoneOff className="w-5 h-5" /></button>
+            <button type="button" aria-pressed={muted} aria-label={muted ? 'Unmute microphone' : 'Mute microphone'} className={btn + ' w-14 h-14'} onClick={toggleMute}>{muted ? <MicOff className="w-5 h-5" /> : <Mic className="w-4 h-4" />}</button>
+            <button type="button" aria-label="End call" className="w-14 h-14 rounded-full flex items-center justify-center bg-destructive text-destructive-foreground active:scale-95" onClick={() => endCall()}><PhoneOff className="w-5 h-5" /></button>
           </div>
         </aside>
       ) : (
         <div role="complementary" aria-label="LBC AI call" className="fixed right-3 z-[45] flex items-center gap-2 rounded-full border border-border bg-background/95 backdrop-blur shadow-2xl pl-2 pr-1 py-1 max-w-[92vw]" style={{ bottom: 'calc(4.5rem + env(safe-area-inset-bottom))' }}>
-          <LbcAvatar state={speaking ? 'speaking' : 'idle'} size={36} label="LBC AI" />
-          <span className="text-xs text-muted-foreground truncate max-w-[140px]" aria-live="polite">{reply || status}</span>
+          <LbcAvatar state={avatarState} size={36} label="LBC AI" />
+          <span className="text-xs text-muted-foreground truncate max-w-[140px]" aria-live="polite">{callError || lastReply || statusText}</span>
           <button type="button" aria-pressed={muted} aria-label={muted ? 'Unmute microphone' : 'Mute microphone'} className={btn} onClick={toggleMute}>{muted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}</button>
           <button type="button" aria-expanded="false" aria-label="Expand call" className={btn} onClick={() => setExpanded(true)}><ChevronUp className="w-4 h-4" /></button>
-          <button type="button" aria-label="End call" className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center bg-destructive text-destructive-foreground" onClick={endCall}><PhoneOff className="w-4 h-4" /></button>
+          <button type="button" aria-label="End call" className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center bg-destructive text-destructive-foreground" onClick={() => endCall()}><PhoneOff className="w-4 h-4" /></button>
         </div>
       ))}
     </CallCtx.Provider>
