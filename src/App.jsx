@@ -1,5 +1,5 @@
 import React, { Suspense } from 'react';
-import { lazyRetry, withTimeout } from '@/lib/lazyRetry';
+import { lazyRetry } from '@/lib/lazyRetry';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import { Toaster } from "@/components/ui/toaster";
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -9,7 +9,6 @@ import PageNotFound from '@/lib/PageNotFound';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
 import AppShell from '@/components/layout/AppShell';
-import { base44 } from '@/api/base44Client';
 import RootGate from '@/components/RootGate';
 import { CallProvider } from '@/components/call/CallProvider';
 import BrandLogo from '@/components/brand/BrandLogo';
@@ -23,7 +22,6 @@ const Agents = lazyRetry(() => import('@/pages/Agents'));
 const Build = lazyRetry(() => import('@/pages/Build'));
 const KnowledgeSources = lazyRetry(() => import('@/pages/KnowledgeSources'));
 const Dashboard = lazyRetry(() => import('@/pages/Dashboard'));
-const LBCCommandCenter = lazyRetry(() => import('@/pages/LBCCommandCenter'));
 const Pricing = lazyRetry(() => import('@/pages/Pricing'));
 const Terminal = lazyRetry(() => import('@/pages/Terminal'));
 const Settings = lazyRetry(() => import('@/pages/Settings'));
@@ -43,21 +41,6 @@ const Loading = () => (
     <div className="w-8 h-8 border-4 border-slate-200 border-t-slate-800 rounded-full animate-spin"></div>
   </div>
 );
-
-// Server-verified admin gate for the Operations workspace. Founder-only gating
-// remains enforced inside the backend functions; the client only checks the
-// user role (no founder PII in client source).
-function AdminGate({ children }) {
-  const [state, setState] = React.useState('loading');
-  React.useEffect(() => {
-    withTimeout(base44.auth.me())
-      .then(u => setState(u?.role === 'admin' ? 'allowed' : 'denied'))
-      .catch(() => setState('denied'));
-  }, []);
-  if (state === 'loading') return <Loading />;
-  if (state === 'denied') return <Navigate to="/" replace />;
-  return children;
-}
 
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isLoadingPublicSettings, authError, navigateToLogin } = useAuth();
@@ -100,7 +83,7 @@ const AuthenticatedApp = () => {
           <Route path="/build" element={<Build />} />
           <Route path="/knowledge" element={<KnowledgeSources />} />
           <Route path="/projects" element={<Dashboard />} />
-          <Route path="/operations" element={<AdminGate><LBCCommandCenter /></AdminGate>} />
+          <Route path="/operations" element={<Navigate to="/" replace />} />
           <Route path="/pricing" element={<Pricing />} />
           <Route path="/terminal" element={<Terminal />} />
           <Route path="/settings" element={<Settings />} />
@@ -120,10 +103,10 @@ const AuthenticatedApp = () => {
           <Route path="/resources" element={<Navigate to="/knowledge" replace />} />
           <Route path="/dashboard" element={<Navigate to="/projects" replace />} />
           <Route path="/github" element={<GitHub />} />
-          <Route path="/vps" element={<Navigate to="/operations" replace />} />
-          <Route path="/deploy" element={<Navigate to="/operations" replace />} />
-          <Route path="/lbc-command-center" element={<Navigate to="/operations" replace />} />
-          <Route path="/lbc-deployment" element={<Navigate to="/operations" replace />} />
+          <Route path="/vps" element={<Navigate to="/" replace />} />
+          <Route path="/deploy" element={<Navigate to="/" replace />} />
+          <Route path="/lbc-command-center" element={<Navigate to="/" replace />} />
+          <Route path="/lbc-deployment" element={<Navigate to="/" replace />} />
           <Route path="/pulse" element={<Navigate to="/knowledge" replace />} />
         </Route>
         <Route path="*" element={<PageNotFound />} />
