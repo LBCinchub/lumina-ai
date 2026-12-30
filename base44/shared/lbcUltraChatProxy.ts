@@ -24,7 +24,7 @@ export const UPSTREAM_RESPONSES_URL = 'https://api.openai.com/v1/responses';
 export const VALID_REASONING_EFFORTS = ['low', 'medium', 'high', 'xhigh'];
 export const DEFAULT_REASONING_EFFORT = 'medium';
 export const MAX_TOKENS_CAP = 8192;
-export const MAX_MESSAGES = 2000;
+export const MAX_MESSAGES = 8000;
 export const MAX_TOOLS = 128;
 // Request-size caps. The raw body is capped while it is read (streamed, so an
 // oversize body is refused without buffering it whole); message *text* is
