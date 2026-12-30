@@ -82,10 +82,14 @@ export default function Converse() {
   const [deepSearchOpen, setDeepSearchOpen] = useState(false);
   const [docOpen, setDocOpen] = useState(false);
   const [browserPanel, setBrowserPanel] = useState(null); // {url, key}
-  // Live search defaults OFF every session/reload and on New Chat: the
-  // toggle permits search for current/search prompts, it never sticks on.
-  const [liveSearch, setLiveSearch] = useState(false);
-  useEffect(() => { try { localStorage.removeItem('lbc-live-search'); } catch {} }, []);
+  // Live search defaults ON (Move 1): the server treats it as on
+  // unless explicitly turned off, so the toggle reflects reality and
+  // is an opt-out, not a per-chat opt-in. An explicit off is persisted
+  // and respected across reloads and New Chat.
+  const [liveSearch, setLiveSearch] = useState(() => {
+    try { return localStorage.getItem('lbc-live-search') !== 'false'; } catch { return true; }
+  });
+  useEffect(() => { try { localStorage.setItem('lbc-live-search', liveSearch ? 'true' : 'false'); } catch {} }, [liveSearch]);
   const { logInteraction } = useTwinLearning();
 
 
@@ -207,7 +211,6 @@ export default function Converse() {
     activeIdRef.current = null; setActiveId(null);
     setMessages([]); setSisterMessages([]); setCurrentContext('yours');
     setInput(''); try { sessionStorage.removeItem('lbc-draft:new'); } catch {}
-    setLiveSearch(false);
     setBrowserPanel(null); lastInlineRef.current = null; composerRef.current?.clearAttachments?.(); setSelectedContext({ documents: [], conversations: [] });
     setIsLoadingMessages(false); call?.rebind(null);
     setSearchParams({}, { replace: true });
@@ -345,7 +348,7 @@ export default function Converse() {
             attachments: serverAttachmentMeta,
             inline_images: inlineImages,
             timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-            live_search: liveSearch, // toggle only — search intent must not override an off toggle; server gate auto-searches explicit search/price/weather asks
+            live_search: liveSearch, // toggle is an opt-out — the server defaults live search on; the intent gate still decides whether a given message searches
             explicit_context: {
               document_ids: selectedContext.documents.map(d => d.id),
               conversation_ids: selectedContext.conversations.map(c => c.id)

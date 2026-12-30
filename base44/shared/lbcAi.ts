@@ -211,13 +211,19 @@ export async function invokeLbcAi(client: any, params: InvokeLbcAiParams): Promi
       const searchBudgetMs = Math.max(5000, Math.min(
         Number((params as any).search_budget_ms) > 0 ? Number((params as any).search_budget_ms) : 35000,
         startedAt + turnMs - Date.now() - reserveMs));
-      const sources = await hostedLiveSearch(query, fetch, { timezone: (params as any).timezone, skipWeather: true, budgetMs: searchBudgetMs, onProvider: (p: string) => { searchProvider = p; } }).catch(() => []);
+      // hostedLiveSearch reports a structured outcome (Move 1): the
+      // specific failure code (openai_search_timeout,
+      // search_providers_blocked, ...) lands in live_search.error_code
+      // instead of the generic 'no_citable_sources', so a live failure
+      // says which stage died. The user-facing note stays generic.
+      let searchOutcome: { failureCode?: string } | undefined;
+      const sources = await hostedLiveSearch(query, fetch, { timezone: (params as any).timezone, skipWeather: true, budgetMs: searchBudgetMs, onProvider: (p: string) => { searchProvider = p; }, onSearchOutcome: (o) => { searchOutcome = o; } }).catch(() => []);
       if (sources.length) {
         citeSources = sources;
         onLiveSearchStatus?.({ requested: true, used: true, degraded: false, provider: searchProvider, sources: sources.map(x => x.url) });
         params = { ...params, add_context_from_internet: false, prompt: String(params.prompt || '') + sourcesPromptBlock(sources, currentDateLine(Date.now(), (params as any).timezone)) };
       } else {
-        onLiveSearchStatus?.({ requested: true, used: false, degraded: true, error_code: 'no_citable_sources' });
+        onLiveSearchStatus?.({ requested: true, used: false, degraded: true, error_code: searchOutcome?.failureCode || 'no_citable_sources' });
         params = { ...params, add_context_from_internet: false, prompt: String(params.prompt || '') + '\n\n' + currentDateLine(Date.now(), (params as any).timezone) + '\nNote: live search returned no relevant citable sources. Say so plainly and do not invent current facts or citations.' };
       }
     }

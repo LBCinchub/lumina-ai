@@ -1,5 +1,5 @@
 import { invokeLbcAi } from '../../shared/lbcAi.ts';
-import { currentDateLine, isWeatherQuery, needsLiveSearch, shouldLiveSearch, stripInternalLeaks } from '../../shared/liveSearch.ts';
+import { currentDateLine, isWeatherQuery, needsLiveSearch, parseLiveSearchFlag, shouldLiveSearch, stripInternalLeaks } from '../../shared/liveSearch.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 import { isFounderEmail, isAdmin, OWNER_AUTHORITY_PROMPT, isAllowedRepo, issueConfirmation, writeAudit } from '../../shared/security.ts';
 import { detectCodeFixIntent, handleCodeFix } from '../../shared/githubCodeFix.ts';
@@ -161,7 +161,12 @@ export default async function(req) {
     const { conversation_id, message, file_urls, explicit_context, timezone, attachments, inline_images: inlineImagesRaw, live_search: liveSearchRaw } = await req.json();
     const inline_images = sanitizeInlineImages(inlineImagesRaw);
     const droppedInline = (Array.isArray(inlineImagesRaw) ? inlineImagesRaw.length : 0) - inline_images.length;
-    const live_search = liveSearchRaw === true || liveSearchRaw === 'true' || liveSearchRaw === 1;
+    // Live search is ON unless explicitly turned off (Move 1): absent or
+    // null (older clients, voice turns, any caller that does not send
+    // the flag) means on; only an explicit false / 'false' / 0 opts
+    // out. shouldLiveSearch still gates intent — greetings and
+    // build/create requests never search.
+    const live_search = parseLiveSearchFlag(liveSearchRaw);
     let liveSearchStatus = { requested: live_search, used: false, degraded: false, reason: live_search && file_urls?.length ? 'attachments_pause_live_search' : undefined };
     let visionStatus = { vision_used: false, images: 0, denial_retry: false };
     let providerStatus = { provider: 'none' }; // diagnostics: agent|lbc|deterministic|search|none
@@ -364,8 +369,11 @@ export default async function(req) {
     // Model Tier, the user's own choice in Settings: 'highest' answers with the
     // main model, which cannot search, so per-message live web search is off.
     // Attachments and live web search are never combined in one call.
-    // Explicit live-search toggle permits search for current/search
-    // prompts (incl. "prices"); it does not force search otherwise.
+    // Live search defaults ON server-side (parseLiveSearchFlag): the
+    // toggle is an explicit opt-out, not a per-chat opt-in. The intent
+    // gate below still applies — greetings and build/create requests
+    // never search, and a message with no current-fact intent doesn't
+    // search either.
     const liveWeb = webEnabled && !hasPhoto && shouldLiveSearch(msgStr, live_search === true);
     // Follow-up about an earlier photo with nothing re-attached: be honest
     // (client resends the last inline photo when it still has it).

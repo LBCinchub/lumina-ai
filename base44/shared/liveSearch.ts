@@ -10,6 +10,56 @@
 import { openAiWebSearch } from './openAiAgent.ts';
 export interface LiveSource { title: string; url: string; snippet: string }
 
+// Structured outcome of one hostedLiveSearch call, reported via
+// opts.onSearchOutcome. The return value stays LiveSource[] (empty
+// means "no citable sources"), but callers no longer have to guess
+// WHY: the outcome names the failing stage and the specific code, so
+// the chat can report honestly instead of failing silently.
+export interface LiveSearchOutcome {
+  ok: boolean;
+  provider?: string; // 'openai_search' | 'hosted_search' | 'open-meteo'
+  sources: number;
+  openAi?: { attempts: number; code?: string; retryable: boolean };
+  scrapers?: { attempted: number; blocked: number; returned: number };
+  failureCode?: string; // specific code when ok === false (see hostedLiveSearch)
+}
+
+// Default per-attempt OpenAI web_search timeout (ms). The Dec 27, 2026
+// 9:34 PM live failure was openai_search_timeout at the old 25s cap;
+// the same query passed at 9:37 PM, so the failure is latency
+// variance, not a systematically too-short cap — 30s buys margin
+// without stacking a second full attempt onto the turn.
+export const OPENAI_SEARCH_TIMEOUT_MS = 30000;
+// Minimum budget left (ms) to spend on a second OpenAI attempt. A
+// full-timeout failure inside the standard 35s budget leaves ~3s, so
+// no retry fires there by design — the retry covers fast failures
+// (5xx/unreachable/429), not a second 30s wait the turn cannot afford.
+export const OPENAI_SEARCH_RETRY_MIN_BUDGET_MS = 12000;
+export const OPENAI_SEARCH_RETRY_DELAY_MS = 500;
+
+// Server default for the live_search flag (chatWithLumina entry): ON
+// unless explicitly turned off. Absent/undefined/null (older clients,
+// voice turns, any caller that does not send the flag) means on.
+export function parseLiveSearchFlag(raw: unknown): boolean {
+  return !(raw === false || raw === 'false' || raw === 0 || raw === '0');
+}
+
+// Retryable OpenAI search failures: transient provider-side problems.
+// Auth/config errors (invalid_api_key, not_configured, 400s) are never
+// retried — a second attempt with the same key fails identically.
+export function isRetryableOpenAiSearchCode(code: unknown): boolean {
+  return /^openai_search_(timeout|unreachable|server_error|rate_limit_exceeded|http_(429|500|502|503|504))$/.test(String(code || ''));
+}
+
+// A scraper page that is a bot wall, not a results page: captcha/403
+// bodies parse to zero sources but are a blocked fallback, not "no
+// results exist". Heuristic markers only — never the query or key.
+export function looksLikeCaptchaBlock(body: string): boolean {
+  // Includes the Dec 27, 2026 live marker: DuckDuckGo's
+  // "Unfortunately, bots use DuckDuckGo too…" wall.
+  return /captcha|are you a robot|unusual traffic|anomaly|attention required|verify (you are|you're) (a )?human|automated (access|requests)|please verify|bots use duckduckgo/i.test(String(body || '').slice(0, 4000));
+}
+
 const strip = (s: string) => s.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
 
 export function parseDuckDuckGo(html: string): LiveSource[] {
@@ -390,6 +440,10 @@ export function needsLiveSearch(message: string): boolean {
 // ("search tire prices in Toronto", "… cite sources"). A bare price
 // ask respects an off toggle. Build/create requests and
 // greeting-only messages never search.
+// Move 1: the server treats the toggle as ON unless explicitly off
+// (parseLiveSearchFlag), so `explicit` is true for every caller that
+// does not opt out — the gate above is what keeps greetings and
+// build/create requests from searching.
 export function shouldLiveSearch(message: string, explicit: boolean): boolean {
   const m = String(message || '');
   if (!m.trim() || isGreetingOnly(m)) return false;
@@ -657,12 +711,13 @@ function pickSources(query: string, sources: LiveSource[]): LiveSource[] {
   return [...strict, ...extras].slice(0, 4);
 }
 
-export async function hostedLiveSearch(query: string, fetchFn: typeof fetch = fetch, opts:{now?:number,timezone?:string,skipWeather?:boolean,openAiEnv?:Record<string,string>,openAiKey?:string,openAiTimeoutMs?:number,disableOpenAi?:boolean,budgetMs?:number,onProvider?:(provider:string)=>void}={}): Promise<LiveSource[]> {
-  if (!String(query||'').trim()) return [];
-  if(!opts.skipWeather){const w=await weatherSource(query,fetchFn,opts.timezone); if(w.length){opts.onProvider?.('open-meteo');return w;}}
+export async function hostedLiveSearch(query: string, fetchFn: typeof fetch = fetch, opts:{now?:number,timezone?:string,skipWeather?:boolean,openAiEnv?:Record<string,string>,openAiKey?:string,openAiTimeoutMs?:number,disableOpenAi?:boolean,budgetMs?:number,onProvider?:(provider:string)=>void,onSearchOutcome?:(outcome:LiveSearchOutcome)=>void,openAiRetryDelayMs?:number}={}): Promise<LiveSource[]> {
+  const report = (outcome: LiveSearchOutcome) => { try { opts.onSearchOutcome?.(outcome); } catch { /* diagnostics only */ } };
+  if (!String(query||'').trim()) { report({ ok: false, sources: 0, failureCode: 'empty_query' }); return []; }
+  if(!opts.skipWeather){const w=await weatherSource(query,fetchFn,opts.timezone); if(w.length){opts.onProvider?.('open-meteo'); report({ ok: true, provider: 'open-meteo', sources: w.length }); return w;}}
   // Weather with no place: degrade (no sources) rather than returning
   // whichever city a search engine guesses.
-  if(isWeatherQuery(query)&&!weatherPlace(query,opts.timezone))return [];
+  if(isWeatherQuery(query)&&!weatherPlace(query,opts.timezone)){ report({ ok: false, sources: 0, failureCode: 'weather_no_place' }); return []; }
   const rewritten=rewriteSearchQuery(query,opts.now,opts.timezone); const q = encodeURIComponent(rewritten);
   // Primary: OpenAI web search on the owner's key. Weather is excluded
   // outright — deterministic weather above (or its scraper fallback
@@ -671,26 +726,43 @@ export async function hostedLiveSearch(query: string, fetchFn: typeof fetch = fe
   // OpenAI failure (no key, auth, timeout, no citable URLs) falls
   // through to the scrapers, then to the honest no-sources degrade.
   // Total search budget (OpenAI + scraper fallback together), so a
-  // slow OpenAI search cannot stack 25s + 8s on top of synthesis.
+  // slow OpenAI search cannot stack 30s + 8s on top of synthesis.
   // Default 35s; invokeLbcAi passes a budget derived from the turn's
   // remaining deadline. Scrapers only get what is left.
   const budgetMs = opts.budgetMs && opts.budgetMs > 0 ? opts.budgetMs : 35000;
   const searchDeadline = Date.now() + budgetMs;
   const budgetLeft = () => searchDeadline - Date.now();
   let openAiSources: LiveSource[] = [];
+  let openAiAttempts = 0;
+  let openAiLastCode: string | undefined;
   if (!opts.disableOpenAi && !isWeatherQuery(query)) {
-    try {
-      openAiSources = await openAiWebSearch(rewritten, {
-        fetchFn, env: opts.openAiEnv, key: opts.openAiKey,
-        timeoutMs: Math.max(1000, Math.min(opts.openAiTimeoutMs ?? 25000, budgetLeft() - 2000)),
-        timezone: opts.timezone,
-      });
-      const picked = pickSources(query, openAiSources);
-      if (picked.length) { opts.onProvider?.('openai_search'); return picked; }
-    } catch (e: any) {
-      // Code/status only — never the key or the query.
-      try { console.warn('[liveSearch] openai search failed:', String(e?.code || e?.status || 'error')); } catch { /* logging only */ }
-      openAiSources = [];
+    // One retry on transient provider failures, only when the turn
+    // budget still has room for a real second attempt. A call that
+    // succeeded but whose sources the relevance filter dropped is not
+    // retried — the same call cannot fix that.
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      openAiAttempts = attempt;
+      try {
+        openAiSources = await openAiWebSearch(rewritten, {
+          fetchFn, env: opts.openAiEnv, key: opts.openAiKey,
+          timeoutMs: Math.max(1000, Math.min(opts.openAiTimeoutMs ?? OPENAI_SEARCH_TIMEOUT_MS, budgetLeft() - 2000)),
+          timezone: opts.timezone,
+        });
+        openAiLastCode = undefined;
+        const picked = pickSources(query, openAiSources);
+        if (picked.length) { opts.onProvider?.('openai_search'); report({ ok: true, provider: 'openai_search', sources: picked.length, openAi: { attempts: openAiAttempts, retryable: false } }); return picked; }
+        break;
+      } catch (e: any) {
+        // Code/status only — never the key or the query.
+        openAiLastCode = String(e?.code || e?.status || 'error');
+        const retryable = isRetryableOpenAiSearchCode(openAiLastCode);
+        try { console.warn('[liveSearch] openai search failed:', openAiLastCode, `attempt ${attempt}/2`); } catch { /* logging only */ }
+        openAiSources = [];
+        if (!retryable || attempt >= 2) break;
+        if (budgetLeft() < OPENAI_SEARCH_RETRY_MIN_BUDGET_MS) break;
+        const delay = Math.max(0, Math.min(opts.openAiRetryDelayMs ?? OPENAI_SEARCH_RETRY_DELAY_MS, budgetLeft() - 2000));
+        if (delay > 0) await new Promise(r => setTimeout(r, delay));
+      }
     }
   }
   const attempts: Array<[string, (t: string) => LiveSource[]]> = [
@@ -701,15 +773,22 @@ export async function hostedLiveSearch(query: string, fetchFn: typeof fetch = fe
   ];
   // Merge both providers and rank by relevance; first-provider-wins let a
   // weak DuckDuckGo page crowd out a precise Bing result (and vice versa).
+  // Scraper outcomes are counted, not swallowed: a 403/captcha wall is a
+  // blocked fallback, not "no results exist".
+  const scraperStats = { attempted: 0, blocked: 0, returned: 0 };
   const fetchProvider = async ([url, parse]: [string, (t: string) => LiveSource[]]): Promise<LiveSource[]> => {
     if (budgetLeft() < 1000) return []; // budget spent: degrade, don't stack latency
+    scraperStats.attempted++;
     const ctrl=new AbortController(); const timer=setTimeout(()=>ctrl.abort(),Math.min(8000, budgetLeft()));
     try {
       const res = await fetchFn(url, { signal: ctrl.signal, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; LBCUltra/1.0)', Accept: 'text/html,application/rss+xml', 'Accept-Language':'en-CA,en;q=0.9' } });
-      if (!res.ok) return [];
+      if (!res.ok) { scraperStats.blocked++; return []; }
       let body=''; const reader=res.body?.getReader?.(); if(reader){const dec=new TextDecoder();let n=0;while(n<512000){const{done,value}=await reader.read();if(done)break;n+=value.length;body+=dec.decode(value,{stream:true});}try{await reader.cancel();}catch{}}else body=(await res.text()).slice(0,512000);
-      return parse(body);
-    } catch { return []; } finally { clearTimeout(timer); }
+      if (looksLikeCaptchaBlock(body)) { scraperStats.blocked++; return []; }
+      const out = parse(body);
+      scraperStats.returned += out.length;
+      return out;
+    } catch { scraperStats.blocked++; return []; } finally { clearTimeout(timer); }
   };
   const merged = (await Promise.all(attempts.map(fetchProvider))).flat();
   const byUrl = new Map<string, LiveSource>();
@@ -718,8 +797,22 @@ export async function hostedLiveSearch(query: string, fetchFn: typeof fetch = fe
   // name so diagnostics say which route actually answered.
   for (const src of [...openAiSources, ...merged]) { const key = src.url.replace(/\/$/, ''); if (!byUrl.has(key)) byUrl.set(key, src); }
   const picked = pickSources(query, [...byUrl.values()]);
-  if (picked.length) opts.onProvider?.(picked.some(src => openAiSources.some(o => o.url === src.url)) ? 'openai_search' : 'hosted_search');
-  return picked;
+  const openAiOutcome = openAiAttempts ? { attempts: openAiAttempts, code: openAiLastCode, retryable: !!openAiLastCode && isRetryableOpenAiSearchCode(openAiLastCode) } : undefined;
+  if (picked.length) {
+    const provider = picked.some(src => openAiSources.some(o => o.url === src.url)) ? 'openai_search' : 'hosted_search';
+    opts.onProvider?.(provider);
+    report({ ok: true, provider, sources: picked.length, openAi: openAiOutcome, scrapers: scraperStats });
+    return picked;
+  }
+  // No citable sources anywhere: report exactly why, so the chat can
+  // answer honestly instead of failing silently. OpenAI's own code
+  // wins when it is specific; a fully blocked scraper fallback is its
+  // own state; otherwise the searches ran and the filter found
+  // nothing citable. No price is ever invented from this state.
+  const failureCode = openAiLastCode
+    || (scraperStats.attempted > 0 && scraperStats.blocked >= scraperStats.attempted ? 'search_providers_blocked' : 'no_citable_sources');
+  report({ ok: false, sources: 0, openAi: openAiOutcome, scrapers: scraperStats, failureCode });
+  return [];
 }
 
 export function sourcesPromptBlock(sources: LiveSource[], dateLine=''): string {
