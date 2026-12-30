@@ -82,10 +82,15 @@ export default function Converse() {
   const [deepSearchOpen, setDeepSearchOpen] = useState(false);
   const [docOpen, setDocOpen] = useState(false);
   const [browserPanel, setBrowserPanel] = useState(null); // {url, key}
-  // Live search defaults OFF every session/reload and on New Chat: the
-  // toggle permits search for current/search prompts, it never sticks on.
-  const [liveSearch, setLiveSearch] = useState(false);
-  useEffect(() => { try { localStorage.removeItem('lbc-live-search'); } catch {} }, []);
+  // Live search defaults ON (agreed always-on contract: server searches unless
+  // explicitly false). A saved off choice persists across New Chat and reload
+  // and is never wiped; toggling off still sends explicit live_search: false.
+  const [liveSearch, setLiveSearch] = useState(() => {
+    try { return localStorage.getItem('lbc-live-search') !== 'false'; } catch { return true; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('lbc-live-search', String(liveSearch)); } catch {}
+  }, [liveSearch]);
   const { logInteraction } = useTwinLearning();
 
 
