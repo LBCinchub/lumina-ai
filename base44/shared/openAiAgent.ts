@@ -282,7 +282,10 @@ export async function openAiWebSearch(query: string, opts: any = {}): Promise<Op
     }],
     tool_choice: 'required',
     input: `Search the web for: ${q}\n\nReport only facts the sources actually state. For prices, give the exact price, currency and retailer/seller for each. Cite every fact inline with its source. If sources disagree or a price is not shown, say so plainly — never invent a price, retailer or link.`,
-  }, { ...opts, timeoutMs: opts.timeoutMs ?? 25000 }, 'search');
+  // Default 30s per attempt (Move 1: was 25s — the Dec 27, 2026 live
+  // failure was openai_search_timeout at 25s). hostedLiveSearch caps
+  // this by the turn budget and retries once on transient failures.
+  }, { ...opts, timeoutMs: opts.timeoutMs ?? 30000 }, 'search');
   return parseOpenAiSearchResponse(payload).sources;
 }
 
