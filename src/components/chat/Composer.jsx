@@ -1,14 +1,17 @@
 import React, { useRef, useEffect, useImperativeHandle, forwardRef, useState } from 'react';
-import { ArrowUp, Paperclip, X, Image, Video, FileText, Eye, EyeOff } from 'lucide-react';
+import { ArrowUp, Paperclip, X, Image, Video, FileText, Eye, EyeOff, Mic, MicOff } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { base44 } from '@/api/base44Client';
 import { mergeRestoredAttachments } from '@/lib/chatComposer';
+import { useComposerDictation } from '@/hooks/useComposerDictation';
 import ReactMarkdown from 'react-markdown';
 
 // NOTE: the composer mic (one-shot dictation) was removed with the old
-// voice stack (Dec 29 2026 live-voice rebuild) — it ran on the deleted
-// useSpeechInput hook. This is a known removal for Tarek to decide on;
-// it was not silently rebuilt. Type, or use the live voice call.
+// voice stack (Dec 29 2026 live-voice rebuild) and restored the same day
+// on Tarek's yes (Dec 29 ~21:59 EST) as a minimal one-shot hook
+// (useComposerDictation) — browser SpeechRecognition, one recognition
+// per tap, no restart timer, no loop, no coupling to the live call.
+// Type, dictate, or use the live voice call.
 
 function AttachmentPreview({ attachments, onRemove }) {
   if (!attachments.length) return null;
@@ -49,6 +52,26 @@ const Composer = forwardRef(function Composer(
   const onChangeRef = useRef(onChange);
   useEffect(() => { onSubmitRef.current = onSubmit; }, [onSubmit]);
   useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
+
+  // One-shot dictation: the final transcript is appended to the current
+  // composer value via onChangeRef; failures show a short inline error.
+  const valueRef = useRef(value);
+  useEffect(() => { valueRef.current = value; }, [value]);
+  const [dictationError, setDictationError] = useState('');
+  const dictation = useComposerDictation({
+    onTranscript: (transcript) => {
+      const cur = valueRef.current || '';
+      const next = cur ? `${cur.replace(/\s+$/, '')} ${transcript}` : transcript;
+      onChangeRef.current(next);
+      setDictationError('');
+    },
+    onError: (message) => setDictationError(message),
+  });
+  const toggleDictation = () => {
+    setDictationError('');
+    if (dictation.listening) dictation.stop();
+    else dictation.start();
+  };
 
   // A failed send (onSubmit resolves false / rejects) restores its
   // attachments instead of silently losing the photo.
@@ -156,6 +179,7 @@ const Composer = forwardRef(function Composer(
         "focus-within:border-foreground/30 focus-within:shadow-[0_2px_20px_-8px_hsl(var(--foreground)/0.15)]",
       )}>
         {uploadError && <div role="alert" className="mx-4 mt-3 rounded-lg bg-red-500/10 border border-red-500/30 px-3 py-2 text-xs text-red-200">{uploadError}</div>}
+        {dictationError && <div role="alert" className="mx-4 mt-3 rounded-lg bg-red-500/10 border border-red-500/30 px-3 py-2 text-xs text-red-200">{dictationError}</div>}
         <AttachmentPreview
           attachments={attachments}
           onRemove={(i) => setAttachments(prev => prev.filter((_, idx) => idx !== i))}
@@ -228,6 +252,26 @@ const Composer = forwardRef(function Composer(
               />
 
               <div className="flex gap-2">
+                {dictation.supported && (
+                  <button
+                    type="button"
+                    onClick={toggleDictation}
+                    disabled={disabled}
+                    className={cn(
+                      "shrink-0 w-8 h-8 rounded-full flex items-center justify-center",
+                      "text-muted-foreground hover:text-foreground hover:bg-accent transition-all",
+                      "disabled:opacity-30 disabled:cursor-not-allowed",
+                      dictation.listening && "text-red-400 bg-red-500/10 hover:text-red-400"
+                    )}
+                    aria-label={dictation.listening ? "Stop dictation" : "Dictate"}
+                    title={dictation.listening ? "Stop dictation" : "Dictate"}
+                  >
+                    {dictation.listening
+                      ? <MicOff className="w-4 h-4" strokeWidth={2} />
+                      : <Mic className="w-4 h-4" strokeWidth={1.75} />
+                    }
+                  </button>
+                )}
                 <button
                   onClick={submit}
                   disabled={!canSend}

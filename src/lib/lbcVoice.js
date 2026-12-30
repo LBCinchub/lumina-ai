@@ -71,6 +71,18 @@ function browserVoiceFallback(text, finish, signal, onStart) {
 }
 // Speak via LBC API, browser-voice fallback so user always hears something.
 // onDone(ok, errorKind) always called once unless cancelled.
+/**
+ * @typedef {Object} SpeakLbcVoiceOptions
+ * @property {string} [voice] - Voice id; defaults to the saved voice.
+ * @property {() => void} [onStart] - Called when audio actually starts.
+ * @property {(ok: boolean, errorKind?: string) => void} [onDone] - Called
+ *   once when speaking ends, fails, or is cancelled.
+ */
+/**
+ * @param {string} text
+ * @param {SpeakLbcVoiceOptions} [options]
+ * @returns {() => void} Cancel function for this utterance.
+ */
 export function speakLbcVoice(text, { voice = loadVoice(), onStart, onDone } = {}) {
   activeCancel?.(); unlockGen++; // single owner of shared audio
   let cancelled = false; let signalled = false; let finished = false;

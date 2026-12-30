@@ -424,3 +424,178 @@ describe('liveVoiceClient — mocked WebRTC flow', () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// (3) Composer dictation + Hear me restore (Dec 29, Tarek's yes)
+// ---------------------------------------------------------------------------
+//
+// The dictation driving logic is the plain factory createOneShotDictation
+// (the React hook is a thin wrapper), so the mocked-SpeechRecognition
+// paths are exercised directly: one recognition per tap, continuous=false,
+// transcript appended once, error path, unsupported path, stop/dispose.
+
+class MockSpeechRecognition {
+  static instances = [];
+  constructor() {
+    MockSpeechRecognition.instances.push(this);
+    this.lang = '';
+    this.continuous = true; // browser default; the hook must set false
+    this.interimResults = true;
+    this.maxAlternatives = 0;
+    this.startCalls = 0;
+    this.abortCalls = 0;
+    this.onresult = null;
+    this.onerror = null;
+    this.onend = null;
+  }
+  start() {
+    this.startCalls += 1;
+  }
+  abort() {
+    this.abortCalls += 1;
+  }
+  emitResult(transcript) {
+    this.onresult?.({ results: [[{ transcript }]] });
+  }
+  emitError(error) {
+    this.onerror?.({ error });
+  }
+  emitEnd() {
+    this.onend?.();
+  }
+}
+
+describe('composer dictation — one-shot, no loop', () => {
+  beforeEach(() => {
+    MockSpeechRecognition.instances = [];
+    vi.stubGlobal('window', { SpeechRecognition: MockSpeechRecognition });
+  });
+
+  test('one recognition per tap: continuous=false, en-US, transcript once', async () => {
+    const { createOneShotDictation } = await import(
+      '../src/hooks/useComposerDictation.js'
+    );
+    const onTranscript = vi.fn();
+    const onError = vi.fn();
+    const onListeningChange = vi.fn();
+    const d = createOneShotDictation({ onTranscript, onError, onListeningChange });
+    expect(d.supported).toBe(true);
+    d.start();
+    expect(MockSpeechRecognition.instances.length).toBe(1);
+    const rec = MockSpeechRecognition.instances[0];
+    expect(rec.continuous).toBe(false);
+    expect(rec.interimResults).toBe(false);
+    expect(rec.lang).toBe('en-US');
+    expect(rec.startCalls).toBe(1);
+    expect(onListeningChange).toHaveBeenCalledWith(true);
+    expect(d.isListening()).toBe(true);
+    // A second tap while listening starts nothing new — no restart, no loop.
+    d.start();
+    expect(MockSpeechRecognition.instances.length).toBe(1);
+    rec.emitResult('  book the tire change  ');
+    expect(onTranscript).toHaveBeenCalledTimes(1);
+    expect(onTranscript).toHaveBeenCalledWith('book the tire change');
+    expect(onError).not.toHaveBeenCalled();
+    expect(onListeningChange).toHaveBeenCalledWith(false);
+    expect(d.isListening()).toBe(false);
+    // onend after the result restarts nothing and re-reports nothing.
+    rec.emitEnd();
+    expect(MockSpeechRecognition.instances.length).toBe(1);
+    expect(onTranscript).toHaveBeenCalledTimes(1);
+  });
+
+  test('error path: message reported, listening stops, no transcript', async () => {
+    const { createOneShotDictation } = await import(
+      '../src/hooks/useComposerDictation.js'
+    );
+    const onTranscript = vi.fn();
+    const onError = vi.fn();
+    const d = createOneShotDictation({ onTranscript, onError });
+    d.start();
+    const rec = MockSpeechRecognition.instances[0];
+    rec.emitError('not-allowed');
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledWith(
+      'Microphone access is blocked for dictation.',
+    );
+    expect(onTranscript).not.toHaveBeenCalled();
+    expect(d.isListening()).toBe(false);
+    // A generic recognition failure gets the generic message, still no crash.
+    d.start();
+    const rec2 = MockSpeechRecognition.instances[1];
+    rec2.emitError('no-speech');
+    expect(onError).toHaveBeenCalledTimes(2);
+    expect(onError).toHaveBeenLastCalledWith(
+      'Dictation didn\u2019t catch that \u2014 try again.',
+    );
+    expect(d.isListening()).toBe(false);
+  });
+
+  test('stop() aborts in flight; dispose() aborts on unmount', async () => {
+    const { createOneShotDictation } = await import(
+      '../src/hooks/useComposerDictation.js'
+    );
+    const d = createOneShotDictation({ onTranscript: vi.fn(), onError: vi.fn() });
+    d.start();
+    const rec = MockSpeechRecognition.instances[0];
+    d.stop();
+    expect(rec.abortCalls).toBe(1);
+    expect(d.isListening()).toBe(false);
+    // stop() with nothing in flight is a safe no-op.
+    expect(() => d.stop()).not.toThrow();
+    // dispose() (the hook's unmount cleanup) aborts a live recognition and
+    // leaves no orphaned instance running.
+    d.start();
+    const rec2 = MockSpeechRecognition.instances[1];
+    d.dispose();
+    expect(rec2.abortCalls).toBe(1);
+    expect(d.isListening()).toBe(false);
+  });
+
+  test('unsupported browser: supported=false, start reports it, nothing starts', async () => {
+    const { createOneShotDictation } = await import(
+      '../src/hooks/useComposerDictation.js'
+    );
+    vi.stubGlobal('window', {});
+    const onTranscript = vi.fn();
+    const onError = vi.fn();
+    const d = createOneShotDictation({ onTranscript, onError });
+    expect(d.supported).toBe(false);
+    d.start();
+    expect(onError).toHaveBeenCalledWith(
+      'Dictation is not supported in this browser.',
+    );
+    expect(onTranscript).not.toHaveBeenCalled();
+    expect(MockSpeechRecognition.instances.length).toBe(0);
+    expect(d.isListening()).toBe(false);
+  });
+
+  test('webkit-prefixed constructor is used when the standard one is absent', async () => {
+    const { createOneShotDictation } = await import(
+      '../src/hooks/useComposerDictation.js'
+    );
+    vi.stubGlobal('window', { webkitSpeechRecognition: MockSpeechRecognition });
+    const onTranscript = vi.fn();
+    const d = createOneShotDictation({ onTranscript });
+    expect(d.supported).toBe(true);
+    d.start();
+    expect(MockSpeechRecognition.instances.length).toBe(1);
+    MockSpeechRecognition.instances[0].emitResult('hello');
+    expect(onTranscript).toHaveBeenCalledWith('hello');
+  });
+
+  test('Composer wires the hook; Hear me calls speakLbcVoice', () => {
+    const composer = read('src/components/chat/Composer.jsx');
+    expect(composer).toContain('useComposerDictation');
+    expect(composer).toContain('Mic');
+    expect(composer).not.toContain('useSpeechInput');
+    const welcome = read('src/components/chat/WelcomeMoment.jsx');
+    expect(welcome).toContain('Hear me');
+    expect(welcome).toContain('speakLbcVoice');
+    expect(welcome).toContain('unlockLbcVoice');
+    expect(welcome).toContain('Volume2');
+    // The restored hook file exists; the old deleted hook stays deleted.
+    expect(existsSync(path.join(ROOT, 'src/hooks/useComposerDictation.js'))).toBe(true);
+    expect(existsSync(path.join(ROOT, 'src/hooks/useSpeechInput.js'))).toBe(false);
+  });
+});

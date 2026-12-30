@@ -1,13 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { base44 } from '@/api/base44Client';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Volume2, VolumeX } from 'lucide-react';
+import { speakLbcVoice, unlockLbcVoice } from '@/lib/lbcVoice';
 
 // Login welcome moment: once a day, the twin greets the user with a fresh
 // generated photo and a line. Generation is best-effort; the greeting
 // always shows even if the image fails.
 // NOTE: the "Hear me" spoken greeting was removed with the old voice
-// stack (Dec 29 2026 live-voice rebuild) — it called speakLbcVoice
-// directly and never listened. Talk to the twin with the live voice call.
+// stack (Dec 29 2026 live-voice rebuild) and restored the same day on
+// Tarek's yes (Dec 29 ~21:59 EST) — it calls the existing speakLbcVoice
+// one-shot plug and never listens. Talk to the twin with the live voice call.
 const KEY = 'lbc.welcome.day.v1';
 
 function greeting() {
@@ -23,6 +25,31 @@ export default function WelcomeMoment() {
   const [busy, setBusy] = useState(false);
   const started = useRef(false);
   const line = greeting();
+
+  // "Hear me": speaks the greeting line once via the existing one-shot
+  // TTS plug. unlockLbcVoice runs synchronously in the tap handler (iOS
+  // autoplay priming, same pattern as useSpeechOutput). A second tap
+  // cancels; the returned cancel fn is the single owner of the audio.
+  const [speaking, setSpeaking] = useState(false);
+  const cancelRef = useRef(null);
+  const toggleHearMe = () => {
+    if (speaking) {
+      cancelRef.current?.();
+      cancelRef.current = null;
+      setSpeaking(false);
+      return;
+    }
+    unlockLbcVoice();
+    setSpeaking(true);
+    cancelRef.current = speakLbcVoice(line, {
+      onDone: () => {
+        cancelRef.current = null;
+        setSpeaking(false);
+      },
+    });
+  };
+  // Cancel any in-flight greeting on unmount — no leaked audio.
+  useEffect(() => () => { cancelRef.current?.(); }, []);
 
   useEffect(() => {
     if (started.current) return;
@@ -54,7 +81,20 @@ export default function WelcomeMoment() {
             {busy ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Creating your welcome photo…</> : 'Your twin is here.'}
           </div>}
       <div className="flex items-center gap-3 px-4 py-3">
-        <p className="text-sm">{line}</p>
+        <p className="text-sm flex-1">{line}</p>
+        <button
+          type="button"
+          onClick={toggleHearMe}
+          className="shrink-0 flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+          aria-label={speaking ? 'Stop the greeting' : 'Hear me'}
+          title={speaking ? 'Stop' : 'Hear me'}
+        >
+          {speaking
+            ? <VolumeX className="w-4 h-4" strokeWidth={1.75} />
+            : <Volume2 className="w-4 h-4" strokeWidth={1.75} />
+          }
+          {speaking ? 'Stop' : 'Hear me'}
+        </button>
       </div>
     </div>
   );
