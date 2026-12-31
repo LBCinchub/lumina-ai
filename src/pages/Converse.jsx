@@ -18,7 +18,6 @@ import ContextSelector from '@/components/converse/ContextSelector';
 import DeepSearchDialog from '@/components/research/DeepSearchDialog';
 import DocumentDialog from '@/components/documents/DocumentDialog';
 import { useExportPDF } from '@/hooks/useExportPDF';
-import { useSpeechOutput } from '@/hooks/useSpeechOutput';
 import { useCall } from '@/components/call/CallProvider';
 import ExportDialog from '@/components/chat/ExportDialog';
 import ImageStudio from '@/components/twin/ImageStudio';
@@ -69,15 +68,13 @@ export default function Converse() {
   const voiceMode = !!call?.active;
   const listening = !!call?.listening;
   const muted = !!call?.muted;
-  const [micError, setMicError] = useState(null);
   const [exportOpen, setExportOpen] = useState(false);
   const voiceModeRef = useRef(false);
   const composerRef = useRef(null);
   // Last inline photo sent in this conversation (bytes are never stored
   // server-side), resent when a follow-up clearly refers to it.
   const lastInlineRef = useRef(null); // { convoId, images }
-  const { stop: stopSpeaking, speaking: localSpeaking, getSpoken } = useSpeechOutput();
-  const speaking = !!call?.speaking || localSpeaking;
+  const speaking = !!call?.speaking;
   const [imageOpen, setImageOpen] = useState(false);
   const [deepSearchOpen, setDeepSearchOpen] = useState(false);
   const [docOpen, setDocOpen] = useState(false);
@@ -234,8 +231,6 @@ export default function Converse() {
     // the attachments instead of losing the photo.
     if (!text && !attachments.length) return false;
     if (isSendingRef.current) return false;
-
-    if (speaking) stopSpeaking();
 
     // GitHub intent answered from the user's connected account — never a
     // Google search, never "I can't". Fix requests get the governed
@@ -431,10 +426,10 @@ export default function Converse() {
 
   // Call lives in CallProvider (side dock, survives page switches).
   // Header ("End Voice Chat") and VoicePanel ("tap to end") must actually
-  // end the call — mic, TTS and watchdog stop via call.endCall().
+  // end the call — endCall ends the live session.
   const toggleVoiceMode = () => {
-    if (call?.active) { stopSpeaking(); call.endCall(); }
-    else call?.startCall(activeIdRef.current || activeId);
+    if (call?.active) call.endCall();
+    else call?.startLiveCall(activeIdRef.current || activeId);
   };
   const toggleMute = () => call?.toggleMute();
   // Mirror call turns into the visible thread; dedup by id.
@@ -447,15 +442,6 @@ export default function Converse() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // Typed-chat replies during a call are spoken by the dock.
-  const callSeedRef = useRef(null);
-  useEffect(() => {
-    if (!call?.active) { callSeedRef.current = null; return; }
-    const last = [...messages].reverse().find(m => m.role === 'assistant' && m.fresh);
-    if (callSeedRef.current === null) { callSeedRef.current = last?.id || 'none'; return; } // don't speak pre-call reply
-    if (last && last.id !== callSeedRef.current) call.speakExternal(last);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [messages, call?.active]);
 
   const showEmpty = !activeId && messages.length === 0;
 
@@ -613,11 +599,7 @@ export default function Converse() {
               onChange={setInput}
               onSubmit={(text, attachments) => handleSubmit(text, attachments)}
               disabled={isSending}
-              voiceMode={voiceMode}
               luminaSpeaking={speaking}
-              onMicErrorChange={setMicError}
-              onBargeIn={() => stopSpeaking()}
-              getSpoken={getSpoken}
             />
             <p className="hidden sm:block text-[10.5px] uppercase tracking-[0.14em] text-muted-foreground/60 text-center mt-3">
               LBC AI · Reflects · Not Advises
