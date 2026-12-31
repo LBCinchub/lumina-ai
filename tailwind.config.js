@@ -141,6 +141,12 @@ module.exports = {
           '0%, 100%': { opacity: '0.16', transform: 'scale(0.95)' },
           '50%': { opacity: '0.42', transform: 'scale(1.05)' }
         },
+        // Photo avatar (user's own) while the assistant is speaking:
+        // a gentle scale + lift pulse, livelier than the idle breathe.
+        'lbc-speak': {
+          '0%, 100%': { transform: 'scale(1) translateY(0)' },
+          '50%': { transform: 'scale(1.05) translateY(-2px)' }
+        },
         'lbc-nodes': {
           '0%, 100%': { opacity: '0.32' },
           '50%': { opacity: '0.72' }
@@ -161,6 +167,7 @@ module.exports = {
         'lbc-smile': 'lbc-smile 4.8s ease-in-out infinite',
         'lbc-laugh': 'lbc-laugh 0.52s ease-in-out infinite',
         'lbc-glow': 'lbc-glow 2.8s ease-in-out infinite',
+        'lbc-speak': 'lbc-speak 0.9s ease-in-out infinite',
         'lbc-nodes': 'lbc-nodes 3.8s ease-in-out infinite'
       }
     }

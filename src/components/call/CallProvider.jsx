@@ -6,6 +6,7 @@ import { createLiveVoiceSession } from '@/lib/liveVoiceClient';
 import { loadVoice } from '@/lib/lbcVoice';
 import { twinInstructions } from '@/lib/lbcSystemPrompt';
 import { useWakeLock } from '@/hooks/useWakeLock';
+import { readAvatarUrl, subscribeAvatarUrl } from '@/lib/avatarStorage';
 import LbcAvatar from '@/components/brand/LbcAvatar';
 
 const CallCtx = createContext(null);
@@ -69,7 +70,10 @@ async function mintLiveSession({ sdp, voice, instructions }) {
 // pages never unmounts the call. Expanded = a simple square call card
 // (avatar, status, mute, end) floating bottom-right; hidden = the mini
 // pill above mobile bottom nav. Hiding never ends the call, and mute +
-// end stay reachable in both states.
+// end stay reachable in both states. The face is the user's own chosen
+// avatar when one is set (avatarStorage), else the LBC AI character;
+// on error the card grows past the square so the full server reason
+// stays readable instead of clipping.
 export function CallProvider({ children }) {
   const [active, setActive] = useState(false);
   const [expanded, setExpanded] = useState(true);
@@ -90,6 +94,18 @@ export function CallProvider({ children }) {
   // Keeps the screen on while a call is active (re-taken when the page
   // returns). It is not background audio — see the visibility handling below.
   useWakeLock(active);
+
+  // The face in the call card: the user's own chosen avatar (Studio ->
+  // Avatar -> Use as My Avatar, stored via avatarStorage) when one is
+  // set — the same source the AppShell header reads — with the LBC AI
+  // character as the fallback (also on image load failure).
+  const [avatarUrl, setAvatarUrl] = useState(() => readAvatarUrl());
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  useEffect(() => {
+    setAvatarUrl(readAvatarUrl());
+    return subscribeAvatarUrl((url) => { setAvatarUrl(url); setAvatarFailed(false); });
+  }, []);
+  const showCustomAvatar = Boolean(avatarUrl) && !avatarFailed;
 
   const appendTurn = useCallback((msg) => {
     if (bridgeRef.current) bridgeRef.current(msg);
@@ -264,14 +280,43 @@ export function CallProvider({ children }) {
   }, []);
   const rebind = useCallback((id) => { convoRef.current = id || null; }, []);
 
-  const statusText = callError || (muted ? 'Microphone muted' : status === 'requesting-mic' ? 'Allow the microphone…' : status === 'connecting' ? 'Connecting live voice…' : status === 'reconnecting' ? 'Connection dropped — reconnecting…' : status === 'live' ? (speaking ? 'Speaking…' : 'Live — speak freely') : status === 'ended' ? 'Call ended' : 'On call');
+  // On error the status line stays a short label — the full server
+  // reason renders once, in the alert block below (it used to render in
+  // both places at once and overflow the square card).
+  const statusText = callError ? 'Live voice unavailable' : muted ? 'Microphone muted' : status === 'requesting-mic' ? 'Allow the microphone…' : status === 'connecting' ? 'Connecting live voice…' : status === 'reconnecting' ? 'Connection dropped — reconnecting…' : status === 'live' ? (speaking ? 'Speaking…' : 'Live — speak freely') : status === 'ended' ? 'Call ended' : 'On call';
   const avatarState = speaking ? 'speaking' : status === 'connecting' || status === 'reconnecting' ? 'thinking' : status === 'live' && !muted ? 'listening' : 'idle';
+  // The card/pill face at a given size. The photo avatar stays alive
+  // with the call: a speaking pulse + glow ring while the assistant
+  // talks, a gentle breathe while listening; muted dimming is applied
+  // by the expanded card's wrapper.
+  const renderFace = (size) => {
+    if (!showCustomAvatar) {
+      return <LbcAvatar state={avatarState} size={size} label="LBC AI" className="relative" />;
+    }
+    return (
+      <span
+        className={`relative block rounded-full motion-reduce:animate-none ${speaking ? 'animate-lbc-speak' : avatarState === 'listening' ? 'animate-lbc-breathe' : ''}`}
+        style={{ width: size, height: size }}
+      >
+        {speaking && <span className="absolute -inset-1 rounded-full bg-primary/25 animate-lbc-glow motion-reduce:animate-none" aria-hidden="true" />}
+        <img
+          src={avatarUrl}
+          alt="Your avatar"
+          width={size}
+          height={size}
+          onError={() => setAvatarFailed(true)}
+          className={`relative rounded-full object-cover ${speaking ? 'ring-2 ring-primary/60' : 'ring-1 ring-border'}`}
+          style={{ width: size, height: size }}
+        />
+      </span>
+    );
+  };
   const btn = 'min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center border border-border bg-card text-foreground active:scale-95';
   return (
     <CallCtx.Provider value={{ active, expanded, setExpanded, muted, speaking, listening: active && !muted && status === 'live', startLiveCall, endCall, toggleMute, registerBridge, rebind, convoId: () => convoRef.current }}>
       {children}
       {active && (expanded ? (
-        <aside role="complementary" aria-label="LBC AI call" className="fixed right-3 sm:right-5 z-[45] w-[min(92vw,340px)] aspect-square rounded-3xl border border-border bg-background/95 backdrop-blur shadow-2xl flex flex-col items-center px-5 py-4 overflow-hidden bottom-[calc(4.75rem+env(safe-area-inset-bottom))] sm:bottom-6">
+        <aside role="complementary" aria-label="LBC AI call" className={`fixed right-3 sm:right-5 z-[45] w-[min(92vw,340px)] rounded-3xl border border-border bg-background/95 backdrop-blur shadow-2xl flex flex-col items-center px-5 py-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] sm:bottom-6 ${callError ? 'max-h-[85vh] overflow-y-auto scrollbar-minimal' : 'aspect-square overflow-hidden'}`}>
           <div className="self-stretch flex items-center gap-2">
             <span className="text-[10.5px] uppercase tracking-[0.14em] text-muted-foreground/70 mr-auto">Voice call</span>
             {location.pathname !== '/' && <button type="button" className="min-h-[44px] px-3 rounded-full border border-border text-xs" onClick={() => navigate(convoRef.current ? `/?c=${convoRef.current}` : '/')}>Back to chat</button>}
@@ -279,13 +324,13 @@ export function CallProvider({ children }) {
           </div>
           <div className={`relative mt-1 shrink-0 rounded-full ${muted ? 'opacity-40 grayscale' : ''}`}>
             {speaking && <span className="absolute inset-0 rounded-full bg-primary/20 animate-pulse-soft motion-reduce:animate-none" aria-hidden="true" />}
-            <LbcAvatar state={avatarState} size={112} label="LBC AI" className="relative" />
+            {renderFace(112)}
           </div>
           <p className="font-serif text-xl mt-2">LBC AI</p>
           <p className="text-sm text-muted-foreground" aria-live="polite">{statusText}</p>
           {callError && (
-            <div role="alert" className="px-2 text-center mt-2 min-h-0 overflow-y-auto scrollbar-minimal">
-              <p className="text-sm text-destructive">{callError}</p>
+            <div role="alert" className="px-2 text-center mt-2 shrink-0">
+              <p className="text-sm text-destructive break-words whitespace-pre-wrap">{callError}</p>
               <p className="text-xs text-muted-foreground mt-2">Type below instead — the chat is still here.</p>
             </div>
           )}
@@ -299,7 +344,7 @@ export function CallProvider({ children }) {
         </aside>
       ) : (
         <div role="complementary" aria-label="LBC AI call" className="fixed right-3 z-[45] flex items-center gap-2 rounded-full border border-border bg-background/95 backdrop-blur shadow-2xl pl-2 pr-1 py-1 max-w-[92vw]" style={{ bottom: 'calc(4.5rem + env(safe-area-inset-bottom))' }}>
-          <LbcAvatar state={avatarState} size={36} label="LBC AI" />
+          {renderFace(36)}
           <span className="text-xs text-muted-foreground truncate max-w-[140px]" aria-live="polite">{callError || lastReply || statusText}</span>
           <button type="button" aria-pressed={muted} aria-label={muted ? 'Unmute microphone' : 'Mute microphone'} className={btn} onClick={toggleMute}>{muted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}</button>
           <button type="button" aria-expanded="false" aria-label="Expand call" className={btn} onClick={() => setExpanded(true)}><ChevronUp className="w-4 h-4" /></button>

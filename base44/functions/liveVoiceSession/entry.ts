@@ -135,10 +135,34 @@ Deno.serve(async (req) => {
       }),
       signal: AbortSignal.timeout(30_000),
     });
-    const data = await res.json().catch(() => ({}));
+    // Read the upstream body as TEXT first, then parse. When the API (or
+    // the Vercel platform in front of it) fails with a non-JSON body — an
+    // HTML error page, a platform timeout — res.json() throws and the
+    // catch used to replace the real reason with the bare fallback
+    // 'live session request failed'. The raw text is logged and, failing
+    // a JSON error field, surfaced (truncated) as the error instead.
+    const rawText = await res.text().catch(() => '');
+    let data: any = {};
+    if (rawText) {
+      try {
+        const parsed = JSON.parse(rawText);
+        if (parsed && typeof parsed === 'object') data = parsed;
+      } catch { /* non-JSON upstream body — rawText carries the reason */ }
+    }
     if (!res.ok) {
+      // Base44 function logs are the only server-side record of a failed
+      // mint: log the upstream status + body snippet on every failure.
+      // (Never the Authorization header or the API key.)
+      console.log(
+        `[liveVoiceSession] upstream ${res.status} from lbc-ai-api: ${rawText.slice(0, 500) || '(empty body)'}`,
+      );
+      const jsonError =
+        typeof data?.error === 'string' && data.error ? data.error : '';
       return Response.json(
-        { error: data?.error || 'live session request failed' },
+        {
+          error: jsonError || rawText.slice(0, 300) || 'live session request failed',
+          upstream_status: res.status,
+        },
         { status: res.status === 401 || res.status === 429 ? res.status : 502 },
       );
     }
@@ -151,6 +175,11 @@ Deno.serve(async (req) => {
       voiceMapped: data.voiceMapped ?? resolved.voiceMapped,
     });
   } catch (error) {
+    // Includes this function's own fetch throwing (network failure or the
+    // 30s abort): log the message so the logs name the failure mode.
+    console.log(
+      `[liveVoiceSession] request failed: ${error?.message || 'unknown error'}`,
+    );
     return Response.json(
       { error: `live session request failed: ${error?.message || 'unknown error'}` },
       { status: 502 },
