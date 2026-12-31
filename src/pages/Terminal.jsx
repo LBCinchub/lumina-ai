@@ -15,7 +15,6 @@ const WORKSPACES = {
   agents: '/agents',
   build: '/build',
   knowledge: '/knowledge',
-  projects: '/projects',
   pricing: '/pricing',
 };
 
@@ -24,7 +23,7 @@ const HELP_LINES = [
   '/ask <message>   Ask LBC AI — the reply prints right here',
   '/agents           List your agents',
   '/tasks            List your Autopilot tasks',
-  '/go <workspace>   Open chat · agents · build · knowledge · projects · pricing',
+  '/go <workspace>   Open chat · agents · build · knowledge · pricing',
   '/status           Show your session',
   'git <cmd> <repo>  Run External Git — status · log · branch · remote (e.g. git log LBCinchub/repo)',
   '/clear            Clear the terminal',
@@ -184,7 +183,7 @@ export default function Terminal() {
         break;
       case '/go':
         if (!arg || !WORKSPACES[arg.toLowerCase()]) {
-          print(line('err', 'Usage — /go chat · agents · build · knowledge · projects · pricing'));
+          print(line('err', 'Usage — /go chat · agents · build · knowledge · pricing'));
         } else {
           const to = WORKSPACES[arg.toLowerCase()];
           print(line('ok', `Opening ${arg[0].toUpperCase() + arg.slice(1).toLowerCase()}…`));
