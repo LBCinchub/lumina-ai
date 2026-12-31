@@ -21,7 +21,6 @@ import Login from '@/pages/Login';
 const Agents = lazyRetry(() => import('@/pages/Agents'));
 const Build = lazyRetry(() => import('@/pages/Build'));
 const KnowledgeSources = lazyRetry(() => import('@/pages/KnowledgeSources'));
-const Dashboard = lazyRetry(() => import('@/pages/Dashboard'));
 const Pricing = lazyRetry(() => import('@/pages/Pricing'));
 const Terminal = lazyRetry(() => import('@/pages/Terminal'));
 const Settings = lazyRetry(() => import('@/pages/Settings'));
@@ -82,7 +81,7 @@ const AuthenticatedApp = () => {
           <Route path="/agents" element={<Agents />} />
           <Route path="/build" element={<Build />} />
           <Route path="/knowledge" element={<KnowledgeSources />} />
-          <Route path="/projects" element={<Dashboard />} />
+          <Route path="/projects" element={<Navigate to="/" replace />} />
           <Route path="/operations" element={<Navigate to="/" replace />} />
           <Route path="/pricing" element={<Pricing />} />
           <Route path="/terminal" element={<Terminal />} />
@@ -101,7 +100,7 @@ const AuthenticatedApp = () => {
           <Route path="/YourTwinDigital" element={<Navigate to="/twin" replace />} />
           <Route path="/insights" element={<Navigate to="/knowledge" replace />} />
           <Route path="/resources" element={<Navigate to="/knowledge" replace />} />
-          <Route path="/dashboard" element={<Navigate to="/projects" replace />} />
+          <Route path="/dashboard" element={<Navigate to="/" replace />} />
           <Route path="/github" element={<GitHub />} />
           <Route path="/vps" element={<Navigate to="/" replace />} />
           <Route path="/deploy" element={<Navigate to="/" replace />} />

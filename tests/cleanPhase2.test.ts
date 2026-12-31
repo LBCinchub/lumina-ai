@@ -1,5 +1,5 @@
 // Phase 2 clean guard: no duplicate chat/hero entries, Settings grouped,
-// Projects title, voice dropdown deduped. Plain node script (like cleanNav).
+// Projects surface unplugged, voice dropdown deduped. Plain node script (like cleanNav).
 import { readFileSync } from 'node:fs';
 
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
@@ -25,10 +25,17 @@ for (const id of ['ai', 'voice', 'security', 'connected', 'memory']) {
 if (!settings.includes('sticky')) throw new Error('settings nav not sticky');
 if (settings.includes('to="/twin"')) throw new Error('My Twin duplicated in Settings (it lives in More)');
 
-const dash = read('src/pages/Dashboard.jsx');
-if (!dash.includes('>Projects</h1>') || dash.includes('>LBC Operations</h1>')) {
-  throw new Error('Projects page title not fixed');
+// Projects is unplugged (same pattern as Owner Operations): no sidebar
+// entry, and the /projects route redirects home instead of rendering a page.
+const appSrc = read('src/App.jsx');
+if (!appSrc.includes('<Route path="/projects" element={<Navigate to="/" replace />} />')) {
+  throw new Error('Projects route not unplugged (must redirect home)');
 }
+if (appSrc.includes("import('@/pages/Dashboard')")) {
+  throw new Error('Projects page still wired into App');
+}
+const navSrc = read('src/components/layout/navConfig.js');
+if (navSrc.includes("to: '/projects'")) throw new Error('Projects still in sidebar nav');
 
 const devices = read('src/components/settings/DevicesSection.jsx');
 if (!devices.includes('slice(0, 5)') || !devices.includes('Show all')) throw new Error('devices not collapsed');
