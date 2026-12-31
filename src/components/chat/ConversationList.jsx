@@ -2,9 +2,7 @@ import React from 'react';
 import { Plus, Clock } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatDistanceToNow } from 'date-fns';
-import VoicePanel from './VoicePanel';
-
-export default function ConversationList({ conversations, activeId, onSelect, onNew, isLoading, voiceMode, speaking, listening, onToggleVoice }) {
+export default function ConversationList({ conversations, activeId, onSelect, onNew, isLoading }) {
   return (
     <div className="flex flex-col flex-1 min-h-0">
       <div className="px-5 py-5">
@@ -56,13 +54,6 @@ export default function ConversationList({ conversations, activeId, onSelect, on
           ))
         )}
       </div>
-
-      <VoicePanel
-        voiceMode={voiceMode}
-        speaking={speaking}
-        listening={listening}
-        onToggle={onToggleVoice}
-      />
     </div>
   );
 }

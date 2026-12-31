@@ -5,7 +5,8 @@
 // browser never sees OPENAI_API_KEY or LBC_API_KEY.
 //
 // Flow: getUserMedia -> RTCPeerConnection -> createDataChannel("oai-events")
-// -> createOffer -> mintSession({ sdp }) -> setRemoteDescription(answer).
+// -> createOffer -> setLocalDescription -> wait for ICE gathering to
+// complete -> mintSession({ sdp }) -> setRemoteDescription(answer).
 // Live audio then flows browser <-> OpenAI directly. When the model needs
 // LBC data it sends session.delegation.created; the caller handles it by
 // calling the surface's existing chat backend and answering with
@@ -71,7 +72,32 @@
  */
 
 const START_TIMEOUT_MS = 20_000;
+const ICE_GATHER_TIMEOUT_MS = 5_000;
 const MAX_DELEGATION_CHARS = 2_000; // ~500 tokens; the model paraphrases
+
+// The GPT-Live WebRTC guide's connection sequence: set the local
+// description, wait for ICE candidate gathering to finish, THEN send
+// the offer. An offer sent immediately after createOffer() carries no
+// candidates, so the minted session has nothing to connect media to.
+// Bounded: if gathering stalls, send what we have rather than hanging
+// in "connecting" forever.
+function waitForIceGathering(pc) {
+  if (!pc || pc.iceGatheringState === "complete" || typeof pc.addEventListener !== "function") {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      pc.removeEventListener?.("icegatheringstatechange", onChange);
+      resolve();
+    };
+    const onChange = () => {
+      if (pc.iceGatheringState === "complete") finish();
+    };
+    const timer = setTimeout(finish, ICE_GATHER_TIMEOUT_MS);
+    pc.addEventListener("icegatheringstatechange", onChange);
+  });
+}
 
 /**
  * @param {LiveVoiceOptions} [options]
@@ -218,8 +244,9 @@ export function createLiveVoiceSession({
       dc.onclose = () => end();
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
+      await waitForIceGathering(pc);
       const minted = await mintSession({
-        sdp: offer.sdp,
+        sdp: pc.localDescription?.sdp || offer.sdp,
         voice,
         instructions,
       });
