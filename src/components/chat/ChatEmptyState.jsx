@@ -1,5 +1,5 @@
 import React from 'react';
-import { Search, Mic, Globe, Hammer } from 'lucide-react';
+import { Search, Globe, Hammer } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import BrandLogo from '@/components/brand/BrandLogo';
 import SuggestedPrompts from '@/components/chat/SuggestedPrompts';
@@ -9,7 +9,7 @@ import ExtensionStatus, { useExtensionStatus } from '@/components/chat/Extension
 const chip = 'inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl border border-border bg-card text-sm text-foreground/85 hover:bg-accent hover:text-accent-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 // Compact welcome with shortcuts to features that already exist.
-export default function ChatEmptyState({ opener, hasContext, onDeepSearch, onImage, onPrompt, onHandsFree }) {
+export default function ChatEmptyState({ opener, hasContext, onDeepSearch, onImage, onPrompt }) {
   const extState = useExtensionStatus();
   return (
     <div className="min-h-full w-full max-w-[1180px] mx-auto flex flex-col items-center justify-start px-5 py-6 md:py-10 motion-safe:animate-fade-up">
@@ -41,11 +41,6 @@ export default function ChatEmptyState({ opener, hasContext, onDeepSearch, onIma
         </div>
       )}
       <div className="flex flex-wrap justify-center gap-2 mt-5 max-w-lg">
-        {onHandsFree && (
-          <button onClick={onHandsFree} className={chip}>
-            <Mic className="w-4 h-4" aria-hidden="true" />Hands-Free
-          </button>
-        )}
         <button onClick={onDeepSearch} className={chip}><Search className="w-4 h-4" aria-hidden="true" />Deep Search</button>
         {/* Studio / Tasks / Knowledge are tabs + More — no duplicate chips here. */}
       </div>

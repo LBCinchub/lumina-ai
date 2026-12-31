@@ -66,7 +66,6 @@ export default function Converse() {
   const [isAuthenticated, setIsAuthenticated] = useState(null); // null = checking
   const call = useCall();
   const voiceMode = !!call?.active;
-  const listening = !!call?.listening;
   const muted = !!call?.muted;
   const [exportOpen, setExportOpen] = useState(false);
   const voiceModeRef = useRef(false);
@@ -424,9 +423,10 @@ export default function Converse() {
   // Returns the saved file (name + a link to open it) so the Export dialog can confirm it.
   const handleExport = () => exportThread(activeTitle, messages);
 
-  // Call lives in CallProvider (side dock, survives page switches).
-  // Header ("End Voice Chat") and VoicePanel ("tap to end") must actually
-  // end the call — endCall ends the live session.
+  // One plug: the ChatHeader Voice Chat button is the only control that
+  // starts or ends a call (toggleVoiceMode below). The call itself lives
+  // in CallProvider (survives page switches); endCall ends the live
+  // session. No other surface gets a start/end binding.
   const toggleVoiceMode = () => {
     if (call?.active) call.endCall();
     else call?.startLiveCall(activeIdRef.current || activeId);
@@ -493,10 +493,6 @@ export default function Converse() {
       onSelect={handleSelect}
       onNew={handleNew}
       isLoading={isLoadingConvos}
-      voiceMode={voiceMode}
-      speaking={speaking}
-      listening={listening}
-      onToggleVoice={toggleVoiceMode}
     />
     <ChatContextDrawer
       open={contextOpen}
@@ -547,7 +543,6 @@ export default function Converse() {
               onDeepSearch={() => setDeepSearchOpen(true)}
               onImage={() => setImageOpen(true)}
               onPrompt={(text) => !isSending && handleSubmit(text)}
-              onHandsFree={toggleVoiceMode}
             />
           ) : (
             <div ref={contentRef} className="w-full max-w-[1180px] 2xl:max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6 md:py-9 space-y-6 md:space-y-8">

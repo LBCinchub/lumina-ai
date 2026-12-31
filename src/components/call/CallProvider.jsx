@@ -47,16 +47,29 @@ const LIVE_RECONNECT_DELAY_MS = 1500;
 const LIVE_SEARCH_HINT = /\b(weather|news|today|current|latest|price|market|search|score|stock)\b/i;
 
 async function mintLiveSession({ sdp, voice, instructions }) {
-  const res = await base44.functions.invoke('liveVoiceSession', {
-    sdp, voice, instructions, surface: 'lumina',
-  });
+  let res;
+  try {
+    res = await base44.functions.invoke('liveVoiceSession', {
+      sdp, voice, instructions, surface: 'lumina',
+    });
+  } catch (err) {
+    // On a non-2xx the SDK throws and its message is a bare
+    // "Request failed with status code 502" — the function's real reason
+    // ("Incorrect API key provided", "model not available", …) rides in
+    // the response body. Surface that, like the rest of the app does.
+    throw new Error(
+      err?.response?.data?.error || err?.data?.error || err?.message || 'Live voice session failed',
+    );
+  }
   if (!res?.data?.sdpAnswer) throw new Error(res?.data?.error || 'Live voice session failed');
   return res.data; // { sessionId, expiresAt, sdpAnswer, model, voice }
 }
 
 // Persistent call dock: lives above Routes/Suspense/AppShell so switching
-// pages never unmounts the call. Expanded = non-modal right side panel;
-// collapsed = mini pill above mobile bottom nav.
+// pages never unmounts the call. Expanded = a simple square call card
+// (avatar, status, mute, end) floating bottom-right; hidden = the mini
+// pill above mobile bottom nav. Hiding never ends the call, and mute +
+// end stay reachable in both states.
 export function CallProvider({ children }) {
   const [active, setActive] = useState(false);
   const [expanded, setExpanded] = useState(true);
@@ -258,24 +271,28 @@ export function CallProvider({ children }) {
     <CallCtx.Provider value={{ active, expanded, setExpanded, muted, speaking, listening: active && !muted && status === 'live', startLiveCall, endCall, toggleMute, registerBridge, rebind, convoId: () => convoRef.current }}>
       {children}
       {active && (expanded ? (
-        <aside role="complementary" aria-label="LBC AI call" className="fixed right-0 top-0 z-[45] h-full w-[min(92vw,380px)] bg-background/95 backdrop-blur border-l border-border shadow-2xl flex flex-col items-center px-5 py-6 overflow-y-auto">
-          <div className="self-end flex gap-2">
+        <aside role="complementary" aria-label="LBC AI call" className="fixed right-3 sm:right-5 z-[45] w-[min(92vw,340px)] aspect-square rounded-3xl border border-border bg-background/95 backdrop-blur shadow-2xl flex flex-col items-center px-5 py-4 overflow-hidden bottom-[calc(4.75rem+env(safe-area-inset-bottom))] sm:bottom-6">
+          <div className="self-stretch flex items-center gap-2">
+            <span className="text-[10.5px] uppercase tracking-[0.14em] text-muted-foreground/70 mr-auto">Voice call</span>
             {location.pathname !== '/' && <button type="button" className="min-h-[44px] px-3 rounded-full border border-border text-xs" onClick={() => navigate(convoRef.current ? `/?c=${convoRef.current}` : '/')}>Back to chat</button>}
-            <button type="button" aria-expanded="true" aria-label="Collapse call" className={btn} onClick={() => setExpanded(false)}><ChevronDown className="w-5 h-5" /></button>
+            <button type="button" aria-expanded="true" aria-label="Hide call" className={btn} onClick={() => setExpanded(false)}><ChevronDown className="w-5 h-5" /></button>
           </div>
-          <LbcAvatar state={avatarState} size={88} label="LBC AI" />
-          <p className="font-serif text-2xl mt-3">LBC AI</p>
-          <p className="text-sm text-muted-foreground mb-4" aria-live="polite">{statusText}</p>
+          <div className={`relative mt-1 shrink-0 rounded-full ${muted ? 'opacity-40 grayscale' : ''}`}>
+            {speaking && <span className="absolute inset-0 rounded-full bg-primary/20 animate-pulse-soft motion-reduce:animate-none" aria-hidden="true" />}
+            <LbcAvatar state={avatarState} size={112} label="LBC AI" className="relative" />
+          </div>
+          <p className="font-serif text-xl mt-2">LBC AI</p>
+          <p className="text-sm text-muted-foreground" aria-live="polite">{statusText}</p>
           {callError && (
-            <div role="alert" className="max-w-xs px-6 text-center">
+            <div role="alert" className="px-2 text-center mt-2 min-h-0 overflow-y-auto scrollbar-minimal">
               <p className="text-sm text-destructive">{callError}</p>
               <p className="text-xs text-muted-foreground mt-2">Type below instead — the chat is still here.</p>
             </div>
           )}
           {!callError && lastReply && (
-            <p className="max-w-md max-h-40 overflow-y-auto scrollbar-minimal px-6 text-center text-sm leading-relaxed text-muted-foreground">{lastReply}</p>
+            <p className="flex-1 min-h-0 overflow-y-auto scrollbar-minimal px-2 mt-2 text-center text-sm leading-relaxed text-muted-foreground">{lastReply}</p>
           )}
-          <div className="flex gap-6 mt-auto pt-6">
+          <div className="flex gap-6 mt-auto pt-3">
             <button type="button" aria-pressed={muted} aria-label={muted ? 'Unmute microphone' : 'Mute microphone'} className={btn + ' w-14 h-14'} onClick={toggleMute}>{muted ? <MicOff className="w-5 h-5" /> : <Mic className="w-4 h-4" />}</button>
             <button type="button" aria-label="End call" className="w-14 h-14 rounded-full flex items-center justify-center bg-destructive text-destructive-foreground active:scale-95" onClick={() => endCall()}><PhoneOff className="w-5 h-5" /></button>
           </div>
